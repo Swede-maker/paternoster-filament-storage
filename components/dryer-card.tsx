@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Archive, Check, Pencil, Plus, Timer, Trash2, X } from "lucide-react"
+import { Archive, Check, Hand, Pencil, Plus, Timer, Trash2, X } from "lucide-react"
 import { useStore } from "@/lib/store"
 import {
   chamberRoom,
@@ -430,6 +430,19 @@ function ChamberPanel({
             <Button size="sm" variant="outline" onClick={() => onStore(unqueued)} className="h-8 gap-1.5 px-2.5 text-xs">
               <Archive className="h-3.5 w-3.5" />
               Back to storage
+            </Button>
+          ) : null}
+          {unqueued.length > 0 ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                for (const s of unqueued) dispatch({ type: "SEND_TO_HAND", spoolId: s.id })
+              }}
+              className="h-8 gap-1.5 px-2.5 text-xs"
+            >
+              <Hand className="h-3.5 w-3.5" />
+              To my hand
             </Button>
           ) : spools.length > 0 ? (
             <span className="flex h-8 items-center gap-1.5 px-2.5 text-xs font-medium text-warning">

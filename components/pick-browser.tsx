@@ -1,7 +1,7 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Search, X, PackagePlus, Printer, ListChecks } from "lucide-react"
+import { Fragment, useMemo, useState } from "react"
+import { Search, X, PackagePlus, Printer, ListChecks, ChevronDown, ChevronUp } from "lucide-react"
 import { Button } from "./ui/button"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -9,7 +9,8 @@ import { Dialog, DialogHeader, DialogBody } from "./ui/dialog"
 import { Input } from "./ui/field"
 import { SpoolDisc, discColor2 } from "./spool"
 import { GoToShelfButton } from "./go-to-shelf-button"
-import { storedSpools, searchSpools, loadedSpools, searchLoadedSpools } from "@/lib/selectors"
+import { storedSpools, searchSpools, loadedSpools, searchLoadedSpools, type StoredEntry } from "@/lib/selectors"
+import { groupStoredSpools } from "@/lib/spool-groups"
 import { formatGrams, isLightColor, spoolFill } from "@/lib/filament"
 import type { Spool } from "@/lib/types"
 
@@ -18,6 +19,89 @@ export interface BrowserLocation {
   nodeId: string
   shelf: number
   slot: number
+}
+
+function StoredCard({
+  entry,
+  count = 1,
+  showNode,
+  interactive,
+  selectable,
+  marked,
+  partlyMarked = false,
+  selectionActive,
+  onToggleMark,
+  onActivate,
+}: {
+  entry: StoredEntry
+  /** >1 when this card stands for a group of identical spools. */
+  count?: number
+  showNode: boolean
+  interactive: boolean
+  selectable: boolean
+  marked: boolean
+  partlyMarked?: boolean
+  selectionActive: boolean
+  onToggleMark: () => void
+  onActivate: () => void
+}) {
+  const { spool, loc, nodeName, shelfName } = entry
+  const grouped = count > 1
+  const where = `${showNode ? `${nodeName} · ` : ""}${shelfName} · Slot ${loc.slot + 1}`
+  const label = grouped
+    ? `${count} identical ${spool.material} ${spool.colorName} spools, nearest at ${where}`
+    : `${spool.material} ${spool.colorName}, ${where}`
+  return (
+    <div className="relative">
+      {selectable && (
+        <input
+          type="checkbox"
+          checked={marked}
+          ref={(el) => {
+            if (el) el.indeterminate = partlyMarked
+          }}
+          onChange={onToggleMark}
+          aria-label={`Mark ${label}`}
+          className="absolute left-2.5 top-2.5 z-10 h-6 w-6 cursor-pointer rounded-md border-2 border-primary bg-background accent-primary"
+        />
+      )}
+      {grouped && (
+        <span className="absolute right-2 top-2 z-10 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+          {"×"}
+          {count}
+        </span>
+      )}
+      <button
+        type="button"
+        disabled={!interactive}
+        aria-label={label}
+        aria-pressed={selectable && selectionActive ? marked : undefined}
+        onClick={() => {
+          // Once anything is marked, tapping a card adds/removes it instead of
+          // opening it, so building a selection is quick.
+          if (selectable && selectionActive) onToggleMark()
+          else onActivate()
+        }}
+        className={cn(
+          "flex w-full flex-col items-center gap-2 rounded-xl border bg-background/50 p-3 text-center transition-colors",
+          marked ? "border-primary bg-primary/10" : "border-border",
+          !interactive ? "cursor-default" : "hover:border-primary/60 hover:bg-primary/5",
+        )}
+      >
+        <SpoolDisc color={spool.color} color2={discColor2(spool)} size={56} fill={spoolFill(spool)} boxed={!!spool.containerId} />
+        <span className="text-sm font-semibold" style={{ color: isLightColor(spool.color) ? "#d4d4d8" : spool.color }}>
+          {spool.material}
+        </span>
+        <span className="text-xs text-muted-foreground">{spool.colorName}</span>
+        <span className="text-[11px] text-muted-foreground/80">
+          {spool.brand} · {formatGrams(spool.grams)}
+        </span>
+        <span className="font-mono text-[10px] text-muted-foreground/70">
+          {grouped ? `${count} in storage · nearest ${where}` : where}
+        </span>
+      </button>
+    </div>
+  )
 }
 
 /**
@@ -75,10 +159,45 @@ export function PickBrowser({
     })
   }
 
+  function toggleMany(ids: string[], mark: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      for (const id of ids) {
+        if (mark) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
+  }
+
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  function toggleExpanded(key: string) {
+    setExpanded((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
   const entries = useMemo(() => {
     const all = storedSpools(state).filter((e) => !excludeIds.includes(e.spool.id))
     return searchSpools(all, q)
   }, [state, q, excludeIds])
+
+  // Identical spools collapse into one card. Each keeps its own id and slot;
+  // tapping the card takes whichever one is quickest to fetch, routed from the
+  // spools already queued.
+  const groups = useMemo(() => {
+    const queued = storedSpools(state).filter((e) => excludeIds.includes(e.spool.id))
+    return groupStoredSpools(state, entries, queued)
+  }, [state, entries, excludeIds])
+
+  function activate(entry: StoredEntry) {
+    const nodeLoc = { nodeId: entry.nodeId, shelf: entry.loc.shelf, slot: entry.loc.slot }
+    if (onPick) onPick(entry.spool, nodeLoc)
+    else onInspect?.(entry.spool, nodeLoc)
+  }
 
   // Spools sitting on a printer can't be picked from storage, but they should
   // still be findable so nobody goes hunting for a spool that is in the AMS.
@@ -202,63 +321,79 @@ export function PickBrowser({
                   </div>
                 )}
                 <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {entries.map(({ spool, loc, nodeId, nodeName, shelfName }) => {
-              const isMarked = selected.has(spool.id)
-              const label = `${spool.material} ${spool.colorName}, ${shelfName} slot ${loc.slot + 1}`
-              return (
-              <li key={spool.id} className="relative">
-                {selectable && (
-                  <input
-                    type="checkbox"
-                    checked={isMarked}
-                    onChange={() => toggle(spool.id)}
-                    aria-label={`Mark ${label}`}
-                    className="absolute left-2.5 top-2.5 z-10 h-6 w-6 cursor-pointer rounded-md border-2 border-primary bg-background accent-primary"
-                  />
-                )}
-                <button
-                  type="button"
-                  disabled={!onPick && !onInspect}
-                  aria-pressed={selectable && selected.size > 0 ? isMarked : undefined}
-                  onClick={() => {
-                    // Once anything is marked, tapping a card adds/removes it
-                    // instead of opening it, so building a selection is quick.
-                    if (selectable && selected.size > 0) {
-                      toggle(spool.id)
-                      return
+                  {groups.map((group) => {
+                    const collapsed = group.entries.length > 1 && !expanded.has(group.key)
+                    if (collapsed) {
+                      const ids = group.entries.map((e) => e.spool.id)
+                      const allMarked = ids.every((id) => selected.has(id))
+                      const someMarked = ids.some((id) => selected.has(id))
+                      return (
+                        <li key={group.key} className="flex flex-col gap-1.5">
+                          <StoredCard
+                            entry={group.best}
+                            count={group.entries.length}
+                            showNode={state.nodes.length > 1}
+                            interactive={Boolean(onPick || onInspect)}
+                            selectable={selectable}
+                            marked={allMarked}
+                            partlyMarked={someMarked && !allMarked}
+                            selectionActive={selected.size > 0}
+                            onToggleMark={() => toggleMany(ids, !allMarked)}
+                            onActivate={() => activate(group.best)}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => toggleExpanded(group.key)}
+                            aria-expanded={false}
+                            className="flex min-h-11 items-center justify-center gap-1 rounded-lg text-xs font-medium text-primary hover:bg-primary/10"
+                          >
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden />
+                            Show all {group.entries.length}
+                          </button>
+                          {!onPick && (
+                            <GoToShelfButton nodeId={group.best.nodeId} shelf={group.best.loc.shelf} onDone={close} className="w-full" />
+                          )}
+                        </li>
+                      )
                     }
-                    const nodeLoc = { nodeId, shelf: loc.shelf, slot: loc.slot }
-                    if (onPick) onPick(spool, nodeLoc)
-                    else onInspect?.(spool, nodeLoc)
-                  }}
-                  className={cn(
-                    "flex w-full flex-col items-center gap-2 rounded-xl border bg-background/50 p-3 text-center transition-colors",
-                    isMarked ? "border-primary bg-primary/10" : "border-border",
-                    !onPick && !onInspect ? "cursor-default" : "hover:border-primary/60 hover:bg-primary/5",
-                  )}
-                >
-                  <SpoolDisc color={spool.color} color2={discColor2(spool)} size={56} fill={spoolFill(spool)} boxed={!!spool.containerId} />
-                  <span
-                    className="text-sm font-semibold"
-                    style={{ color: isLightColor(spool.color) ? "#d4d4d8" : spool.color }}
-                  >
-                    {spool.material}
-                  </span>
-                  <span className="text-xs text-muted-foreground">{spool.colorName}</span>
-                  <span className="text-[11px] text-muted-foreground/80">
-                    {spool.brand} · {formatGrams(spool.grams)}
-                  </span>
-                  <span className="font-mono text-[10px] text-muted-foreground/70">
-                    {state.nodes.length > 1 ? `${nodeName} · ` : ""}
-                    {shelfName} · Slot {loc.slot + 1}
-                  </span>
-                </button>
-                {!onPick && (
-                  <GoToShelfButton nodeId={nodeId} shelf={loc.shelf} onDone={close} className="mt-1.5 w-full" />
-                )}
-              </li>
-              )
-            })}
+                    return (
+                      <Fragment key={group.key}>
+                        {group.entries.length > 1 && (
+                          <li className="col-span-full flex items-center justify-between gap-2 pt-1">
+                            <span className="text-xs text-muted-foreground">
+                              {group.entries.length} identical spools · {group.best.spool.material} {group.best.spool.colorName}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => toggleExpanded(group.key)}
+                              aria-expanded
+                              className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-primary hover:bg-primary/10"
+                            >
+                              <ChevronUp className="h-3.5 w-3.5" aria-hidden />
+                              Group
+                            </button>
+                          </li>
+                        )}
+                        {group.entries.map((entry) => (
+                          <li key={entry.spool.id} className="flex flex-col gap-1.5">
+                            <StoredCard
+                              entry={entry}
+                              showNode={state.nodes.length > 1}
+                              interactive={Boolean(onPick || onInspect)}
+                              selectable={selectable}
+                              marked={selected.has(entry.spool.id)}
+                              selectionActive={selected.size > 0}
+                              onToggleMark={() => toggle(entry.spool.id)}
+                              onActivate={() => activate(entry)}
+                            />
+                            {!onPick && (
+                              <GoToShelfButton nodeId={entry.nodeId} shelf={entry.loc.shelf} onDone={close} className="w-full" />
+                            )}
+                          </li>
+                        ))}
+                      </Fragment>
+                    )
+                  })}
                 </ul>
               </section>
             )}

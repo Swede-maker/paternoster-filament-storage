@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { PackageMinus, Archive, Trash2, Server, Package, Library, MapPin, Pencil, Save, ArrowLeft } from "lucide-react"
+import { PackageMinus, Archive, Trash2, Server, Package, Library, MapPin, Pencil, Save, ArrowLeft, Hand } from "lucide-react"
 import { useStore } from "@/lib/store"
 import { printerSlotLabel, nodeSystem } from "@/lib/selectors"
 import { nodeFreeSlots } from "@/lib/balance"
@@ -134,6 +134,12 @@ export function UnloadDialog({
     const corrected = { ...spool, containerId: chosen }
     if (placing) onPlace?.(printer, slot, corrected, gramsVal)
     else onStore(printer, slot, corrected, gramsVal, destNodeId || undefined)
+  }
+
+  function toHand() {
+    if (dirty) saveQuick()
+    dispatch({ type: "SEND_TO_HAND", spoolId: spool.id })
+    onClose()
   }
 
   function del() {
@@ -306,6 +312,22 @@ export function UnloadDialog({
               <Save className="h-4 w-4" /> Save change
             </Button>
           </div>
+        )}
+
+        {!placing && (
+          <button
+            type="button"
+            onClick={toHand}
+            className="flex min-h-11 w-full items-start gap-3 rounded-xl border border-border bg-background/50 p-3 text-left transition-colors hover:border-primary/60 hover:bg-primary/5"
+          >
+            <Hand className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">Send to &quot;In my hand&quot;</span>
+              <span className="block text-xs text-muted-foreground">
+                Take it off the printer without storing it. You can store it or load it later.
+              </span>
+            </span>
+          </button>
         )}
 
         {!placing && storageFull && (

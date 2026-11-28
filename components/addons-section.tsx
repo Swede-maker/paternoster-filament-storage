@@ -9,6 +9,7 @@ import type { Printer } from "@/lib/types"
 import type { PrusaLoadedBody } from "@/lib/server/printer-status"
 import { Button } from "./ui/button"
 import { SpoolDisc } from "./spool"
+import { OrcaAddonCard } from "./orca-addon-card"
 
 export function AddonsSection() {
   const { state, dispatch } = useStore()
@@ -75,6 +76,8 @@ export function AddonsSection() {
           </Button>
         )}
       </article>
+
+      <OrcaAddonCard />
     </div>
   )
 }
