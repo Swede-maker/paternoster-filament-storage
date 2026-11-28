@@ -79,7 +79,7 @@ function readViewSession(): { area: TopArea; tab: NavTab } | null {
 }
 
 function AppShell() {
-  const { state, dispatch, ready, loadError } = useStore()
+  const { state, dispatch, ready, loadError, saveError } = useStore()
   const [tab, setTab] = useState<NavTab>("home")
   // Which area is on screen is a LOCAL, per-device view choice — never persisted
   // or synced. Keeping it out of the shared document means a background sync
@@ -210,6 +210,16 @@ function AppShell() {
         <AreaSwitcher area={area} onChange={changeArea} />
         <div aria-hidden />
       </header>
+      {saveError && (
+        <div
+          role="alert"
+          className="shrink-0 border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm leading-relaxed text-foreground"
+        >
+          <span className="font-semibold text-destructive">{"Changes are not being saved. "}</span>
+          {"What you see here only exists on this device right now — don't refresh or close this page. "}
+          <span className="text-muted-foreground">({saveError})</span>
+        </div>
+      )}
       {/* Home is a fixed dashboard that fills the viewport (no page scroll on
           desktop). Every other view is document-flow and can exceed the
           viewport, so it must scroll on desktop too — otherwise its lower cards

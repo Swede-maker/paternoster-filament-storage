@@ -36,8 +36,33 @@ export async function loadSystemState(): Promise<LoadResult> {
  * right fit here: it's one household/workshop editing shared inventory, not
  * many strangers with conflicting edits.
  */
+const BACKUP_INTERVAL_MIN = 10
+const BACKUP_KEEP = 144
+
+/**
+ * Keep a rolling copy of the document (at most one every 10 minutes, last ~24h)
+ * so a bad overwrite from a stale device can be rolled back from the server.
+ */
+function backupCurrent() {
+  const recent = db
+    .prepare(`SELECT 1 FROM system_state_backup WHERE saved_at > datetime('now', ?) LIMIT 1`)
+    .get(`-${BACKUP_INTERVAL_MIN} minutes`)
+  if (recent) return
+  db.prepare(
+    `INSERT INTO system_state_backup (data, version) SELECT data, version FROM system_state WHERE id = 1`,
+  ).run()
+  db.prepare(
+    `DELETE FROM system_state_backup WHERE id NOT IN (SELECT id FROM system_state_backup ORDER BY id DESC LIMIT ?)`,
+  ).run(BACKUP_KEEP)
+}
+
 export async function saveSystemState(data: PersistedState): Promise<{ version: number }> {
   const json = JSON.stringify(data)
+  try {
+    backupCurrent()
+  } catch (e) {
+    console.log("[v0] state backup failed:", (e as Error).message)
+  }
   const row = db
     .prepare(
       `INSERT INTO system_state (id, data, version, updated_at)
