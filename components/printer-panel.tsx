@@ -30,7 +30,8 @@ import {
 import { Dialog, DialogFooter } from "./ui/dialog"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
-import { activePrinter } from "@/lib/selectors"
+import { activePrinter, storedSpools } from "@/lib/selectors"
+import { getSpoolsInHand } from "./in-hand-tab"
 import { formatRemaining, spoolFill, densityFor, newId } from "@/lib/filament"
 import { klipperHeaterName } from "@/lib/printer-commands"
 import { fetchMoonrakerStatus, isKlipperLinked, type MoonrakerStatus } from "@/lib/moonraker"
@@ -364,8 +365,14 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
     }
   }
 
+  /** Spools the user set up that a tray may turn out to be. Background syncs never pull from storage. */
+  function adoptable(includeStorage: boolean) {
+    const inHand = getSpoolsInHand(state)
+    return includeStorage ? [...inHand, ...storedSpools(state).map((e) => e.spool)] : inHand
+  }
+
   function apply(trays: BambuStatus["trays"], rfidOnly: boolean) {
-    const plan = planAmsSync(printer, trays, state.spools, { ...opts, rfidOnly })
+    const plan = planAmsSync(printer, trays, state.spools, { ...opts, rfidOnly, adoptable: adoptable(!rfidOnly) })
     run(plan.ops)
     return plan
   }
@@ -374,7 +381,7 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
   function resolve(choice: AmsConflictChoice) {
     const [first, ...rest] = conflicts
     if (!first) return
-    const res = resolveAmsConflict(first, choice, state.spools, opts)
+    const res = resolveAmsConflict(first, choice, state.spools, { ...opts, adoptable: adoptable(true) })
     run(res.ops)
     setConflicts(rest)
     setReport((r) => ({ at: Date.now(), auto: false, entries: [...(r?.entries ?? []), ...res.entries] }))
