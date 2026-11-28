@@ -53,6 +53,12 @@ type Options = {
   /** Background mode: only act on RFID-tagged trays and never guess or ask. */
   rfidOnly?: boolean
   materialDefaults?: MaterialDefaults
+  /**
+   * Untagged spools the user already set up that aren't on a printer (in hand
+   * first, then storage). A tray that matches one adopts it instead of creating
+   * a duplicate, so the user's weight and details are kept.
+   */
+  adoptable?: Spool[]
 }
 
 function hexToRgb(hex: string): [number, number, number] | null {
@@ -270,6 +276,18 @@ export function planAmsSync(
     needs.push(tray)
   }
 
+  const loadedHere = new Set(printer.loaded.filter(Boolean) as string[])
+  const adoptPool = (opts.adoptable ?? []).filter((s) => !s.rfidUid && !loadedHere.has(s.id))
+  /** Best untagged match for a tray: same full-spool size first, then list order. */
+  const takeAdoptable = (tray: BambuAmsTray): Spool | null => {
+    const matches = adoptPool.filter((s) => matchesTray(s, tray))
+    if (matches.length === 0) return null
+    const pick =
+      matches.find((s) => tray.capacityG && s.capacity === tray.capacityG) ?? matches[0]
+    adoptPool.splice(adoptPool.indexOf(pick), 1)
+    return pick
+  }
+
   // Pass 2: fill slots that need a spool.
   for (const tray of needs) {
     const known = tray.rfid ? byTag.get(tray.rfid) : undefined
@@ -302,6 +320,23 @@ export function planAmsSync(
         })
         continue
       }
+    }
+
+    const adopted = takeAdoptable(tray)
+    if (adopted) {
+      ops.push({
+        kind: "ingest",
+        slot: tray.globalIndex,
+        spool: { ...adopted, inHandSince: undefined, ...(tray.rfid ? { rfidUid: tray.rfid } : {}) },
+      })
+      entries.push({
+        kind: "relinked",
+        slotLabel: slotLabel(tray),
+        label: spoolLabel(adopted),
+        color: adopted.color,
+        detail: `Matched your existing spool · kept ${adopted.grams} g`,
+      })
+      continue
     }
 
     const spool = newSpoolFromTray(tray, opts)
@@ -366,7 +401,14 @@ export function resolveAmsConflict(
   }
 
   const known = tray.rfid ? Object.values(spools).find((s) => s.rfidUid === tray.rfid) : undefined
-  const spool = known ?? newSpoolFromTray(tray, opts)
+  const adopted = known
+    ? undefined
+    : (opts.adoptable ?? []).find((s) => !s.rfidUid && s.id !== current.id && matchesTray(s, tray))
+  const spool =
+    known ??
+    (adopted
+      ? { ...adopted, inHandSince: undefined, ...(tray.rfid ? { rfidUid: tray.rfid } : {}) }
+      : newSpoolFromTray(tray, opts))
   return {
     ops: sortOps([
       { kind: "clear", slot: c.slot },
@@ -376,7 +418,9 @@ export function resolveAmsConflict(
     entries: [
       known
         ? { kind: "relinked", slotLabel: c.slotLabel, label: spoolLabel(known), color: known.color, detail: "Recognised by RFID and placed here" }
-        : createdEntry(spool, tray, c.slotLabel),
+        : adopted
+          ? { kind: "relinked", slotLabel: c.slotLabel, label: spoolLabel(adopted), color: adopted.color, detail: `Matched your existing spool · kept ${adopted.grams} g` }
+          : createdEntry(spool, tray, c.slotLabel),
       { kind: "toHand", slotLabel: "", label: spoolLabel(current), color: current.color, detail: `Replaced in ${c.slotLabel}` },
     ],
   }

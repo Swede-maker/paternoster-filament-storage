@@ -2279,9 +2279,11 @@ function coreReducer(state: AppState, action: Action): AppState {
     case "INGEST_AMS_TRAY": {
       // Match an existing spool by RFID uid so re-reads update in place instead
       // of piling up duplicates.
-      const existing = action.spool.rfidUid
-        ? Object.values(state.spools).find((s) => s.rfidUid && s.rfidUid === action.spool.rfidUid)
-        : undefined
+      // An adopted spool arrives with its own id (and a freshly linked tag).
+      const existing =
+        (action.spool.rfidUid
+          ? Object.values(state.spools).find((s) => s.rfidUid && s.rfidUid === action.spool.rfidUid)
+          : undefined) ?? state.spools[action.spool.id]
       const id = existing?.id ?? action.spool.id
       const merged: Spool = existing ? { ...existing, ...action.spool, id } : { ...action.spool, id }
       // A physical spool lives in exactly one place. If this same uid was already
