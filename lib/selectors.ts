@@ -82,7 +82,7 @@ export interface NodePosition {
  * Steps between two shelves on the loop: the shorter direction, or — when the
  * carousel may only turn one way — the distance travelling in `step`.
  */
-function loopSteps(from: number, to: number, shelves: number, step?: 1 | -1 | null): number {
+export function loopSteps(from: number, to: number, shelves: number, step?: 1 | -1 | null): number {
   if (shelves <= 0) return 0
   const up = (((to - from) % shelves) + shelves) % shelves
   if (step === 1) return up

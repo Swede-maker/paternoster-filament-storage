@@ -15,6 +15,9 @@ import { densityFor, newId, type MaterialDefaults } from "./filament"
  *   (material or color differs), it may be the same spool set up differently in
  *   Bambu. Those slots are returned as `conflicts` for the user to decide.
  * - Untagged spools swapped between slots of this AMS are re-seated, not duplicated.
+ * - The AMS `remain` % is only used to seed spools the app creates. It is an
+ *   estimate that assumes a standard 1 kg spool (a full 500 g spool reads 50%),
+ *   so it never overwrites the weight of a spool the app already knows.
  */
 
 export type AmsSyncOp =
@@ -129,12 +132,6 @@ function knownRemain(tray: BambuAmsTray): number | null {
   return typeof tray.remainPct === "number" && tray.remainPct >= 0 ? tray.remainPct : null
 }
 
-function capacityOf(spool: Spool | null, tray: BambuAmsTray) {
-  if (spool?.capacity && spool.capacity > 0) return spool.capacity
-  if (tray.capacityG && tray.capacityG > 0) return tray.capacityG
-  return 1000
-}
-
 export function spoolLabel(s: Pick<Spool, "colorName" | "material">) {
   return `${s.colorName} ${s.material}`.trim()
 }
@@ -225,13 +222,6 @@ export function planAmsSync(
     })
   }
 
-  const refreshGrams = (spool: Spool, tray: BambuAmsTray) => {
-    const remain = knownRemain(tray)
-    if (remain === null) return
-    const grams = Math.round((remain / 100) * capacityOf(spool, tray))
-    if (Math.abs(grams - spool.grams) >= 1) ops.push({ kind: "update", id: spool.id, changes: { grams } })
-  }
-
   // Pass 1: decide per slot whether the current spool stays.
   for (const tray of reported) {
     const currentId = printer.loaded[tray.globalIndex]
@@ -245,15 +235,12 @@ export function planAmsSync(
 
     if (tray.rfid) {
       if (current?.rfidUid === tray.rfid) {
-        refreshGrams(current, tray)
         continue
       }
       const knownElsewhere = byTag.has(tray.rfid)
       if (current && !current.rfidUid && !knownElsewhere) {
         if (matchesTray(current, tray)) {
           const changes: Partial<Spool> = { rfidUid: tray.rfid }
-          const remain = knownRemain(tray)
-          if (remain !== null) changes.grams = Math.round((remain / 100) * capacityOf(current, tray))
           ops.push({ kind: "update", id: current.id, changes })
           entries.push({
             kind: "updated",
@@ -274,10 +261,7 @@ export function planAmsSync(
     }
 
     if (!tray.material) continue
-    if (current && matchesTray(current, tray)) {
-      refreshGrams(current, tray)
-      continue
-    }
+    if (current && matchesTray(current, tray)) continue
     if (current && !current.rfidUid) {
       conflict(tray, current)
       continue
@@ -288,11 +272,9 @@ export function planAmsSync(
 
   // Pass 2: fill slots that need a spool.
   for (const tray of needs) {
-    const remain = knownRemain(tray)
     const known = tray.rfid ? byTag.get(tray.rfid) : undefined
     if (known) {
-      const grams = remain !== null ? Math.round((remain / 100) * capacityOf(known, tray)) : known.grams
-      ops.push({ kind: "ingest", slot: tray.globalIndex, spool: { ...known, grams } })
+      ops.push({ kind: "ingest", slot: tray.globalIndex, spool: known })
       const wasHere = printer.loaded.includes(known.id)
       entries.push({
         kind: "relinked",
@@ -350,12 +332,10 @@ export function resolveAmsConflict(
   opts: Options = {},
 ): { ops: AmsSyncOp[]; entries: AmsSyncEntry[] } {
   const { tray, current } = c
-  const remain = knownRemain(tray)
 
   if (choice === "keep") {
     const changes: Partial<Spool> = { amsAck: trayKey(tray) }
     if (tray.rfid) changes.rfidUid = tray.rfid
-    if (remain !== null) changes.grams = Math.round((remain / 100) * capacityOf(current, tray))
     return {
       ops: [{ kind: "update", id: current.id, changes }],
       entries: [{ kind: "kept", slotLabel: c.slotLabel, label: spoolLabel(current), color: current.color, detail: "Confirmed as the same spool" }],
@@ -371,7 +351,6 @@ export function resolveAmsConflict(
       amsAck: undefined,
     }
     if (tray.rfid) changes.rfidUid = tray.rfid
-    if (remain !== null) changes.grams = Math.round((remain / 100) * capacityOf(current, tray))
     return {
       ops: [{ kind: "update", id: current.id, changes }],
       entries: [
@@ -387,9 +366,7 @@ export function resolveAmsConflict(
   }
 
   const known = tray.rfid ? Object.values(spools).find((s) => s.rfidUid === tray.rfid) : undefined
-  const spool = known
-    ? { ...known, grams: remain !== null ? Math.round((remain / 100) * capacityOf(known, tray)) : known.grams }
-    : newSpoolFromTray(tray, opts)
+  const spool = known ?? newSpoolFromTray(tray, opts)
   return {
     ops: sortOps([
       { kind: "clear", slot: c.slot },

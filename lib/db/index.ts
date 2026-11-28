@@ -29,6 +29,12 @@ function createDb(): Database.Database {
       version integer NOT NULL DEFAULT 1,
       updated_at text NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS system_state_backup (
+      id integer PRIMARY KEY AUTOINCREMENT,
+      data text NOT NULL,
+      version integer NOT NULL,
+      saved_at text NOT NULL DEFAULT (datetime('now'))
+    );
   `)
   return db
 }

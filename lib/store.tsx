@@ -1094,6 +1094,8 @@ export type Action =
   /** Create a brand-new spool directly into a library node's inventory row. */
   | { type: "LIBRARY_ADD_SPOOL"; nodeId: string; spool: Spool }
   | { type: "SET_PRINTER_SLOT"; printerId: string; slot: number; spoolId: string | null }
+  /** Take a spool off a printer / out of a dryer straight into "In my hand". */
+  | { type: "SEND_TO_HAND"; spoolId: string }
   // Dry-reminder lifecycle (per spool)
   | { type: "SET_DRY_REMINDER"; spoolId: string; days: number }
   | { type: "RESET_DRY_REMINDER"; spoolId: string }
@@ -2536,6 +2538,22 @@ function coreReducer(state: AppState, action: Action): AppState {
       return { ...state, printers }
     }
 
+    case "SEND_TO_HAND": {
+      const spool = state.spools[action.spoolId]
+      if (!spool) return state
+      // Storage slots are left alone on purpose: a stored spool has to come out
+      // through the queue so the carousel turns to it first.
+      const printers = state.printers.map((p) =>
+        p.loaded.includes(action.spoolId) ? { ...p, loaded: p.loaded.map((s) => (s === action.spoolId ? null : s)) } : p,
+      )
+      const withHand: AppState = {
+        ...state,
+        printers,
+        spools: { ...state.spools, [action.spoolId]: { ...spool, inHandSince: Date.now() } },
+      }
+      return withDryers(withHand, stripSpoolsFromDryers(getDryers(state), new Set([action.spoolId])))
+    }
+
     case "SET_DRY_REMINDER": {
       const spool = state.spools[action.spoolId]
       if (!spool) return state
@@ -3483,6 +3501,19 @@ function historyFor(prev: AppState, next: AppState, action: Action): HistoryEven
   })
 
   switch (action.type) {
+    case "SEND_TO_HAND": {
+      const prevPrinter = prev.printers.find((p) => p.loaded.includes(action.spoolId))
+      const spool = next.spools[action.spoolId]
+      if (!prevPrinter || !spool) return []
+      const slot = prevPrinter.loaded.indexOf(action.spoolId)
+      return [
+        make("unload", spool, {
+          printerId: prevPrinter.id,
+          printerName: prevPrinter.name,
+          slotLabel: printerSlotLabel(prevPrinter, slot),
+        }),
+      ]
+    }
     case "SET_PRINTER_SLOT": {
       if (action.spoolId) {
         const printer = next.printers.find((p) => p.id === action.printerId)
@@ -3697,6 +3728,8 @@ interface StoreContextValue {
    * would otherwise overwrite the user's real saved data.
    */
   loadError: string | null
+  /** Set while this device's changes are NOT reaching the database. */
+  saveError: string | null
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null)
@@ -3706,6 +3739,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const readyRef = useRef(false)
   const [ready, setReady] = useReducer(() => true, false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const saveErrorRef = useRef<string | null>(null)
+  saveErrorRef.current = saveError
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   // Nodes already auto-homed this session, so a later fault that clears `homed`
   // cannot make the carousel start homing again by itself.
@@ -3832,6 +3868,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const sent = toPersisted(snapshot)
         const { version } = await saveSystemState(payload)
         dbVersion.current = version
+        setSaveError(null)
         if (JSON.stringify(payload) === snapshotSig) {
           lastSavedSig.current = snapshotSig
           baselineRef.current = payload
@@ -3846,6 +3883,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       } catch (e) {
         console.log("[v0] system save failed:", (e as Error).message)
+        setSaveError((e as Error).message || "Save failed")
       } finally {
         if (saveSeq.current === mySeq) saveInFlight.current = false
       }
@@ -4093,7 +4131,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     for (const key of Object.keys(timers.current)) clearTimeout(timers.current[key])
   }, [])
 
-  return <StoreContext.Provider value={{ state, dispatch, ready, loadError }}>{children}</StoreContext.Provider>
+  // Refreshing or closing while saves are failing throws this device's changes
+  // away, so ask the browser to confirm first.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!readyRef.current || !saveErrorRef.current) return
+      if (persistedSig(stateRef.current) === lastSavedSig.current) return
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [])
+
+  return (
+    <StoreContext.Provider value={{ state, dispatch, ready, loadError, saveError }}>{children}</StoreContext.Provider>
+  )
 }
 
 export function useStore() {

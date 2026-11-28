@@ -616,6 +616,7 @@ export function sendCommand(ip: string, port: number, cmd: NodeCommand): boolean
     if (cmd.servoCarouselPulses !== undefined) relay.motion.servoCarouselPulses = cmd.servoCarouselPulses
     if (cmd.servoIndexWindowPulses !== undefined) relay.motion.servoIndexWindowPulses = cmd.servoIndexWindowPulses
     if (cmd.homeResync !== undefined) relay.motion.homeResync = cmd.homeResync
+    if (cmd.oneWay !== undefined) relay.motion.oneWay = cmd.oneWay
     if (cmd.shelves > 0) relay.shelves = cmd.shelves
   }
 

@@ -41,6 +41,14 @@ const nextConfig = {
   //  - ws: WebSocket client used by the Pi relay routes; same Node built-in deps.
   serverExternalPackages: ["better-sqlite3", "mqtt", "ws"],
   experimental: {
+    // The whole shared system (spools, slots, history, consumption log, part
+    // photos) is saved as ONE document through a Server Action. Next.js caps
+    // action bodies at 1 MB by default; once the document outgrew that, every
+    // save was rejected silently and devices drifted apart until a refresh
+    // loaded the old copy. Keep this far above the realistic document size.
+    serverActions: {
+      bodySizeLimit: "50mb",
+    },
     serverSourceMaps: false,
     // Runtime, not build: the server otherwise eagerly loads every route's
     // modules at startup to make the first request faster. On a Pi that startup

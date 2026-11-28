@@ -1,5 +1,6 @@
 import "server-only"
 import { createHash, randomBytes } from "node:crypto"
+import { readBambuPrint, type MqttTarget } from "./bambu-mqtt"
 
 /**
  * Server-side printer status readers.
@@ -504,14 +505,6 @@ function simulate(serial: string, amsUnits: number, slotsPerAms: number, unitSlo
   return { trays, activeTray: 0, printState: "RUNNING" }
 }
 
-type MqttTarget =
-  | { transport: "lan"; ip: string; accessCode: string }
-  | { transport: "cloud"; region: "global" | "china"; uid: string; token: string }
-
-function cloudBroker(region: "global" | "china"): string {
-  return region === "china" ? "cn.mqtt.bambulab.com" : "us.mqtt.bambulab.com"
-}
-
 async function readOverMqtt(
   target: MqttTarget,
   serial: string,
@@ -519,55 +512,8 @@ async function readOverMqtt(
   unitSlots: number[] | undefined,
   ms: number,
 ) {
-  const mqtt = (await import("mqtt")).default
-  return new Promise<{ trays: BambuTray[]; activeTray: number | null; printState?: string }>((resolve, reject) => {
-    const url =
-      target.transport === "lan"
-        ? `mqtts://${target.ip.replace(/^mqtts?:\/\//, "").replace(/\/+$/, "")}:8883`
-        : `mqtts://${cloudBroker(target.region)}:8883`
-    const client = mqtt.connect(url, {
-      username: target.transport === "lan" ? "bblp" : `u_${target.uid}`,
-      password: target.transport === "lan" ? target.accessCode : target.token,
-      rejectUnauthorized: false,
-      reconnectPeriod: 0,
-      connectTimeout: ms,
-      protocolVersion: 4,
-    })
-    const reportTopic = `device/${serial}/report`
-    const requestTopic = `device/${serial}/request`
-    let settled = false
-    const done = (fn: () => void) => {
-      if (settled) return
-      settled = true
-      try {
-        client.end(true)
-      } catch {}
-      fn()
-    }
-    const timer = setTimeout(() => done(() => reject(new Error("timeout"))), ms)
-
-    client.on("connect", () => {
-      client.subscribe(reportTopic, () => {
-        client.publish(requestTopic, JSON.stringify({ pushing: { sequence_id: "0", command: "pushall" } }))
-      })
-    })
-    client.on("message", (_topic, payload) => {
-      try {
-        const report = JSON.parse(payload.toString())
-        if (report?.print?.ams) {
-          clearTimeout(timer)
-          const parsed = parseReport(report, slotsPerAms, unitSlots)
-          done(() => resolve(parsed))
-        }
-      } catch {
-        // Ignore partial/non-JSON frames; wait for the next until timeout.
-      }
-    })
-    client.on("error", (err) => {
-      clearTimeout(timer)
-      done(() => reject(err))
-    })
-  })
+  const print = await readBambuPrint(target, serial, ms)
+  return parseReport({ print }, slotsPerAms, unitSlots)
 }
 
 export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBody>> {

@@ -309,7 +309,24 @@ export interface DispenseRequest {
   /** Human-readable reason, populated when `status` is "error". */
   error?: string
   /** How the request arrived, for display. Defaults to "api". */
-  source?: "api" | "manual"
+  source?: "api" | "manual" | "orca"
+}
+
+/**
+ * Orca Slicer link addon. The Orca plugin reaches PAX only from the home
+ * network and only with `token`; removing the addon clears the token so an
+ * installed plugin stops working at once.
+ */
+export interface OrcaAddon {
+  installed: boolean
+  /** Access key baked into the downloaded plugin. Empty when removed. */
+  token: string
+  /** Allow the plugin to queue carousel picks ("Pick these spools"). */
+  allowPick: boolean
+  /** LAN address of PAX written into the plugin, e.g. "http://192.168.1.20:3000". */
+  baseUrl?: string
+  /** PAX printer id -> the printer preset name used in Orca, when they differ. */
+  printerNames?: Record<string, string>
 }
 
 /**
@@ -649,7 +666,7 @@ export interface Settings {
    * on by default. `prusaFilament` = show what PrusaLink printers report as
    * loaded per tool next to what this app has loaded.
    */
-  addons?: { prusaFilament?: boolean }
+  addons?: { prusaFilament?: boolean; orca?: OrcaAddon }
   /** Full spool weight assumption (g) used for new spools. */
   defaultSpoolWeight: number
   /** User-saved material/type names (in addition to the built-in list). */
