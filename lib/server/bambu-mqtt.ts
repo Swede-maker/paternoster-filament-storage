@@ -26,6 +26,8 @@ interface Session {
   print: Record<string, any> | null
   lastMessageAt: number
   lastPushallAt: number
+  /** A pushall was sent; the next report carrying the AMS list is a full one. */
+  awaitingFull: boolean
   lastUsedAt: number
   error: Error | null
   listeners: Set<() => void>
@@ -56,15 +58,27 @@ function sessionKey(target: MqttTarget, serial: string): string {
 
 const isObject = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v)
 
+const FILAMENT_KEYS = ["tray_type", "tray_color", "tray_uuid", "tray_info_idx", "tray_weight", "remain"]
+
+/**
+ * A tray whose spool was removed is reported without its filament fields
+ * (`{ id }`, or `{ id, state, ... }` on newer firmware), or with an empty
+ * `tray_type`. Merging that would keep the old spool's type and the tray would
+ * still read as loaded, so it replaces the tray instead.
+ */
+function isEmptiedTray(base: any, item: any) {
+  if (!isObject(base) || !("tray_type" in base)) return false
+  if (item.tray_type === "") return true
+  return !FILAMENT_KEYS.some((k) => k in item)
+}
+
 /** Arrays of `{ id }` objects (AMS units, trays) merge by id; others replace. */
 function mergeById(base: any[], patch: any[]): any[] {
   const out = [...base]
   for (const item of patch) {
     const i = out.findIndex((o) => isObject(o) && String(o.id) === String(item.id))
-    // A tray reported as only `{ id }` means it is now empty.
-    const onlyId = Object.keys(item).length === 1
     if (i < 0) out.push(item)
-    else out[i] = onlyId ? item : deepMerge(out[i], item)
+    else out[i] = isEmptiedTray(out[i], item) ? item : deepMerge(out[i], item)
   }
   return out
 }
@@ -89,6 +103,7 @@ function notify(s: Session) {
 function requestPushall(s: Session) {
   if (!s.client.connected) return
   s.lastPushallAt = Date.now()
+  s.awaitingFull = true
   s.client.publish(
     `device/${s.serial}/request`,
     JSON.stringify({ pushing: { sequence_id: "0", command: "pushall" } }),
@@ -132,6 +147,7 @@ async function openSession(target: MqttTarget, serial: string, key: string): Pro
     print: null,
     lastMessageAt: 0,
     lastPushallAt: 0,
+    awaitingFull: false,
     lastUsedAt: Date.now(),
     error: null,
     listeners: new Set(),
@@ -150,7 +166,14 @@ async function openSession(target: MqttTarget, serial: string, key: string): Pro
     try {
       const report = JSON.parse(payload.toString())
       if (!isObject(report?.print)) return
-      s.print = deepMerge(s.print ?? {}, report.print)
+      const merged = deepMerge(s.print ?? {}, report.print)
+      // The full report (answer to pushall) is the whole truth for the AMS:
+      // take it as-is so nothing stale from earlier deltas survives a refresh.
+      if (report.print.command === "push_status" && isObject(report.print.ams) && Array.isArray(report.print.ams.ams)) {
+        if (s.awaitingFull) merged.ams = report.print.ams
+        s.awaitingFull = false
+      }
+      s.print = merged
       s.lastMessageAt = Date.now()
       s.error = null
       notify(s)

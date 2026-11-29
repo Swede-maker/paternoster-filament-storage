@@ -77,7 +77,7 @@ import { pickRemainderDestination } from "./hardware-flow"
 import { shelfLabel, printerSlotLabel, nodeSystem } from "./selectors"
 import { oneWayStep, routeRotation } from "./balance"
 import { pickFilamentDestination } from "./filament-flow"
-import { getSystemVersion, loadSystemState, saveSystemState } from "@/app/actions/system-state"
+import { getSystemVersion, loadSystemState, saveSystemState } from "@/lib/system-state-client"
 
 /**
  * Legacy localStorage key. Only used now to do a one-time migration of an
