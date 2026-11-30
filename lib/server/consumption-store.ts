@@ -41,8 +41,9 @@ export interface ConsumptionResult {
  * treats a thrown error as "skip this tick".
  */
 export function applyConsumption(decrements: Decrement[]): ConsumptionResult | null {
-  const positive = decrements.filter((d) => d.grams > 0)
-  if (positive.length === 0) return null
+  const positive = decrements.filter((d) => d.grams > 0 && d.setGrams === undefined)
+  const absolute = decrements.filter((d) => d.setGrams !== undefined)
+  if (positive.length === 0 && absolute.length === 0) return null
 
   const txn = db.transaction((): ConsumptionResult | null => {
     const row = db.prepare("SELECT data, version FROM system_state WHERE id = 1").get() as StateRow | undefined
@@ -101,7 +102,35 @@ export function applyConsumption(decrements: Decrement[]): ConsumptionResult | n
       }
     }
 
-    if (applied <= 0) return null
+    // Bambu: mirror the AMS weight. Only a drop while printing counts as usage.
+    let changed = applied > 0
+    for (const d of absolute) {
+      const spool = spools[d.spoolId]
+      if (!spool) continue
+      const before = typeof spool.grams === "number" ? spool.grams : 0
+      const after = Math.max(0, d.setGrams!)
+      const capacity = d.capacity && d.capacity > 0 ? d.capacity : spool.capacity
+      if (after === before && capacity === spool.capacity) continue
+      spool.grams = after
+      spool.capacity = capacity
+      changed = true
+      const usedG = before - after
+      if (d.countUsage === false || usedG <= 0) continue
+      applied += usedG
+      if (d.printerId) {
+        log = upsertConsumptionBucket(log, {
+          day: today,
+          printerId: d.printerId,
+          printerName: d.printerName,
+          material: spool.material,
+          color: spool.color,
+          colorName: spool.colorName,
+          grams: usedG,
+        })
+      }
+    }
+
+    if (!changed) return null
 
     state.consumptionLog = log
 

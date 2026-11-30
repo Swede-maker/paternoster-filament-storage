@@ -15,9 +15,9 @@ import { densityFor, newId, type MaterialDefaults } from "./filament"
  *   (material or color differs), it may be the same spool set up differently in
  *   Bambu. Those slots are returned as `conflicts` for the user to decide.
  * - Untagged spools swapped between slots of this AMS are re-seated, not duplicated.
- * - The AMS `remain` % is only used to seed spools the app creates. It is an
- *   estimate that assumes a standard 1 kg spool (a full 500 g spool reads 50%),
- *   so it never overwrites the weight of a spool the app already knows.
+ * - Weights mirror the AMS: remaining % of the tray's own full weight (what
+ *   Bambu shows as e.g. 385 / 500 g). An unknown reading (`remain: -1`) keeps
+ *   the app's weight.
  */
 
 export type AmsSyncOp =
@@ -138,6 +138,28 @@ function knownRemain(tray: BambuAmsTray): number | null {
   return typeof tray.remainPct === "number" && tray.remainPct >= 0 ? tray.remainPct : null
 }
 
+/** The weight the AMS shows for a tray, or null when it can't measure it. */
+export function amsWeight(tray: BambuAmsTray, spool?: Spool | null): { grams: number; capacity: number } | null {
+  const remain = knownRemain(tray)
+  if (remain === null || remain > 100) return null
+  const capacity =
+    tray.capacityG && tray.capacityG > 0 ? tray.capacityG : spool?.capacity && spool.capacity > 0 ? spool.capacity : 1000
+  return { grams: Math.round((remain / 100) * capacity), capacity }
+}
+
+/** Spool with the AMS weight applied (unchanged when the AMS can't measure). */
+function withAmsWeight<T extends Spool>(spool: T, tray: BambuAmsTray): T {
+  const w = amsWeight(tray, spool)
+  return w ? { ...spool, ...w } : spool
+}
+
+/** Changes needed to bring a spool's weight in line with the AMS. */
+function weightChanges(spool: Spool, tray: BambuAmsTray): Partial<Spool> {
+  const w = amsWeight(tray, spool)
+  if (!w || (w.grams === spool.grams && w.capacity === spool.capacity)) return {}
+  return w
+}
+
 export function spoolLabel(s: Pick<Spool, "colorName" | "material">) {
   return `${s.colorName} ${s.material}`.trim()
 }
@@ -228,6 +250,15 @@ export function planAmsSync(
     })
   }
 
+  // The background pass leaves weights to the server poller, which only trusts
+  // stable readings; a manual Sync takes the AMS weight as-is.
+  const weigh = <T extends Spool>(spool: T, tray: BambuAmsTray): T => (opts.rfidOnly ? spool : withAmsWeight(spool, tray))
+  const weighChanges = (spool: Spool, tray: BambuAmsTray) => (opts.rfidOnly ? {} : weightChanges(spool, tray))
+  const refreshWeight = (spool: Spool, tray: BambuAmsTray) => {
+    const changes = weighChanges(spool, tray)
+    if (Object.keys(changes).length > 0) ops.push({ kind: "update", id: spool.id, changes })
+  }
+
   // Pass 1: decide per slot whether the current spool stays.
   for (const tray of reported) {
     const currentId = printer.loaded[tray.globalIndex]
@@ -241,12 +272,13 @@ export function planAmsSync(
 
     if (tray.rfid) {
       if (current?.rfidUid === tray.rfid) {
+        refreshWeight(current, tray)
         continue
       }
       const knownElsewhere = byTag.has(tray.rfid)
       if (current && !current.rfidUid && !knownElsewhere) {
         if (matchesTray(current, tray)) {
-          const changes: Partial<Spool> = { rfidUid: tray.rfid }
+          const changes: Partial<Spool> = { rfidUid: tray.rfid, ...weighChanges(current, tray) }
           ops.push({ kind: "update", id: current.id, changes })
           entries.push({
             kind: "updated",
@@ -267,7 +299,10 @@ export function planAmsSync(
     }
 
     if (!tray.material) continue
-    if (current && matchesTray(current, tray)) continue
+    if (current && matchesTray(current, tray)) {
+      refreshWeight(current, tray)
+      continue
+    }
     if (current && !current.rfidUid) {
       conflict(tray, current)
       continue
@@ -292,7 +327,7 @@ export function planAmsSync(
   for (const tray of needs) {
     const known = tray.rfid ? byTag.get(tray.rfid) : undefined
     if (known) {
-      ops.push({ kind: "ingest", slot: tray.globalIndex, spool: known })
+      ops.push({ kind: "ingest", slot: tray.globalIndex, spool: weigh(known, tray) })
       const wasHere = printer.loaded.includes(known.id)
       entries.push({
         kind: "relinked",
@@ -311,6 +346,7 @@ export function planAmsSync(
       if (swapped) {
         pool.delete(swapped.spool.id)
         ops.push({ kind: "seat", slot: tray.globalIndex, spoolId: swapped.spool.id })
+        refreshWeight(swapped.spool, tray)
         entries.push({
           kind: "moved",
           slotLabel: slotLabel(tray),
@@ -327,14 +363,14 @@ export function planAmsSync(
       ops.push({
         kind: "ingest",
         slot: tray.globalIndex,
-        spool: { ...adopted, inHandSince: undefined, ...(tray.rfid ? { rfidUid: tray.rfid } : {}) },
+        spool: weigh({ ...adopted, inHandSince: undefined, ...(tray.rfid ? { rfidUid: tray.rfid } : {}) }, tray),
       })
       entries.push({
         kind: "relinked",
         slotLabel: slotLabel(tray),
         label: spoolLabel(adopted),
         color: adopted.color,
-        detail: `Matched your existing spool · kept ${adopted.grams} g`,
+        detail: "Matched your existing spool",
       })
       continue
     }
@@ -369,7 +405,7 @@ export function resolveAmsConflict(
   const { tray, current } = c
 
   if (choice === "keep") {
-    const changes: Partial<Spool> = { amsAck: trayKey(tray) }
+    const changes: Partial<Spool> = { amsAck: trayKey(tray), ...weightChanges(current, tray) }
     if (tray.rfid) changes.rfidUid = tray.rfid
     return {
       ops: [{ kind: "update", id: current.id, changes }],
@@ -384,6 +420,7 @@ export function resolveAmsConflict(
       colorName: c.reported.colorName,
       density: densityFor(c.reported.material, opts.materialDefaults),
       amsAck: undefined,
+      ...weightChanges(current, tray),
     }
     if (tray.rfid) changes.rfidUid = tray.rfid
     return {
@@ -404,11 +441,11 @@ export function resolveAmsConflict(
   const adopted = known
     ? undefined
     : (opts.adoptable ?? []).find((s) => !s.rfidUid && s.id !== current.id && matchesTray(s, tray))
-  const spool =
-    known ??
-    (adopted
-      ? { ...adopted, inHandSince: undefined, ...(tray.rfid ? { rfidUid: tray.rfid } : {}) }
-      : newSpoolFromTray(tray, opts))
+  const spool = known
+    ? withAmsWeight(known, tray)
+    : adopted
+      ? withAmsWeight({ ...adopted, inHandSince: undefined, ...(tray.rfid ? { rfidUid: tray.rfid } : {}) }, tray)
+      : newSpoolFromTray(tray, opts)
   return {
     ops: sortOps([
       { kind: "clear", slot: c.slot },
@@ -419,7 +456,7 @@ export function resolveAmsConflict(
       known
         ? { kind: "relinked", slotLabel: c.slotLabel, label: spoolLabel(known), color: known.color, detail: "Recognised by RFID and placed here" }
         : adopted
-          ? { kind: "relinked", slotLabel: c.slotLabel, label: spoolLabel(adopted), color: adopted.color, detail: `Matched your existing spool · kept ${adopted.grams} g` }
+          ? { kind: "relinked", slotLabel: c.slotLabel, label: spoolLabel(adopted), color: adopted.color, detail: "Matched your existing spool" }
           : createdEntry(spool, tray, c.slotLabel),
       { kind: "toHand", slotLabel: "", label: spoolLabel(current), color: current.color, detail: `Replaced in ${c.slotLabel}` },
     ],

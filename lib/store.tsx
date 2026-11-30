@@ -1086,6 +1086,7 @@ export type Action =
   | { type: "REMOVE_ORDER"; id: string }
   | { type: "ADD_ORDER_ITEM"; orderId: string; item: OrderItem }
   | { type: "REMOVE_ORDER_ITEM"; orderId: string; itemId: string }
+  | { type: "UPDATE_ORDER_ITEM"; orderId: string; item: OrderItem }
   | { type: "ADD_STORE"; store: OrderStore }
   | { type: "UPDATE_STORE"; id: string; changes: Partial<Omit<OrderStore, "id">> }
   | { type: "REMOVE_STORE"; id: string }
@@ -2450,6 +2451,15 @@ function coreReducer(state: AppState, action: Action): AppState {
     case "REMOVE_ORDER_ITEM": {
       const orders = (state.settings.orders ?? []).map((o) =>
         o.id === action.orderId ? { ...o, items: o.items.filter((it) => it.id !== action.itemId) } : o,
+      )
+      return { ...state, settings: { ...state.settings, orders } }
+    }
+
+    case "UPDATE_ORDER_ITEM": {
+      const orders = (state.settings.orders ?? []).map((o) =>
+        o.id === action.orderId
+          ? { ...o, items: o.items.map((it) => (it.id === action.item.id ? action.item : it)) }
+          : o,
       )
       return { ...state, settings: { ...state.settings, orders } }
     }
