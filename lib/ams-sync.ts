@@ -1,6 +1,6 @@
 import type { BambuAmsTray } from "./bambu"
 import type { Printer, Spool } from "./types"
-import { densityFor, newId, type MaterialDefaults } from "./filament"
+import { amsRemainGrams, densityFor, newId, type MaterialDefaults } from "./filament"
 
 /**
  * Reconcile what the app thinks is loaded in a Bambu AMS with what the printer
@@ -144,7 +144,7 @@ export function amsWeight(tray: BambuAmsTray, spool?: Spool | null): { grams: nu
   if (remain === null || remain > 100) return null
   const capacity =
     tray.capacityG && tray.capacityG > 0 ? tray.capacityG : spool?.capacity && spool.capacity > 0 ? spool.capacity : 1000
-  return { grams: Math.round((remain / 100) * capacity), capacity }
+  return { grams: amsRemainGrams(remain, capacity), capacity }
 }
 
 /** Spool with the AMS weight applied (unchanged when the AMS can't measure). */
@@ -179,7 +179,7 @@ function newSpoolFromTray(tray: BambuAmsTray, opts: Options): Spool {
     brand: tray.rfid ? "Bambu Lab" : "Generic",
     color: tray.color || "#8b5cf6",
     colorName: nearestColorName(tray.color),
-    grams: Math.round(((remain ?? 100) / 100) * capacity),
+    grams: remain === null ? capacity : amsRemainGrams(remain, capacity),
     capacity,
     density: densityFor(material, opts.materialDefaults),
     createdAt: Date.now(),
@@ -243,7 +243,7 @@ export function planAmsSync(
         material: tray.material || "PLA",
         color: tray.color || "#8b5cf6",
         colorName: nearestColorName(tray.color),
-        grams: Math.round(((remain ?? 100) / 100) * capacity),
+        grams: remain === null ? capacity : amsRemainGrams(remain, capacity),
         capacity,
         weightKnown: remain !== null,
       },

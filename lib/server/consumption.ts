@@ -1,6 +1,6 @@
 import "server-only"
 import type { Printer, Spool } from "@/lib/types"
-import { lengthToGrams, spoolDiameter, spoolDensity } from "@/lib/filament"
+import { amsRemainGrams, lengthToGrams, spoolDiameter, spoolDensity } from "@/lib/filament"
 import type { MoonrakerBody, BambuBody } from "./printer-status"
 
 /**
@@ -104,7 +104,7 @@ export function consumeFromBambu(
     // Mirror what the AMS shows: remaining % of the tray's own full weight.
     const capacity =
       tray.capacityG && tray.capacityG > 0 ? tray.capacityG : spool.capacity && spool.capacity > 0 ? spool.capacity : 1000
-    const setGrams = Math.round((tray.remainPct / 100) * capacity)
+    const setGrams = amsRemainGrams(tray.remainPct, capacity)
     if (setGrams === Math.round(spool.grams) && capacity === spool.capacity) continue
     // Filament doesn't disappear while the printer is idle. After a print the
     // AMS can report 0% or a bogus low value while it re-reads the tray; the

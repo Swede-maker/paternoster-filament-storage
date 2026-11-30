@@ -678,3 +678,14 @@ export function formatRemaining(spool: Pick<Spool, "grams" | "capacity">): strin
   }
   return formatGrams(spool.grams)
 }
+
+/**
+ * Grams left on an AMS spool. The AMS doesn't weigh spools: its `remain` % is
+ * always measured against a 1 kg spool, so a full 500 g spool reads ~50%.
+ * Bambu Studio shows the same number (49% on a 500 g spool = 490 g left).
+ * Spools of 1 kg or more use their own size; nothing exceeds its capacity.
+ */
+export function amsRemainGrams(remainPct: number, capacity: number): number {
+  const basis = Math.max(1000, capacity)
+  return Math.min(capacity, Math.round((remainPct / 100) * basis))
+}
