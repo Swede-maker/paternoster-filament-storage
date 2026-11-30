@@ -139,6 +139,7 @@ function OrderCard({ order }: { order: FilamentOrder }) {
   const [editingName, setEditingName] = useState(false)
   const [name, setName] = useState(order.name)
   const [collapsed, setCollapsed] = useState(false)
+  const [editing, setEditing] = useState<OrderItem | null>(null)
 
   const totalSpools = order.items.reduce((n, it) => n + Math.max(1, it.quantity), 0)
 
@@ -209,20 +210,29 @@ function OrderCard({ order }: { order: FilamentOrder }) {
           ) : (
             <ul className="mb-4 space-y-2">
               {order.items.map((item) => (
-                <li key={item.id} className="flex items-center gap-3 rounded-xl border border-border bg-background/60 p-3">
-                  <SpoolDisc color={item.color} color2={discColor2(item)} size={40} fill={1} boxed={!!item.containerId} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {item.colorName || item.material}
-                      {item.quantity > 1 && <span className="ml-1.5 text-primary">×{item.quantity}</span>}
-                    </p>
-                    <p className="truncate font-mono text-xs text-muted-foreground">
-                      {item.material} · {item.brand} · {formatGrams(item.capacity)}
-                    </p>
-                  </div>
+                <li key={item.id} className="flex items-center gap-1 rounded-xl border border-border bg-background/60 p-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditing(item)}
+                    aria-label={`Edit ${item.colorName || item.material}`}
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-left transition-colors hover:bg-secondary"
+                  >
+                    <SpoolDisc color={item.color} color2={discColor2(item)} size={40} fill={1} boxed={!!item.containerId} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground">
+                        {item.colorName || item.material}
+                        {item.quantity > 1 && <span className="ml-1.5 text-primary">×{item.quantity}</span>}
+                      </p>
+                      <p className="truncate font-mono text-xs text-muted-foreground">
+                        {item.material} · {item.brand} · {formatGrams(item.capacity)}
+                      </p>
+                    </div>
+                    <Pencil className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </button>
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="h-11 w-11 shrink-0"
                     aria-label="Remove item"
                     onClick={() => dispatch({ type: "REMOVE_ORDER_ITEM", orderId: order.id, itemId: item.id })}
                   >
@@ -244,7 +254,10 @@ function OrderCard({ order }: { order: FilamentOrder }) {
         </div>
       )}
 
-      <AddItemDialog orderId={order.id} open={addOpen} onClose={() => setAddOpen(false)} />
+      <ItemDialog orderId={order.id} open={addOpen} onClose={() => setAddOpen(false)} />
+      {editing && (
+        <ItemDialog key={editing.id} orderId={order.id} item={editing} open onClose={() => setEditing(null)} />
+      )}
     </li>
   )
 }
@@ -454,20 +467,41 @@ function StoreRow({ store }: { store: OrderStore }) {
   )
 }
 
-function AddItemDialog({ orderId, open, onClose }: { orderId: string; open: boolean; onClose: () => void }) {
+/** Adds a new cart item, or edits `item` when given. */
+function ItemDialog({
+  orderId,
+  item,
+  open,
+  onClose,
+}: {
+  orderId: string
+  item?: OrderItem
+  open: boolean
+  onClose: () => void
+}) {
   const { state, dispatch } = useStore()
-  const [draft, setDraft] = useState<SpoolDraft>(
-    emptyDraft(state.settings.defaultSpoolWeight, state.settings.defaultDiameter),
+  const fallbackDiameter = state.settings.defaultDiameter ?? DEFAULT_DIAMETER
+  const [draft, setDraft] = useState<SpoolDraft>(() =>
+    item ? itemToDraft(item, fallbackDiameter) : emptyDraft(state.settings.defaultSpoolWeight, state.settings.defaultDiameter),
   )
 
   function submit() {
-    dispatch({ type: "ADD_ORDER_ITEM", orderId, item: draftToItem(draft) })
-    setDraft(emptyDraft(state.settings.defaultSpoolWeight, state.settings.defaultDiameter))
+    if (item) {
+      dispatch({ type: "UPDATE_ORDER_ITEM", orderId, item: { ...draftToItem(draft), id: item.id } })
+    } else {
+      dispatch({ type: "ADD_ORDER_ITEM", orderId, item: draftToItem(draft) })
+      setDraft(emptyDraft(state.settings.defaultSpoolWeight, state.settings.defaultDiameter))
+    }
     onClose()
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Add to cart" description="Add a filament to this incoming order.">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={item ? "Edit item" : "Add to cart"}
+      description={item ? "Change the details of this filament in the order." : "Add a filament to this incoming order."}
+    >
       <DialogBody>
         <SpoolForm value={draft} onChange={setDraft} showProfiles showQuantity showBarcode />
       </DialogBody>
@@ -476,7 +510,13 @@ function AddItemDialog({ orderId, open, onClose }: { orderId: string; open: bool
           Cancel
         </Button>
         <Button onClick={submit}>
-          <Plus className="h-4 w-4" /> Add to cart
+          {item ? (
+            "Save changes"
+          ) : (
+            <>
+              <Plus className="h-4 w-4" /> Add to cart
+            </>
+          )}
         </Button>
       </DialogFooter>
     </Dialog>
