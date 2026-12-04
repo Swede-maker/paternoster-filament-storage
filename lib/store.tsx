@@ -3454,11 +3454,10 @@ function coreReducer(state: AppState, action: Action): AppState {
           : n,
       )
       // A store job registers its spool up front but only writes it into a slot
-      // on confirm. If the job is cancelled, drop any spool that was created for
-      // an unfinished store item so it doesn't linger unplaced in the registry.
-      // Cancelling stops the WHOLE run, so also sweep queued (not-yet-started)
-      // store jobs — a place-in job waiting behind a take-out job may already
-      // have created spools that were never placed.
+      // on confirm. Cancelling stops the WHOLE run (including queued store jobs),
+      // so every unfinished spool that isn't in a slot or on a printer goes to
+      // "In my hand" — never deleted, so a cancelled batch doesn't have to be
+      // re-entered. Spools still on a printer or in their old slot stay there.
       let spools = state.spools
       const storeJobs = [state.job, ...state.pendingJobs].filter(
         (j): j is ActiveJob => !!j && j.mode === "store",
@@ -3466,13 +3465,15 @@ function coreReducer(state: AppState, action: Action): AppState {
       if (storeJobs.length > 0) {
         const placed = new Set<string>()
         for (const n of nodes) for (const row of n.slots) for (const id of row) if (id) placed.add(id)
+        for (const p of state.printers) for (const id of p.loaded) if (id) placed.add(id)
         const orphans = storeJobs
           .flatMap((j) => j.items)
-          .filter((it) => !it.done && !placed.has(it.spoolId))
+          .filter((it) => !it.done && !placed.has(it.spoolId) && state.spools[it.spoolId])
           .map((it) => it.spoolId)
         if (orphans.length > 0) {
           spools = { ...state.spools }
-          for (const id of orphans) delete spools[id]
+          const now = Date.now()
+          for (const id of orphans) spools[id] = { ...spools[id], inHandSince: spools[id].inHandSince ?? now }
         }
       }
       return { ...state, nodes, spools, job: null, pendingJobs: [] }
