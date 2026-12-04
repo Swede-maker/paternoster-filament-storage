@@ -602,7 +602,7 @@ export function MotionOverlay() {
         <button
           type="button"
           onClick={() => {
-            if (confirm("Cancel the current operation? Remaining items in the queue will be dropped.")) {
+            if (confirm("Cancel the current operation? Spools not stored yet go to \"In my hand\".")) {
               dispatch({ type: "CANCEL_JOB" })
             }
           }}

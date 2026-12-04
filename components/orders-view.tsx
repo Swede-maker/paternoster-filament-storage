@@ -149,7 +149,7 @@ function OrderCard({ order }: { order: FilamentOrder }) {
     // and the queue tray lets you redirect any spool to another unit before you
     // press Start.
     for (const item of order.items) {
-      startPlace(itemToDraft(item, fallbackDiameter), state.activeNodeId)
+      startPlace(itemToDraft(item, fallbackDiameter), state.activeNodeId, { fromOrder: true })
     }
     // Clear the cart once received so it isn't double-counted.
     dispatch({ type: "REMOVE_ORDER", id: order.id })

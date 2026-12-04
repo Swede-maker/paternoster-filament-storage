@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useStore } from "@/lib/store"
 import { advanceNodePositions, nodesForSystem, orderQueueItems, queueNodePositions } from "@/lib/selectors"
 import { pickFilamentDestination, type SlotRef } from "@/lib/filament-flow"
@@ -42,6 +42,8 @@ export interface PendingItem {
   grams?: number
   /** true when this spool was freshly created by `startPlace` (for cancel rollback) */
   isNew?: boolean
+  /** came from a received order: on cancel it goes to "In my hand" instead of being deleted */
+  fromOrder?: boolean
 }
 
 /**
@@ -92,7 +94,8 @@ interface FlowContextValue {
   startStore: (spool: Spool, printer: Printer, printerSlot: number, grams?: number, nodeId?: string) => void
   /** Relocate a stored spool from its slot into another storage unit. */
   startMove: (spool: Spool, from: NodeLocation, destNodeId: string) => void
-  startPlace: (draft: SpoolDraft, preferredNodeId?: string) => void
+  /** `fromOrder`: spools that don't fit (or get cancelled) go to "In my hand" instead of being dropped. */
+  startPlace: (draft: SpoolDraft, preferredNodeId?: string, opts?: { fromOrder?: boolean }) => void
   /** Spools of the last place batch that are still waiting for a destination. */
   overflow: PlaceOverflow | null
   /** Send the waiting spools to an existing unit, or into a brand-new library. */
@@ -160,6 +163,11 @@ export function FlowProvider({ children }: { children: ReactNode }) {
   const [inspectRequest, setInspectRequest] = useState<{ spool: Spool; loc: NodeLocation } | null>(null)
   // Pending "act on this printer slot" request handed off from the Printers area.
   const [slotRequest, setSlotRequest] = useState<{ printerId: string; slot: number } | null>(null)
+  // Queued in-items including placements made earlier in the same event (e.g.
+  // receiving a whole order calls startPlace once per item before React
+  // re-renders), so each spool reserves its slot and none can share one.
+  const pendingInRef = useRef<PendingItem[]>(draft.inItems)
+  pendingInRef.current = draft.inItems
 
   // ----- external dispense queue runner -----
   // Requests arrive from the printer API (written into the shared doc). Any open
@@ -287,8 +295,18 @@ export function FlowProvider({ children }: { children: ReactNode }) {
 
     const commitPlacements = (created: PendingItem[]) => {
       if (created.length === 0) return
+      pendingInRef.current = [...pendingInRef.current, ...created]
       for (const it of created) dispatch({ type: "UPSERT_SPOOL", spool: it.spool })
       setDraft((prev) => ({ ...prev, view: "in", inItems: [...prev.inItems, ...created] }))
+    }
+
+    /** Rollback for a never-stored new spool: order spools go to the hand, others are deleted. */
+    const releaseNew = (it: PendingItem) => {
+      if (!it.isNew) return
+      const placed = state.nodes.some((n) => n.slots.some((row) => row.includes(it.spool.id)))
+      if (placed) return
+      if (it.fromOrder) dispatch({ type: "UPDATE_SPOOL", id: it.spool.id, changes: { inHandSince: Date.now() } })
+      else dispatch({ type: "DELETE_SPOOL", id: it.spool.id })
     }
 
     return {
@@ -374,7 +392,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
         })
       },
 
-      startPlace(draftSpool, preferredNodeId) {
+      startPlace(draftSpool, preferredNodeId, opts) {
         // A draft may request several identical spools; each gets its own slot in
         // the chosen unit (the one the user is on). Spools that don't fit are NOT
         // silently dropped or spilled elsewhere — they become `overflow` and the
@@ -382,9 +400,22 @@ export function FlowProvider({ children }: { children: ReactNode }) {
         // `quantity` is a form-only field and never stored on a spool.
         const count = Math.max(1, Math.round(draftSpool.quantity ?? 1))
         const target = strictTarget(preferredNodeId)
-        const created = buildPlacements(draftSpool, 0, count, target, draft.inItems)
+        const fromOrder = !!opts?.fromOrder
+        const created = buildPlacements(draftSpool, 0, count, target, pendingInRef.current).map((it) =>
+          fromOrder ? { ...it, fromOrder: true } : it,
+        )
         commitPlacements(created)
-        if (created.length < count) {
+        if (created.length < count && fromOrder) {
+          // An order is received item by item, so one overflow prompt would be
+          // overwritten by the next. Put what doesn't fit in the hand instead.
+          for (let k = created.length; k < count; k++) {
+            const fields = draftToSpoolFields(draftSpool, k)
+            dispatch({
+              type: "UPSERT_SPOOL",
+              spool: { id: newId("spool"), createdAt: Date.now(), ...fields, inHandSince: Date.now() },
+            })
+          }
+        } else if (created.length < count) {
           setOverflow({
             draft: draftSpool,
             startIndex: created.length,
@@ -416,7 +447,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
         } else {
           nodeId = target.nodeId
         }
-        const created = buildPlacements(overflow.draft, overflow.startIndex, overflow.remaining, nodeId, draft.inItems, libraryRowLen)
+        const created = buildPlacements(overflow.draft, overflow.startIndex, overflow.remaining, nodeId, pendingInRef.current, libraryRowLen)
         commitPlacements(created)
         const left = overflow.remaining - created.length
         setOverflow(
@@ -468,10 +499,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
         if (!item) return
         // A brand-new spool that was only drafted here was never stored anywhere,
         // so roll it back like Cancel does. Every existing spool stays untouched.
-        if (item.isNew) {
-          const placed = state.nodes.some((n) => n.slots.some((row) => row.includes(spoolId)))
-          if (!placed) dispatch({ type: "DELETE_SPOOL", id: spoolId })
-        }
+        releaseNew(item)
         setDraft((prev) => {
           const next =
             from === "in"
@@ -550,11 +578,8 @@ export function FlowProvider({ children }: { children: ReactNode }) {
       cancel() {
         // Roll back any brand-new spools created for an un-run "place" that never
         // made it into a slot, so cancelling leaves no orphans in the registry.
-        for (const it of inItems) {
-          if (!it.isNew) continue
-          const placed = state.nodes.some((n) => n.slots.some((row) => row.includes(it.spool.id)))
-          if (!placed) dispatch({ type: "DELETE_SPOOL", id: it.spool.id })
-        }
+        for (const it of inItems) releaseNew(it)
+        pendingInRef.current = []
         setOverflow(null)
         setDraft(EMPTY)
       },
