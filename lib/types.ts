@@ -336,9 +336,11 @@ export interface OrcaAddon {
  */
 /**
  * Bambu AMS hardware generation. `ams` covers AMS / AMS 2 Pro / AMS Lite
- * (4 trays per unit); `ams3` is the H3C's AMS 3 (9 trays per unit).
+ * (4 trays per unit); `ams3` is the H3C's AMS 3 (9 trays per unit); `ams3p`
+ * is the P3C's AMS (7 trays per unit). On the H3C and P3C each tray feeds its
+ * own tool, so a tool fed from an external spool is read into that slot.
  */
-export type AmsModel = "ams" | "ams3"
+export type AmsModel = "ams" | "ams3" | "ams3p"
 
 export interface AmsUnit {
   id: string

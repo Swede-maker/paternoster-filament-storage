@@ -382,6 +382,8 @@ export interface BambuTray {
   remainPct?: number
   capacityG?: number
   rfid?: string
+  /** fed from an external spool (H3C / P3C) rather than the AMS tray */
+  external?: boolean
 }
 
 export interface BambuBody {
@@ -403,6 +405,8 @@ export interface BambuProbeInput {
   slotsPerAms?: number
   /** Slot count of each configured AMS unit, in order (mixed 4 / 9 trays). */
   unitSlots?: number[]
+  /** H3C / P3C: each AMS slot is a tool, so read external spools into their tool's slot. */
+  toolFed?: boolean
   region?: "global" | "china"
   token?: string
   uid?: string
@@ -511,9 +515,99 @@ async function readOverMqtt(
   slotsPerAms: number,
   unitSlots: number[] | undefined,
   ms: number,
+  toolFed: boolean,
 ) {
   const print = await readBambuPrint(target, serial, ms)
-  return parseReport({ print }, slotsPerAms, unitSlots)
+  const parsed = parseReport({ print }, slotsPerAms, unitSlots)
+  if (toolFed) applyExternalSpools(print, parsed.trays, slotsPerAms, unitSlots, serial)
+  return parsed
+}
+
+/**
+ * External spools are not part of the AMS report: older printers send one
+ * `vt_tray`, multi-tool printers a `vir_slot` list. Which tool each one feeds is
+ * read from `device.extruder.info[].snow` (high byte = AMS id, low byte = tray),
+ * where an AMS id of 254/255 or the external's own id means "external". Tool N
+ * on the H3C / P3C is slot N, so the external spool replaces that slot's tray.
+ */
+function applyExternalSpools(
+  print: any,
+  trays: BambuTray[],
+  slotsPerAms: number,
+  unitSlots: number[] | undefined,
+  serial: string,
+) {
+  const raw: any[] = [
+    ...(Array.isArray(print?.vir_slot) ? print.vir_slot : []),
+    ...(print?.vt_tray && typeof print.vt_tray === "object" ? [print.vt_tray] : []),
+  ]
+  const externals = new Map<number, any>()
+  for (const e of raw) {
+    const id = Number.parseInt(String(e?.id), 10)
+    if (Number.isFinite(id) && !externals.has(id)) externals.set(id, e)
+  }
+  if (externals.size === 0) return
+
+  const tools: any[] = Array.isArray(print?.device?.extruder?.info) ? print.device.extruder.info : []
+  const toolOf = new Map<number, any>()
+  tools.forEach((t, i) => {
+    const toolIndex = Number.parseInt(String(t?.id ?? i), 10)
+    const snow = Number.parseInt(String(t?.snow ?? ""), 10)
+    if (!Number.isFinite(toolIndex) || !Number.isFinite(snow)) return
+    const amsId = snow >> 8
+    const trayId = snow & 0xff
+    const ext =
+      externals.get(amsId) ?? (amsId >= 254 ? (externals.get(trayId) ?? (externals.size === 1 ? [...externals.values()][0] : undefined)) : undefined)
+    if (ext && (amsId >= 254 || externals.has(amsId))) toolOf.set(toolIndex, ext)
+  })
+  // Fallback for firmware that tags the external with its tool directly.
+  for (const e of externals.values()) {
+    const tool = Number.parseInt(String(e?.tool ?? e?.extruder ?? e?.nozzle_id ?? ""), 10)
+    if (Number.isFinite(tool) && !toolOf.has(tool)) toolOf.set(tool, e)
+  }
+
+  logExternalsOnce(serial, raw, tools, toolOf)
+
+  const sizes = unitSizes(unitSlots, slotsPerAms, Math.max(1, unitSlots?.length ?? 1))
+  const total = sizes.reduce((a, b) => a + b, 0)
+  for (const [tool, e] of toolOf) {
+    if (tool < 0 || tool >= total || !e?.tray_type) continue
+    let unit = 0
+    let offset = 0
+    while (unit < sizes.length - 1 && tool >= offset + sizes[unit]) offset += sizes[unit++]
+    const rfid = typeof e.tray_uuid === "string" && /[1-9a-f]/i.test(e.tray_uuid) ? e.tray_uuid : undefined
+    const tray: BambuTray = {
+      amsIndex: unit,
+      trayIndex: tool - offset,
+      globalIndex: tool,
+      present: true,
+      material: String(e.tray_type),
+      color: rgbaToHex(e.tray_color),
+      brand: typeof e.tray_sub_brands === "string" && e.tray_sub_brands ? e.tray_sub_brands : undefined,
+      // Without a Bambu tag the remain value is meaningless (often 0) — never
+      // let it zero out a spool's weight.
+      remainPct: rfid && typeof e.remain === "number" && e.remain >= 0 ? e.remain : undefined,
+      capacityG: rfid && e.tray_weight ? Number.parseInt(String(e.tray_weight), 10) || undefined : undefined,
+      rfid,
+      external: true,
+    }
+    const at = trays.findIndex((t) => t.globalIndex === tool)
+    if (at >= 0) trays[at] = tray
+    else trays.push(tray)
+  }
+  trays.sort((a, b) => a.globalIndex - b.globalIndex)
+}
+
+const lastExternalLog = new Map<string, string>()
+function logExternalsOnce(serial: string, raw: any[], tools: any[], toolOf: Map<number, any>) {
+  const summary = JSON.stringify({
+    externals: raw.map((e) => ({ id: e?.id, type: e?.tray_type, color: e?.tray_color, tool: e?.tool ?? e?.extruder })),
+    tools: tools.map((t) => ({ id: t?.id, snow: t?.snow })),
+    mapped: [...toolOf.entries()].map(([tool, e]) => ({ slot: tool + 1, external: e?.id })),
+  })
+  if (lastExternalLog.get(serial) === summary) return
+  lastExternalLog.set(serial, summary)
+  console.log(`[bambu] ${serial} external spools: ${summary}`)
 }
 
 export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBody>> {
@@ -544,7 +638,7 @@ export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBod
   if (target) {
     try {
       const timeout = target.transport === "cloud" ? 9000 : 5000
-      const parsed = await readOverMqtt(target, serial, slotsPerAms, unitSlots, timeout)
+      const parsed = await readOverMqtt(target, serial, slotsPerAms, unitSlots, timeout, input.toolFed === true)
       return { status: 200, body: { ok: true, connected: true, simulated: false, ...parsed } }
     } catch {
       // Fall through to the simulation so the UI still has data in preview.

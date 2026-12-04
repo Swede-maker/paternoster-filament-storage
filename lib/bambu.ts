@@ -1,5 +1,5 @@
 import type { Printer } from "./types"
-import { printerAmsUnits } from "./filament"
+import { isToolFedAms, printerAmsUnits } from "./filament"
 import { errorText } from "./error-text"
 
 /**
@@ -36,6 +36,8 @@ export type BambuAmsTray = {
   capacityG?: number
   /** RFID tag UID (tray_uuid). Empty/absent for third-party spools. */
   rfid?: string
+  /** H3C / P3C: this tool is fed from an external spool, not the AMS. */
+  external?: boolean
 }
 
 export type BambuStatus = {
@@ -73,6 +75,7 @@ function connectionPayload(printer: Printer) {
     amsUnits: Math.max(1, printer.amsUnits),
     slotsPerAms: Math.max(1, printer.slotsPerAms),
     unitSlots: printerAmsUnits(printer).map((u) => u.slots),
+    toolFed: isToolFedAms(printer),
   }
 }
 

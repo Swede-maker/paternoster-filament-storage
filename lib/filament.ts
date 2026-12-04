@@ -584,7 +584,12 @@ export function rampStepMs(baseMs: number, stepIndex: number, totalSteps: number
 }
 
 /** Trays per unit for each AMS generation. */
-export const AMS_MODEL_SLOTS: Record<AmsModel, number> = { ams: 4, ams3: 9 }
+export const AMS_MODEL_SLOTS: Record<AmsModel, number> = { ams: 4, ams3: 9, ams3p: 7 }
+
+/** H3C / P3C: every AMS slot is its own tool, so external spools map onto slots. */
+export function isToolFedAms(p: Pick<Printer, "ams" | "amsUnits" | "slotsPerAms">): boolean {
+  return printerAmsUnits(p).some((u) => u.model === "ams3" || u.model === "ams3p" || u.slots === 9 || u.slots === 7)
+}
 
 /**
  * Normalised AMS units for a printer. When the printer carries the richer
