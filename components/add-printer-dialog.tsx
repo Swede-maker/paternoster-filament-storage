@@ -34,7 +34,10 @@ function savedCloudLink(p: Printer): BambuCloudLink | null {
 
 /** Units saved before the model picker existed: 9 trays means AMS 3. */
 function amsModelOf(unit: AmsUnit): AmsModel {
-  return unit.model ?? (unit.slots >= AMS_MODEL_SLOTS.ams3 ? "ams3" : "ams")
+  return (
+    unit.model ??
+    (unit.slots >= AMS_MODEL_SLOTS.ams3 ? "ams3" : unit.slots === AMS_MODEL_SLOTS.ams3p ? "ams3p" : "ams")
+  )
 }
 
 /**
@@ -319,8 +322,9 @@ export function AddPrinterDialog({
                             updateAmsUnit(unit.id, { model, slots: AMS_MODEL_SLOTS[model] })
                           }}
                           options={[
-                            { value: "ams", label: "AMS 1 / AMS 2 · 4 slots" },
-                            { value: "ams3", label: "AMS 3 (H3C) · 9 slots" },
+                            { value: "ams", label: "AMS 1 / 2 · 4" },
+                            { value: "ams3p", label: "P3C · 7" },
+                            { value: "ams3", label: "H3C · 9" },
                           ]}
                         />
                       </div>
