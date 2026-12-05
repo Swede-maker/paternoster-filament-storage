@@ -171,8 +171,12 @@ export function spoolLabel(s: Pick<Spool, "colorName" | "material">) {
 }
 
 function slotLabelFor(trays: BambuAmsTray[]) {
-  const multiUnit = new Set(trays.map((t) => t.amsIndex)).size > 1
-  return (t: BambuAmsTray) => (multiUnit ? `AMS ${t.amsIndex + 1} · slot ${t.trayIndex + 1}` : `Slot ${t.trayIndex + 1}`)
+  // Printers report their own unit ids (the H3C's AMS is 32), so number units
+  // by position instead of showing "AMS 33".
+  const ids = [...new Set(trays.map((t) => t.amsIndex))].sort((a, b) => a - b)
+  const multiUnit = ids.length > 1
+  return (t: BambuAmsTray) =>
+    multiUnit ? `AMS ${ids.indexOf(t.amsIndex) + 1} · slot ${t.trayIndex + 1}` : `Slot ${t.trayIndex + 1}`
 }
 
 function newSpoolFromTray(tray: BambuAmsTray, opts: Options): Spool {

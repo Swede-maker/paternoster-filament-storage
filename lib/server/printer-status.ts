@@ -580,8 +580,14 @@ function applyExternalSpools(
   }
 
   const tools: any[] = Array.isArray(print?.device?.extruder?.info) ? print.device.extruder.info : []
+  const sizes = unitSizes(unitSlots, slotsPerAms, Math.max(1, unitSlots?.length ?? 1))
+  const total = sizes.reduce((a, b) => a + b, 0)
   const toolOf = new Map<number, any>()
-  tools.forEach((t, i) => {
+  // The extruder list only numbers the tools when it has one entry per slot.
+  // The H3C reports fewer entries, and trusting them put the external spool on
+  // tool 1 — in that case leave it unmapped so the slot's own spool is kept.
+  const perTool = tools.length >= total
+  if (perTool) tools.forEach((t, i) => {
     const toolIndex = Number.parseInt(String(t?.id ?? i), 10)
     const snow = Number.parseInt(String(t?.snow ?? ""), 10)
     if (!Number.isFinite(toolIndex) || !Number.isFinite(snow)) return
@@ -591,25 +597,19 @@ function applyExternalSpools(
       externals.get(amsId) ?? (amsId >= 254 ? (externals.get(trayId) ?? (externals.size === 1 ? [...externals.values()][0] : undefined)) : undefined)
     if (ext && (amsId >= 254 || externals.has(amsId))) toolOf.set(toolIndex, ext)
   })
-  // Fallback for firmware that tags the external with its tool directly.
-  for (const e of externals.values()) {
-    const tool = Number.parseInt(String(e?.tool ?? e?.extruder ?? e?.nozzle_id ?? ""), 10)
-    if (Number.isFinite(tool) && !toolOf.has(tool)) toolOf.set(tool, e)
-  }
-
   const diag = logExternalsOnce(serial, raw, tools, toolOf)
 
-  const sizes = unitSizes(unitSlots, slotsPerAms, Math.max(1, unitSlots?.length ?? 1))
-  const total = sizes.reduce((a, b) => a + b, 0)
   const used = new Set<any>()
   for (const [tool, e] of toolOf) {
     if (tool < 0 || tool >= total || !e?.tray_type) continue
+    const at = trays.findIndex((t) => t.globalIndex === tool)
     let unit = 0
     let offset = 0
     while (unit < sizes.length - 1 && tool >= offset + sizes[unit]) offset += sizes[unit++]
-    const tray = externalTray(e, tool, unit, tool - offset)
+    // Keep the AMS's own unit id (the H3C reports 32) so labels stay consistent.
+    const amsIndex = at >= 0 ? trays[at].amsIndex : (trays[0]?.amsIndex ?? unit)
+    const tray = externalTray(e, tool, amsIndex, tool - offset)
     used.add(e)
-    const at = trays.findIndex((t) => t.globalIndex === tool)
     if (at >= 0) trays[at] = tray
     else trays.push(tray)
   }
