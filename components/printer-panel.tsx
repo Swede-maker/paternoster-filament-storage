@@ -335,7 +335,15 @@ function useBambuTokenRefresh(printer: Printer) {
 }
 
 /** `unit` is the 0-based AMS unit a manual Sync covered. */
-type AmsSyncReport = { at: number; entries: AmsSyncEntry[]; auto: boolean; error?: string; unit?: number }
+type AmsSyncReport = {
+  at: number
+  entries: AmsSyncEntry[]
+  auto: boolean
+  error?: string
+  unit?: number
+  /** H3C / P3C: raw external-spool data from the printer, for troubleshooting */
+  diag?: string
+}
 
 /**
  * Keeps the app's AMS slots in step with the printer. In the background (every
@@ -371,8 +379,13 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
     return includeStorage ? [...inHand, ...storedSpools(state).map((e) => e.spool)] : inHand
   }
 
-  function apply(trays: BambuStatus["trays"], rfidOnly: boolean) {
-    const plan = planAmsSync(printer, trays, state.spools, { ...opts, rfidOnly, adoptable: adoptable(!rfidOnly) })
+  function apply(trays: BambuStatus["trays"], rfidOnly: boolean, externals?: BambuStatus["externals"]) {
+    const plan = planAmsSync(printer, trays, state.spools, {
+      ...opts,
+      rfidOnly,
+      adoptable: adoptable(!rfidOnly),
+      externals,
+    })
     run(plan.ops)
     return plan
   }
@@ -424,10 +437,10 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
       if (trays.length === 0) {
         return fail(`The printer didn't report AMS ${unit + 1}. Check that it is connected and try again.`)
       }
-      const plan = apply(trays, false)
+      const plan = apply(trays, false, status.externals)
       setConflicts(plan.conflicts)
       const at = Date.now()
-      setReport({ at, entries: plan.entries, auto: false, unit })
+      setReport({ at, entries: plan.entries, auto: false, unit, diag: status.extDiag })
       setLastSyncs((prev) => ({ ...prev, [unit]: at }))
     } finally {
       setSyncingUnit(null)
@@ -1128,7 +1141,32 @@ function AmsSyncReportCard({ report, onDismiss }: { report: AmsSyncReport; onDis
           })}
         </ul>
       )}
+      {report.diag && <ExternalDiag text={report.diag} />}
     </section>
+  )
+}
+
+function ExternalDiag({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <details className="mt-3 rounded-lg bg-secondary/50 px-3 py-2">
+      <summary className="cursor-pointer text-xs font-medium text-muted-foreground">External spool data from printer</summary>
+      <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
+        {text}
+      </pre>
+      <button
+        type="button"
+        onClick={() => {
+          navigator.clipboard?.writeText(text).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          )
+        }}
+        className="mt-2 rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-secondary"
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </details>
   )
 }
 
