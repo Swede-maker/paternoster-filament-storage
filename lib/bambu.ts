@@ -49,6 +49,10 @@ export type BambuStatus = {
   trays: BambuAmsTray[]
   /** True when the data came from the simulation fallback, not a real printer. */
   simulated?: boolean
+  /** H3C / P3C: loaded external spools whose tool couldn't be determined. */
+  externals?: BambuAmsTray[]
+  /** H3C / P3C: raw external-spool data from the printer (for support). */
+  extDiag?: string
   error?: string
 }
 
@@ -265,6 +269,8 @@ export async function fetchBambuStatus(printer: Printer, timeoutMs = 12000): Pro
       activeTray: json.activeTray ?? null,
       trays: Array.isArray(json.trays) ? json.trays : [],
       simulated: json.simulated === true,
+      ...(Array.isArray(json.externals) ? { externals: json.externals } : {}),
+      ...(typeof json.extDiag === "string" && json.extDiag ? { extDiag: json.extDiag } : {}),
     }
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {

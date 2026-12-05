@@ -59,6 +59,12 @@ type Options = {
    * a duplicate, so the user's weight and details are kept.
    */
   adoptable?: Spool[]
+  /**
+   * H3C / P3C: loaded external spools whose tool the printer didn't identify.
+   * A slot the AMS reports empty keeps its spool when it matches one of these,
+   * because that tool is fed from the external spool, not the AMS.
+   */
+  externals?: BambuAmsTray[]
 }
 
 function hexToRgb(hex: string): [number, number, number] | null {
@@ -259,11 +265,22 @@ export function planAmsSync(
     if (Object.keys(changes).length > 0) ops.push({ kind: "update", id: spool.id, changes })
   }
 
+  const externals = [...(opts.externals ?? [])].filter((e) => e.present && e.material)
+  /** Claim the unmapped external spool feeding this slot's spool, if any. */
+  const takeExternal = (spool: Spool): boolean => {
+    const byColor = externals.findIndex((e) => matchesTray(spool, e, SWAP_COLOR_DISTANCE))
+    const i = byColor >= 0 ? byColor : externals.findIndex((e) => sameMaterial(spool.material, e.material))
+    if (i < 0) return false
+    externals.splice(i, 1)
+    return true
+  }
+
   // Pass 1: decide per slot whether the current spool stays.
   for (const tray of reported) {
     const currentId = printer.loaded[tray.globalIndex]
     const current = currentId ? spools[currentId] ?? null : null
 
+    if (!tray.present && current && takeExternal(current)) continue
     if (!tray.present) {
       if (current && !opts.rfidOnly) free(current, tray, `${slotLabel(tray)} is empty in the AMS`)
       continue

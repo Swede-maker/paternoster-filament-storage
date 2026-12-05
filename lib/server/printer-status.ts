@@ -393,6 +393,10 @@ export interface BambuBody {
   trays?: BambuTray[]
   activeTray?: number | null
   printState?: string
+  /** H3C / P3C: loaded external spools whose tool couldn't be determined */
+  externals?: BambuTray[]
+  /** H3C / P3C: raw external-spool data, shown in the Sync report for support */
+  extDiag?: string
   error?: string
 }
 
@@ -519,8 +523,28 @@ async function readOverMqtt(
 ) {
   const print = await readBambuPrint(target, serial, ms)
   const parsed = parseReport({ print }, slotsPerAms, unitSlots)
-  if (toolFed) applyExternalSpools(print, parsed.trays, slotsPerAms, unitSlots, serial)
-  return parsed
+  if (!toolFed) return parsed
+  const ext = applyExternalSpools(print, parsed.trays, slotsPerAms, unitSlots, serial)
+  return { ...parsed, externals: ext.unmapped, extDiag: ext.diag }
+}
+
+function externalTray(e: any, globalIndex: number, amsIndex: number, trayIndex: number): BambuTray {
+  const rfid = typeof e.tray_uuid === "string" && /[1-9a-f]/i.test(e.tray_uuid) ? e.tray_uuid : undefined
+  return {
+    amsIndex,
+    trayIndex,
+    globalIndex,
+    present: true,
+    material: String(e.tray_type),
+    color: rgbaToHex(e.tray_color),
+    brand: typeof e.tray_sub_brands === "string" && e.tray_sub_brands ? e.tray_sub_brands : undefined,
+    // Without a Bambu tag the remain value is meaningless (often 0) — never
+    // let it zero out a spool's weight.
+    remainPct: rfid && typeof e.remain === "number" && e.remain >= 0 ? e.remain : undefined,
+    capacityG: rfid && e.tray_weight ? Number.parseInt(String(e.tray_weight), 10) || undefined : undefined,
+    rfid,
+    external: true,
+  }
 }
 
 /**
@@ -536,7 +560,7 @@ function applyExternalSpools(
   slotsPerAms: number,
   unitSlots: number[] | undefined,
   serial: string,
-) {
+): { unmapped: BambuTray[]; diag: string } {
   const raw: any[] = [
     ...(Array.isArray(print?.vir_slot) ? print.vir_slot : []),
     ...(print?.vt_tray && typeof print.vt_tray === "object" ? [print.vt_tray] : []),
@@ -546,7 +570,14 @@ function applyExternalSpools(
     const id = Number.parseInt(String(e?.id), 10)
     if (Number.isFinite(id) && !externals.has(id)) externals.set(id, e)
   }
-  if (externals.size === 0) return
+  if (externals.size === 0) {
+    // Nothing where external spools usually are: list what the printer does send.
+    const extruder = print?.device?.extruder?.info
+    return {
+      unmapped: [],
+      diag: JSON.stringify({ externals: "none found", keys: Object.keys(print ?? {}), extruder: extruder ?? null }),
+    }
+  }
 
   const tools: any[] = Array.isArray(print?.device?.extruder?.info) ? print.device.extruder.info : []
   const toolOf = new Map<number, any>()
@@ -566,48 +597,48 @@ function applyExternalSpools(
     if (Number.isFinite(tool) && !toolOf.has(tool)) toolOf.set(tool, e)
   }
 
-  logExternalsOnce(serial, raw, tools, toolOf)
+  const diag = logExternalsOnce(serial, raw, tools, toolOf)
 
   const sizes = unitSizes(unitSlots, slotsPerAms, Math.max(1, unitSlots?.length ?? 1))
   const total = sizes.reduce((a, b) => a + b, 0)
+  const used = new Set<any>()
   for (const [tool, e] of toolOf) {
     if (tool < 0 || tool >= total || !e?.tray_type) continue
     let unit = 0
     let offset = 0
     while (unit < sizes.length - 1 && tool >= offset + sizes[unit]) offset += sizes[unit++]
-    const rfid = typeof e.tray_uuid === "string" && /[1-9a-f]/i.test(e.tray_uuid) ? e.tray_uuid : undefined
-    const tray: BambuTray = {
-      amsIndex: unit,
-      trayIndex: tool - offset,
-      globalIndex: tool,
-      present: true,
-      material: String(e.tray_type),
-      color: rgbaToHex(e.tray_color),
-      brand: typeof e.tray_sub_brands === "string" && e.tray_sub_brands ? e.tray_sub_brands : undefined,
-      // Without a Bambu tag the remain value is meaningless (often 0) — never
-      // let it zero out a spool's weight.
-      remainPct: rfid && typeof e.remain === "number" && e.remain >= 0 ? e.remain : undefined,
-      capacityG: rfid && e.tray_weight ? Number.parseInt(String(e.tray_weight), 10) || undefined : undefined,
-      rfid,
-      external: true,
-    }
+    const tray = externalTray(e, tool, unit, tool - offset)
+    used.add(e)
     const at = trays.findIndex((t) => t.globalIndex === tool)
     if (at >= 0) trays[at] = tray
     else trays.push(tray)
   }
   trays.sort((a, b) => a.globalIndex - b.globalIndex)
+  // Loaded externals whose tool couldn't be worked out: the client keeps a
+  // matching spool on an "empty" slot instead of sending it to the hand.
+  const unmapped = [...externals.values()]
+    .filter((e) => e?.tray_type && !used.has(e))
+    .map((e) => externalTray(e, -1, -1, -1))
+  return { unmapped, diag }
 }
 
 const lastExternalLog = new Map<string, string>()
-function logExternalsOnce(serial: string, raw: any[], tools: any[], toolOf: Map<number, any>) {
+function logExternalsOnce(serial: string, raw: any[], tools: any[], toolOf: Map<number, any>): string {
+  // Every field except bulky/irrelevant ones, so the real H3C/P3C layout can be read.
+  const slim = (o: any) =>
+    o && typeof o === "object"
+      ? Object.fromEntries(Object.entries(o).filter(([k]) => !["cols", "xcam_info", "tray_id_name", "k", "n"].includes(k)))
+      : o
   const summary = JSON.stringify({
-    externals: raw.map((e) => ({ id: e?.id, type: e?.tray_type, color: e?.tray_color, tool: e?.tool ?? e?.extruder })),
-    tools: tools.map((t) => ({ id: t?.id, snow: t?.snow })),
+    externals: raw.map(slim),
+    tools: tools.map(slim),
     mapped: [...toolOf.entries()].map(([tool, e]) => ({ slot: tool + 1, external: e?.id })),
   })
-  if (lastExternalLog.get(serial) === summary) return
-  lastExternalLog.set(serial, summary)
-  console.log(`[bambu] ${serial} external spools: ${summary}`)
+  if (lastExternalLog.get(serial) !== summary) {
+    lastExternalLog.set(serial, summary)
+    console.log(`[bambu] ${serial} external spools: ${summary}`)
+  }
+  return summary
 }
 
 export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBody>> {
