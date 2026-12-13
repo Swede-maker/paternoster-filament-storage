@@ -384,6 +384,8 @@ export interface BambuTray {
   rfid?: string
   /** fed from an external spool (H3C / P3C) rather than the AMS tray */
   external?: boolean
+  /** H3C / P3C: 0-based tool this tray feeds (an AMS HT bound to T1 = 0) */
+  tool?: number
 }
 
 export interface BambuBody {
@@ -547,10 +549,116 @@ async function readOverMqtt(
   toolFed: boolean,
 ) {
   const print = await readBambuPrint(target, serial, ms)
+  return interpretBambuPrint(print, serial, slotsPerAms, unitSlots, unitHt, toolFed)
+}
+
+/** Turn one Bambu `print` report into trays, active tray and external spools. */
+export function interpretBambuPrint(
+  print: any,
+  serial: string,
+  slotsPerAms: number,
+  unitSlots: number[] | undefined,
+  unitHt: boolean[] | undefined,
+  toolFed: boolean,
+) {
   const parsed = parseReport({ print }, slotsPerAms, unitSlots, unitHt)
   if (!toolFed) return parsed
-  const ext = applyExternalSpools(print, parsed.trays, slotsPerAms, unitSlots, serial)
-  return { ...parsed, externals: ext.unmapped, extDiag: ext.diag }
+  const tools = readTools(print)
+  const layout = builtInLayout(unitSlots, slotsPerAms)
+  const ext = applyExternalSpools(print, parsed.trays, tools, layout, serial)
+  applyToolBindings(parsed.trays, tools, layout)
+  // On the H3C / P3C `tray_now` is ambiguous (the built-in AMS has id 32, so its
+  // first tray reads as 128, the same as an AMS HT). The extruder's own `snow`
+  // says exactly which tray is feeding the print right now.
+  const activeTray = activeTrayFromExtruder(print, parsed.trays, tools)
+  return { ...parsed, activeTray, externals: ext.unmapped, extDiag: ext.diag }
+}
+
+/** One tool (hotend) of a multi-tool Bambu printer, as the printer reports it. */
+interface BambuTool {
+  /** 0-based tool number (T1 = 0). */
+  index: number
+  /** What is loaded into this tool: high byte = AMS id (or external slot id), low byte = tray. */
+  snow: number
+  /** AMS units bound to this tool (e.g. an AMS HT feeding T1). */
+  bindAms: number[]
+}
+
+/** 0xFFFF / 0xFF.. in `snow` means "nothing loaded". */
+const SNOW_EMPTY = 0xffff
+
+/**
+ * The tool list of an H3C / P3C. The per-tool data lives in
+ * `device.nozzle.info` (one entry per tool, numbered by `addr_id`);
+ * `device.extruder.info` only describes the print head itself. Older
+ * multi-extruder printers have no nozzle list, so fall back to the extruders.
+ */
+function readTools(print: any): BambuTool[] {
+  const nozzles: any[] = Array.isArray(print?.device?.nozzle?.info) ? print.device.nozzle.info : []
+  const source: any[] = nozzles.length > 0 ? nozzles : Array.isArray(print?.device?.extruder?.info) ? print.device.extruder.info : []
+  const tools: BambuTool[] = []
+  source.forEach((t, i) => {
+    const index = Number.parseInt(String(nozzles.length > 0 ? (t?.addr_id ?? i) : (t?.id ?? i)), 10)
+    const snow = Number.parseInt(String(t?.snow ?? SNOW_EMPTY), 10)
+    if (!Number.isFinite(index) || index < 0) return
+    const bindAms = (Array.isArray(t?.bind_ams) ? t.bind_ams : [])
+      .map((id: unknown) => Number.parseInt(String(id), 10))
+      .filter((id: number) => Number.isFinite(id))
+    tools.push({ index, snow: Number.isFinite(snow) ? snow : SNOW_EMPTY, bindAms })
+  })
+  return tools.sort((a, b) => a.index - b.index)
+}
+
+/** Where the built-in AMS (one tray per tool) sits among the configured slots. */
+interface BuiltInLayout {
+  /** Global slot index of the built-in AMS's first tray (= T1). */
+  offset: number
+  /** Its tray count, which is also the number of tools (9 on the H3C, 7 on the P3C). */
+  size: number
+}
+
+/** The built-in AMS is the configured unit with 9 (H3C) or 7 (P3C) trays. */
+function builtInLayout(unitSlots: number[] | undefined, slotsPerAms: number): BuiltInLayout | null {
+  const sizes = unitSizes(unitSlots, slotsPerAms, Math.max(1, unitSlots?.length ?? 1))
+  let offset = 0
+  for (const size of sizes) {
+    if (size === 9 || size === 7) return { offset, size }
+    offset += size
+  }
+  return null
+}
+
+/**
+ * Tag every tray with the tool it feeds. A tray of the built-in AMS feeds the
+ * tool with its own number; an extra unit (AMS HT, or an AMS on T1) feeds the
+ * tool the printer binds it to in `bind_ams`.
+ */
+function applyToolBindings(trays: BambuTray[], tools: BambuTool[], layout: BuiltInLayout | null) {
+  const boundTool = new Map<number, number>()
+  for (const t of tools) for (const id of t.bindAms) if (!boundTool.has(id)) boundTool.set(id, t.index)
+  for (const tray of trays) {
+    if (tray.external) continue
+    const bound = boundTool.get(tray.amsIndex)
+    if (bound !== undefined) tray.tool = bound
+    else if (layout && tray.globalIndex >= layout.offset && tray.globalIndex < layout.offset + layout.size) {
+      tray.tool = tray.globalIndex - layout.offset
+    }
+  }
+}
+
+/** The tray feeding the print right now, from the print head's `snow`. */
+function activeTrayFromExtruder(print: any, trays: BambuTray[], tools: BambuTool[]): number | null {
+  const head: any[] = Array.isArray(print?.device?.extruder?.info) ? print.device.extruder.info : []
+  const snow = Number.parseInt(String(head[0]?.snow ?? SNOW_EMPTY), 10)
+  if (!Number.isFinite(snow) || snow === SNOW_EMPTY) return null
+  const amsId = snow >> 8
+  const trayId = snow & 0xff
+  const fromAms = trays.find((t) => !t.external && t.amsIndex === amsId && t.trayIndex === trayId)
+  if (fromAms) return fromAms.globalIndex
+  // An external spool: find the tool loaded with it; its slot shows that spool.
+  const tool = tools.find((t) => t.snow === snow)
+  const slot = tool ? trays.find((t) => t.external && t.tool === tool.index) : undefined
+  return slot ? slot.globalIndex : null
 }
 
 function externalTray(e: any, globalIndex: number, amsIndex: number, trayIndex: number): BambuTray {
@@ -575,15 +683,16 @@ function externalTray(e: any, globalIndex: number, amsIndex: number, trayIndex: 
 /**
  * External spools are not part of the AMS report: older printers send one
  * `vt_tray`, multi-tool printers a `vir_slot` list. Which tool each one feeds is
- * read from `device.extruder.info[].snow` (high byte = AMS id, low byte = tray),
- * where an AMS id of 254/255 or the external's own id means "external". Tool N
- * on the H3C / P3C is slot N, so the external spool replaces that slot's tray.
+ * read from each tool's `snow` (high byte = AMS id, low byte = tray), where an
+ * AMS id of 254/255 or the external's own id means "external". Tool N on the
+ * H3C / P3C is tray N of the built-in AMS, so the external spool replaces that
+ * slot's tray.
  */
 function applyExternalSpools(
   print: any,
   trays: BambuTray[],
-  slotsPerAms: number,
-  unitSlots: number[] | undefined,
+  toolList: BambuTool[],
+  layout: BuiltInLayout | null,
   serial: string,
 ): { unmapped: BambuTray[]; diag: string } {
   const raw: any[] = [
@@ -604,36 +713,30 @@ function applyExternalSpools(
     }
   }
 
-  const tools: any[] = Array.isArray(print?.device?.extruder?.info) ? print.device.extruder.info : []
-  const sizes = unitSizes(unitSlots, slotsPerAms, Math.max(1, unitSlots?.length ?? 1))
-  const total = sizes.reduce((a, b) => a + b, 0)
   const toolOf = new Map<number, any>()
-  // The extruder list only numbers the tools when it has one entry per slot.
-  // The H3C reports fewer entries, and trusting them put the external spool on
-  // tool 1 — in that case leave it unmapped so the slot's own spool is kept.
-  const perTool = tools.length >= total
-  if (perTool) tools.forEach((t, i) => {
-    const toolIndex = Number.parseInt(String(t?.id ?? i), 10)
-    const snow = Number.parseInt(String(t?.snow ?? ""), 10)
-    if (!Number.isFinite(toolIndex) || !Number.isFinite(snow)) return
-    const amsId = snow >> 8
-    const trayId = snow & 0xff
+  // Only trust the tool list when it has one entry per tool of the built-in
+  // AMS. A shorter list (the print head alone in `extruder.info`) once put the
+  // external spool on tool 1 — then leave it unmapped so the slot keeps its spool.
+  const perTool = !!layout && toolList.length >= layout.size
+  if (perTool) for (const t of toolList) {
+    if (t.snow === SNOW_EMPTY) continue
+    const amsId = t.snow >> 8
+    const trayId = t.snow & 0xff
     const ext =
       externals.get(amsId) ?? (amsId >= 254 ? (externals.get(trayId) ?? (externals.size === 1 ? [...externals.values()][0] : undefined)) : undefined)
-    if (ext && (amsId >= 254 || externals.has(amsId))) toolOf.set(toolIndex, ext)
-  })
-  const diag = logExternalsOnce(serial, raw, tools, toolOf)
+    if (ext && (amsId >= 254 || externals.has(amsId))) toolOf.set(t.index, ext)
+  }
+  const diag = logExternalsOnce(serial, raw, toolList, toolOf)
 
   const used = new Set<any>()
   for (const [tool, e] of toolOf) {
-    if (tool < 0 || tool >= total || !e?.tray_type) continue
-    const at = trays.findIndex((t) => t.globalIndex === tool)
-    let unit = 0
-    let offset = 0
-    while (unit < sizes.length - 1 && tool >= offset + sizes[unit]) offset += sizes[unit++]
+    if (!layout || tool < 0 || tool >= layout.size || !e?.tray_type) continue
+    const globalIndex = layout.offset + tool
+    const at = trays.findIndex((t) => t.globalIndex === globalIndex)
     // Keep the AMS's own unit id (the H3C reports 32) so labels stay consistent.
-    const amsIndex = at >= 0 ? trays[at].amsIndex : (trays[0]?.amsIndex ?? unit)
-    const tray = externalTray(e, tool, amsIndex, tool - offset)
+    const amsIndex = at >= 0 ? trays[at].amsIndex : (trays.find((t) => t.globalIndex >= layout.offset)?.amsIndex ?? 0)
+    const tray = externalTray(e, globalIndex, amsIndex, tool)
+    tray.tool = tool
     used.add(e)
     if (at >= 0) trays[at] = tray
     else trays.push(tray)

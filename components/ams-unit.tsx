@@ -13,6 +13,8 @@ import type { Spool } from "@/lib/types"
  */
 export function AmsUnit({
   index,
+  name,
+  feedsTool,
   slots,
   onSlotClick,
   activeSlot,
@@ -21,6 +23,10 @@ export function AmsUnit({
   status,
 }: {
   index: number
+  /** The unit's own name (e.g. "AMS-HT"); falls back to "AMS n". */
+  name?: string
+  /** 0-based tool this whole unit feeds (e.g. an AMS HT bound to T1), if any. */
+  feedsTool?: number | null
   slots: { spool: Spool | null; globalIndex: number }[]
   onSlotClick?: (globalIndex: number) => void
   activeSlot?: number | null
@@ -35,7 +41,15 @@ export function AmsUnit({
       <div className="mb-1 flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-success" />
-          <span className="text-sm font-medium text-foreground">AMS {index + 1}</span>
+          <span className="text-sm font-medium text-foreground">{name?.trim() || `AMS ${index + 1}`}</span>
+          {feedsTool != null && (
+            <span
+              className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+              title={`Feeds tool T${feedsTool + 1}`}
+            >
+              → T{feedsTool + 1}
+            </span>
+          )}
         </div>
         {status}
       </div>

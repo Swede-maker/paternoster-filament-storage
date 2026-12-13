@@ -32,7 +32,7 @@ import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { activePrinter, storedSpools } from "@/lib/selectors"
 import { getSpoolsInHand } from "./in-hand-tab"
-import { formatRemaining, spoolFill, densityFor, newId } from "@/lib/filament"
+import { formatRemaining, spoolFill, densityFor, newId, printerAmsUnits } from "@/lib/filament"
 import { klipperHeaterName } from "@/lib/printer-commands"
 import { fetchMoonrakerStatus, isKlipperLinked, type MoonrakerStatus } from "@/lib/moonraker"
 import { fetchPrusaLinkStatus, isPrusaLinked } from "@/lib/prusalink"
@@ -502,6 +502,7 @@ function PrinterCard({
         onSlot={onSlot}
         queuedPrinterSlots={queuedPrinterSlots}
         live={live}
+        bambu={bambu}
         amsUnitControls={
           amsSync.enabled
             ? (unit, slots) => {
@@ -840,6 +841,7 @@ function PrinterBody({
   onSlot,
   queuedPrinterSlots,
   live,
+  bambu,
   amsUnitControls,
 }: {
   printer: Printer
@@ -847,6 +849,8 @@ function PrinterBody({
   onSlot: (p: Printer, index: number) => void
   queuedPrinterSlots?: number[]
   live?: MoonrakerStatus
+  /** Live Bambu reading: marks the tray feeding the print and the tool each unit feeds. */
+  bambu?: BambuStatus
   /** Per-unit extras inside each AMS (e.g. that unit's Bambu Sync button). */
   amsUnitControls?: (unit: number, slots: number[]) => { action?: ReactNode; status?: ReactNode }
 }) {
@@ -901,21 +905,27 @@ function PrinterBody({
     )
   }
 
-  // AMS: split loaded array into units.
-  const units: { spool: Spool | null; globalIndex: number }[][] = []
-  for (let u = 0; u < printer.amsUnits; u++) {
-    const unit: { spool: Spool | null; globalIndex: number }[] = []
-    for (let s = 0; s < printer.slotsPerAms; s++) {
-      const globalIndex = u * printer.slotsPerAms + s
+  // AMS: split the loaded array into units. Units can differ in size (a 9-tray
+  // AMS 3 next to a 1-tray AMS HT), so each starts where the previous ended.
+  const amsUnits = printerAmsUnits(printer)
+  const units: { name: string; slots: { spool: Spool | null; globalIndex: number }[] }[] = []
+  let offset = 0
+  for (const amsUnit of amsUnits) {
+    const slots: { spool: Spool | null; globalIndex: number }[] = []
+    for (let s = 0; s < amsUnit.slots; s++) {
+      const globalIndex = offset + s
       const id = printer.loaded[globalIndex]
-      unit.push({ spool: id ? spools[id] : null, globalIndex })
+      slots.push({ spool: id ? spools[id] : null, globalIndex })
     }
-    units.push(unit)
+    units.push({ name: amsUnit.name, slots })
+    offset += amsUnit.slots
   }
+  // Live data only counts when it is a real reading of a linked printer.
+  const liveBambu = bambu?.connected && !(isBambuLinked(printer) && bambu.simulated) ? bambu : undefined
 
   return (
     <div className="flex flex-wrap gap-4">
-      {units.map((unit, u) => {
+      {units.map(({ name, slots: unit }, u) => {
         const controls = amsUnitControls?.(
           u,
           unit.map((s) => s.globalIndex),
@@ -924,6 +934,9 @@ function PrinterBody({
           <AmsUnit
             key={u}
             index={u}
+            name={name}
+            feedsTool={unitFeedsTool(liveBambu, unit.map((s) => s.globalIndex))}
+            activeSlot={liveBambu?.activeTray ?? null}
             slots={unit}
             queuedSlots={queuedPrinterSlots}
             onSlotClick={(globalIndex) => onSlot(printer, globalIndex)}
@@ -934,6 +947,23 @@ function PrinterBody({
       })}
     </div>
   )
+}
+
+/**
+ * The single tool an extra unit feeds (e.g. an AMS HT bound to T1), or null.
+ * The built-in AMS of an H3C / P3C feeds a different tool per tray, so it
+ * gets no unit-level label.
+ */
+function unitFeedsTool(bambu: BambuStatus | undefined, slots: number[]): number | null {
+  if (!bambu) return null
+  const inUnit = new Set(slots)
+  const tools = new Set(
+    bambu.trays.filter((t) => inUnit.has(t.globalIndex) && !t.external && t.tool !== undefined).map((t) => t.tool!),
+  )
+  if (tools.size !== 1) return null
+  const [tool] = [...tools]
+  // A one-tray unit of the built-in AMS's own numbering is not "bound".
+  return slots.length > 1 || bambu.trays.some((t) => t.tool === tool && !inUnit.has(t.globalIndex)) ? tool : null
 }
 
 /** Compact Sync control that sits at the end of an AMS unit's roll bay. */
