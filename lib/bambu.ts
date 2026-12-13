@@ -79,6 +79,7 @@ function connectionPayload(printer: Printer) {
     amsUnits: Math.max(1, printer.amsUnits),
     slotsPerAms: Math.max(1, printer.slotsPerAms),
     unitSlots: printerAmsUnits(printer).map((u) => u.slots),
+    unitHt: printerAmsUnits(printer).map((u) => u.model === "amsht"),
     toolFed: isToolFedAms(printer),
   }
 }

@@ -339,8 +339,10 @@ export interface OrcaAddon {
  * (4 trays per unit); `ams3` is the H3C's AMS 3 (9 trays per unit); `ams3p`
  * is the P3C's AMS (7 trays per unit). On the H3C and P3C each tray feeds its
  * own tool, so a tool fed from an external spool is read into that slot.
+ * `amsht` is the AMS HT (1 tray per unit); the printer reports it with an
+ * AMS id of 128 and up, separately from the regular AMS units (0–3).
  */
-export type AmsModel = "ams" | "ams3" | "ams3p"
+export type AmsModel = "ams" | "ams3" | "ams3p" | "amsht"
 
 export interface AmsUnit {
   id: string

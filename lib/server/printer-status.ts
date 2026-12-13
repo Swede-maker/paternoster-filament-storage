@@ -409,6 +409,8 @@ export interface BambuProbeInput {
   slotsPerAms?: number
   /** Slot count of each configured AMS unit, in order (mixed 4 / 9 trays). */
   unitSlots?: number[]
+  /** Which configured units are an AMS HT (reported with ids 128+), in order. */
+  unitHt?: boolean[]
   /** H3C / P3C: each AMS slot is a tool, so read external spools into their tool's slot. */
   toolFed?: boolean
   region?: "global" | "china"
@@ -426,18 +428,32 @@ function unitSizes(unitSlots: number[] | undefined, slotsPerAms: number, count: 
   return Array.from({ length: count }, (_, i) => Math.max(1, Math.floor(unitSlots?.[i] ?? slotsPerAms) || 1))
 }
 
-function parseReport(report: any, slotsPerAms: number, unitSlots?: number[]) {
+/** The printer numbers AMS HT units from this id up (128, 129, …). */
+const AMS_HT_FIRST_ID = 128
+
+type ReportedUnit = { unit: any; amsIndex: number }
+
+function parseReport(report: any, slotsPerAms: number, unitSlots?: number[], unitHt?: boolean[]) {
   const print = report?.print ?? {}
   const amsRoot = print.ams ?? {}
   // Order reported units by their id so the Nth unit maps to the Nth configured
   // unit. Units can differ in size (4-tray AMS vs 9-tray AMS 3), so each unit's
   // first slot is the running sum of the sizes before it.
-  const units: any[] = (Array.isArray(amsRoot.ams) ? amsRoot.ams : [])
+  const reported: ReportedUnit[] = (Array.isArray(amsRoot.ams) ? amsRoot.ams : [])
     .map((unit: any, u: number) => {
       const id = Number.parseInt(String(unit?.id), 10)
       return { unit, amsIndex: Number.isFinite(id) ? id : u }
     })
-    .sort((a: { amsIndex: number }, b: { amsIndex: number }) => a.amsIndex - b.amsIndex)
+    .sort((a: ReportedUnit, b: ReportedUnit) => a.amsIndex - b.amsIndex)
+  // AMS HT units have their own id range (128+), so match them to the units
+  // configured as AMS HT and the rest to the regular units, each in id order.
+  // That keeps every unit on its own slots wherever the user listed the HT.
+  let units: (ReportedUnit | undefined)[] = reported
+  if (unitHt?.some(Boolean)) {
+    const ht = reported.filter((r) => r.amsIndex >= AMS_HT_FIRST_ID)
+    const regular = reported.filter((r) => r.amsIndex < AMS_HT_FIRST_ID)
+    units = unitHt.map((isHt) => (isHt ? ht.shift() : regular.shift()))
+  }
   const sizes = unitSizes(unitSlots, slotsPerAms, units.length)
   const trays: BambuTray[] = []
   // Bambu reports the active tray as amsId * 4 + trayId; translate it to our
@@ -446,8 +462,14 @@ function parseReport(report: any, slotsPerAms: number, unitSlots?: number[]) {
   let activeTray: number | null = null
   let offset = 0
   for (let u = 0; u < units.length; u++) {
-    const { unit, amsIndex } = units[u]
     const size = sizes[u]
+    const entry = units[u]
+    // A configured unit the printer did not report still owns its slots.
+    if (!entry) {
+      offset += size
+      continue
+    }
+    const { unit, amsIndex } = entry
     const trayList: any[] = Array.isArray(unit?.tray) ? unit.tray : []
     for (const t of trayList) {
       const trayIndex = Number.parseInt(String(t?.id ?? "0"), 10) || 0
@@ -455,7 +477,9 @@ function parseReport(report: any, slotsPerAms: number, unitSlots?: number[]) {
       if (trayIndex >= size) continue
       const present = !!t?.tray_type
       const globalIndex = offset + trayIndex
-      if (Number.isFinite(trayNow) && trayNow < 250 && amsIndex * 4 + trayIndex === trayNow) activeTray = globalIndex
+      // An AMS HT's single tray is reported by the unit's own id (e.g. 128).
+      const trayNowId = amsIndex >= AMS_HT_FIRST_ID ? amsIndex : amsIndex * 4 + trayIndex
+      if (Number.isFinite(trayNow) && trayNow < 250 && trayNowId === trayNow) activeTray = globalIndex
       trays.push({
         amsIndex,
         trayIndex,
@@ -518,11 +542,12 @@ async function readOverMqtt(
   serial: string,
   slotsPerAms: number,
   unitSlots: number[] | undefined,
+  unitHt: boolean[] | undefined,
   ms: number,
   toolFed: boolean,
 ) {
   const print = await readBambuPrint(target, serial, ms)
-  const parsed = parseReport({ print }, slotsPerAms, unitSlots)
+  const parsed = parseReport({ print }, slotsPerAms, unitSlots, unitHt)
   if (!toolFed) return parsed
   const ext = applyExternalSpools(print, parsed.trays, slotsPerAms, unitSlots, serial)
   return { ...parsed, externals: ext.unmapped, extDiag: ext.diag }
@@ -648,6 +673,7 @@ export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBod
   const unitSlots = Array.isArray(input.unitSlots)
     ? input.unitSlots.slice(0, 16).map((n) => Math.max(1, Math.min(9, Math.floor(Number(n)) || 1)))
     : undefined
+  const unitHt = Array.isArray(input.unitHt) ? input.unitHt.slice(0, 16).map((v) => v === true) : undefined
   const mode = input.mode === "cloud" ? "cloud" : "lan"
 
   let target: MqttTarget | null = null
@@ -669,7 +695,7 @@ export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBod
   if (target) {
     try {
       const timeout = target.transport === "cloud" ? 9000 : 5000
-      const parsed = await readOverMqtt(target, serial, slotsPerAms, unitSlots, timeout, input.toolFed === true)
+      const parsed = await readOverMqtt(target, serial, slotsPerAms, unitSlots, unitHt, timeout, input.toolFed === true)
       return { status: 200, body: { ok: true, connected: true, simulated: false, ...parsed } }
     } catch {
       // Fall through to the simulation so the UI still has data in preview.

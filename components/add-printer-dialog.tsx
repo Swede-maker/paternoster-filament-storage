@@ -319,12 +319,22 @@ export function AddPrinterDialog({
                           value={amsModelOf(unit)}
                           onChange={(v) => {
                             const model = v as AmsModel
-                            updateAmsUnit(unit.id, { model, slots: AMS_MODEL_SLOTS[model] })
+                            // An auto-named unit follows the model ("AMS 2" <-> "AMS-HT");
+                            // a name the user typed is left alone.
+                            const trimmed = unit.name.trim()
+                            const autoNamed = trimmed === "" || trimmed === "AMS-HT" || /^AMS \d+$/.test(trimmed)
+                            const nextName = model === "amsht" ? "AMS-HT" : `AMS ${i + 1}`
+                            updateAmsUnit(unit.id, {
+                              model,
+                              slots: AMS_MODEL_SLOTS[model],
+                              ...(autoNamed ? { name: nextName } : {}),
+                            })
                           }}
                           options={[
                             { value: "ams", label: "AMS 1 / 2 · 4" },
                             { value: "ams3p", label: "P3C · 7" },
                             { value: "ams3", label: "H3C · 9" },
+                            { value: "amsht", label: "AMS-HT · 1" },
                           ]}
                         />
                       </div>
