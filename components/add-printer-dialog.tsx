@@ -264,7 +264,10 @@ export function AddPrinterDialog({
                 options={[
                   { value: "single", label: "Single Spool" },
                   { value: "ams", label: unitLabel },
-                  { value: "toolchanger", label: "Toolchanger" },
+                  // Bambu printers feed their tools from the AMS, so they have
+                  // no toolchanger option. A saved Bambu printer that is already
+                  // a toolchanger keeps showing it so its setting stays visible.
+                  ...(!isBambu || kind === "toolchanger" ? [{ value: "toolchanger", label: "Toolchanger" }] : []),
                 ]}
               />
             </Field>
@@ -372,6 +375,8 @@ export function AddPrinterDialog({
                 onChange={(v) => {
   const next = v as PrinterFirmware
   setFirmware(next)
+  // Bambu has no toolchanger option; switch to AMS instead.
+  if (next === "bambu" && kind === "toolchanger") setKind("ams")
   // Rename units that still carry an auto-generated "AMS n"/"MMU n"
   // name so they follow the firmware; custom names are left alone.
   const nextLabel = next === "bambu" ? "AMS" : "MMU"
