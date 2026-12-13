@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { Flame } from "lucide-react"
+import { EyeOff, Flame } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { spoolFill } from "@/lib/filament"
 import { SpoolRoll } from "./spool"
@@ -21,6 +21,7 @@ export function AmsUnit({
   queuedSlots,
   action,
   status,
+  onHide,
 }: {
   index: number
   /** The unit's own name (e.g. "AMS-HT"); falls back to "AMS n". */
@@ -35,6 +36,8 @@ export function AmsUnit({
   action?: ReactNode
   /** Small note on the right of the unit's title row (e.g. last sync time). */
   status?: ReactNode
+  /** Hides this unit (external spool holders); shows a small hide button. */
+  onHide?: () => void
 }) {
   return (
     <div className="shrink-0">
@@ -49,6 +52,17 @@ export function AmsUnit({
             >
               → T{feedsTool + 1}
             </span>
+          )}
+          {onHide && (
+            <button
+              type="button"
+              onClick={onHide}
+              aria-label={`Hide ${name?.trim() || `AMS ${index + 1}`}`}
+              title="Hide this holder"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+            </button>
           )}
         </div>
         {status}

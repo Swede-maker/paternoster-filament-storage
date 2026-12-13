@@ -18,6 +18,7 @@ import {
   X,
   Check,
   CircleSlash,
+  Eye,
 } from "lucide-react"
 import {
   planAmsSync,
@@ -867,6 +868,29 @@ function PrinterBody({
   /** Per-unit extras inside each AMS (e.g. that unit's Bambu Sync button). */
   amsUnitControls?: (unit: number, slots: number[]) => { action?: ReactNode; status?: ReactNode }
 }) {
+  const { dispatch } = useStore()
+  /**
+   * Show or hide one unit (an external holder). Its slot is kept, so no other
+   * slot moves; a spool in a holder being hidden goes to "In my hand".
+   */
+  function setUnitHidden(unitId: string, hidden: boolean) {
+    const units = printerAmsUnits(printer)
+    let offset = 0
+    const loaded = [...printer.loaded]
+    for (const u of units) {
+      if (u.id === unitId && hidden) {
+        for (let s = 0; s < u.slots; s++) {
+          const id = loaded[offset + s]
+          if (id) dispatch({ type: "UPDATE_SPOOL", id, changes: { inHandSince: Date.now() } })
+          loaded[offset + s] = null
+        }
+      }
+      offset += u.slots
+    }
+    const ams = units.map((u) => (u.id === unitId ? { ...u, hidden: hidden || undefined } : u))
+    dispatch({ type: "UPDATE_PRINTER", id: printer.id, changes: { ams, loaded } })
+  }
+
   if (printer.kind === "single") {
     const spool = printer.loaded[0] ? spools[printer.loaded[0]!] : null
     // Single-extruder printers report their nozzle on Klipper's `extruder` (slot 0).
@@ -921,7 +945,13 @@ function PrinterBody({
   // AMS: split the loaded array into units. Units can differ in size (a 9-tray
   // AMS 3 next to a 1-tray AMS HT), so each starts where the previous ended.
   const amsUnits = printerAmsUnits(printer)
-  const units: { name: string; hidden: boolean; slots: { spool: Spool | null; globalIndex: number }[] }[] = []
+  const units: {
+    id: string
+    name: string
+    hidden: boolean
+    external: boolean
+    slots: { spool: Spool | null; globalIndex: number }[]
+  }[] = []
   let offset = 0
   for (const amsUnit of amsUnits) {
     const slots: { spool: Spool | null; globalIndex: number }[] = []
@@ -931,15 +961,17 @@ function PrinterBody({
       slots.push({ spool: id ? spools[id] : null, globalIndex })
     }
     // A hidden unit (an unused external holder) keeps its slots but isn't shown.
-    units.push({ name: amsUnit.name, hidden: !!amsUnit.hidden, slots })
+    units.push({ id: amsUnit.id, name: amsUnit.name, hidden: !!amsUnit.hidden, external: !!amsUnit.external, slots })
     offset += amsUnit.slots
   }
   // Live data only counts when it is a real reading of a linked printer.
   const liveBambu = bambu?.connected && !(isBambuLinked(printer) && bambu.simulated) ? bambu : undefined
 
+  const hiddenUnits = units.filter((x) => x.hidden)
+
   return (
     <div className="flex flex-wrap gap-4">
-      {units.map(({ name, hidden, slots: unit }, u) => {
+      {units.map(({ id, name, hidden, external, slots: unit }, u) => {
         if (hidden) return null
         const controls = amsUnitControls?.(
           u,
@@ -957,9 +989,26 @@ function PrinterBody({
             onSlotClick={(globalIndex) => onSlot(printer, globalIndex)}
             action={controls?.action}
             status={controls?.status}
+            onHide={external ? () => setUnitHidden(id, true) : undefined}
           />
         )
       })}
+      {hiddenUnits.length > 0 && (
+        // Hidden holders can be brought back here (or in Edit printer).
+        <div className="flex flex-col justify-end gap-1.5 self-end">
+          {hiddenUnits.map((h) => (
+            <button
+              key={h.id}
+              type="button"
+              onClick={() => setUnitHidden(h.id, false)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Show {h.name}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
