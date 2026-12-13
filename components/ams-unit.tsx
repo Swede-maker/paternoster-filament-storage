@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { EyeOff, Flame } from "lucide-react"
+import { Flame, Minimize2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { spoolFill } from "@/lib/filament"
 import { SpoolRoll } from "./spool"
@@ -36,7 +36,7 @@ export function AmsUnit({
   action?: ReactNode
   /** Small note on the right of the unit's title row (e.g. last sync time). */
   status?: ReactNode
-  /** Hides this unit (external spool holders); shows a small hide button. */
+  /** Folds this unit up (external spool holders); shows a small collapse button. */
   onHide?: () => void
 }) {
   return (
@@ -57,11 +57,11 @@ export function AmsUnit({
             <button
               type="button"
               onClick={onHide}
-              aria-label={`Hide ${name?.trim() || `AMS ${index + 1}`}`}
-              title="Hide this holder"
+              aria-label={`Collapse ${name?.trim() || `AMS ${index + 1}`}`}
+              title="Collapse this holder"
               className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <EyeOff className="h-3.5 w-3.5" />
+              <Minimize2 className="h-3.5 w-3.5" />
             </button>
           )}
         </div>

@@ -608,6 +608,7 @@ export function printerAmsUnits(
       slots: u.external ? 1 : u.model ? AMS_MODEL_SLOTS[u.model] : Math.max(1, Math.floor(u.slots)),
       ...(u.external ? { external: u.external } : {}),
       ...(u.hidden ? { hidden: true } : {}),
+      ...(u.collapsed ? { collapsed: true } : {}),
     }))
   }
   const count = Math.max(1, p.amsUnits)
@@ -630,13 +631,18 @@ export const DUAL_NOZZLE_BAMBU_MODELS: { value: BambuModel; label: string }[] = 
 export const EXTERNAL_UNIT_IDS = { left: "ext-left", right: "ext-right" } as const
 
 /** The two external holder "units" of a dual-nozzle Bambu printer. */
-export function externalHolderUnits(hidden: { left: boolean; right: boolean }): AmsUnit[] {
+export function externalHolderUnits(
+  hidden: { left: boolean; right: boolean },
+  existing: AmsUnit[] = [],
+): AmsUnit[] {
   return (["left", "right"] as const).map((side) => ({
     id: EXTERNAL_UNIT_IDS[side],
     name: side === "left" ? "External (Left)" : "External (Right)",
     slots: 1,
     external: side,
     ...(hidden[side] ? { hidden: true } : {}),
+    // Keep a holder folded up in the panel across edits.
+    ...(existing.find((u) => u.external === side)?.collapsed ? { collapsed: true } : {}),
   }))
 }
 

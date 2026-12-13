@@ -207,7 +207,7 @@ export function AddPrinterDialog({
     })
     // Dual-nozzle printers: the two external holders come first, so adding an
     // AMS later (or an auto-detected one) never shifts the holders' slots.
-    const units: AmsUnit[] = isDual ? [...externalHolderUnits(extHidden), ...cleanAms] : cleanAms
+    const units: AmsUnit[] = isDual ? [...externalHolderUnits(extHidden, editing ? printerAmsUnits(editing) : []), ...cleanAms] : cleanAms
     // A dual-nozzle printer may have no AMS at all, but always has a layout.
     const effectiveKind: PrinterKind = isDual ? "ams" : kind
 
