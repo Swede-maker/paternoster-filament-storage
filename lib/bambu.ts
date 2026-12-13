@@ -1,5 +1,5 @@
-import type { Printer } from "./types"
-import { isToolFedAms, printerAmsUnits } from "./filament"
+import type { AmsModel, AmsUnit, Printer } from "./types"
+import { AMS_MODEL_SLOTS, isToolFedAms, newId, printerAmsUnits } from "./filament"
 import { errorText } from "./error-text"
 
 /**
@@ -55,7 +55,37 @@ export type BambuStatus = {
   externals?: BambuAmsTray[]
   /** H3C / P3C: raw external-spool data from the printer (for support). */
   extDiag?: string
+  /** AMS units the printer reports that aren't configured in the app yet. */
+  newUnits?: { amsId: number; slots: number }[]
   error?: string
+}
+
+/**
+ * App AMS units for units the printer reported that aren't configured yet,
+ * named and sized from what the printer says: 1 tray = AMS HT, 4 = AMS
+ * (AMS / AMS 2 Pro / AMS Lite report alike), 7 / 9 = P3C / H3C AMS.
+ */
+export function amsUnitsFromDetected(detected: { amsId: number; slots: number }[], existing: AmsUnit[]): AmsUnit[] {
+  const names = new Set(existing.map((u) => u.name))
+  const uniqueName = (base: string, numbered: boolean) => {
+    if (!numbered && !names.has(base)) return base
+    for (let n = numbered ? existing.length + 1 : 2; ; n++) {
+      const name = `${base} ${n}`
+      if (!names.has(name)) return name
+    }
+  }
+  const added: AmsUnit[] = []
+  for (const d of detected) {
+    const slots = Math.max(1, Math.min(9, Math.floor(d.slots)))
+    const model: AmsModel | undefined =
+      slots === AMS_MODEL_SLOTS.amsht ? "amsht" : slots === AMS_MODEL_SLOTS.ams ? "ams" : slots === AMS_MODEL_SLOTS.ams3 ? "ams3" : slots === AMS_MODEL_SLOTS.ams3p ? "ams3p" : undefined
+    // "AMS unit 3", not "AMS 3": that would read as the AMS 3 product.
+    const name = model === "amsht" ? uniqueName("AMS-HT", false) : uniqueName("AMS unit", true)
+    names.add(name)
+    added.push({ id: newId("ams"), name, ...(model ? { model } : {}), slots })
+    existing = [...existing, added[added.length - 1]]
+  }
+  return added
 }
 
 /** Whether we can read real AMS/RFID data for this printer over MQTT. */
@@ -81,7 +111,6 @@ function connectionPayload(printer: Printer) {
     amsUnits: Math.max(1, printer.amsUnits),
     slotsPerAms: Math.max(1, printer.slotsPerAms),
     unitSlots: printerAmsUnits(printer).map((u) => u.slots),
-    unitHt: printerAmsUnits(printer).map((u) => u.model === "amsht"),
     toolFed: isToolFedAms(printer),
   }
 }
@@ -274,6 +303,7 @@ export async function fetchBambuStatus(printer: Printer, timeoutMs = 12000): Pro
       simulated: json.simulated === true,
       ...(Array.isArray(json.externals) ? { externals: json.externals } : {}),
       ...(typeof json.extDiag === "string" && json.extDiag ? { extDiag: json.extDiag } : {}),
+      ...(Array.isArray(json.newUnits) ? { newUnits: json.newUnits } : {}),
     }
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {

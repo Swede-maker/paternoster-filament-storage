@@ -10,6 +10,10 @@ import { amsRemainGrams, densityFor, newId, type MaterialDefaults } from "./fila
  * Rules:
  * - RFID (Bambu) spools are tracked by tag uid: a known tag is re-seated (even if
  *   it moved slot/AMS or was in storage); an unknown tag creates a new spool.
+ * - An untagged spool is NEVER created. It must already exist in the app: it is
+ *   adopted from "In my hand" or (manual Sync) from a shelf / carousel, which
+ *   also takes it out of that spot. Otherwise the slot stays empty and the
+ *   report says so.
  *   A slot whose app spool carries a *different* tag is a certain swap.
  * - When the app's spool has no tag and doesn't match what the printer reports
  *   (material or color differs), it may be the same spool set up differently in
@@ -28,7 +32,7 @@ export type AmsSyncOp =
   | { kind: "toHand"; id: string }
 
 export type AmsSyncEntry = {
-  kind: "created" | "relinked" | "moved" | "updated" | "toHand" | "kept"
+  kind: "created" | "relinked" | "moved" | "updated" | "toHand" | "kept" | "notCreated"
   slotLabel: string
   label: string
   color: string
@@ -42,7 +46,16 @@ export type AmsSyncConflict = {
   tray: BambuAmsTray
   current: Spool
   /** What the printer reports, as it would be created. */
-  reported: { material: string; color: string; colorName: string; grams: number; capacity: number; weightKnown: boolean }
+  reported: {
+    material: string
+    color: string
+    colorName: string
+    grams: number
+    capacity: number
+    weightKnown: boolean
+    /** Bambu RFID spool: only these may be created by Sync. */
+    tagged: boolean
+  }
 }
 
 export type AmsConflictChoice = "keep" | "update" | "replace"
@@ -197,6 +210,17 @@ function newSpoolFromTray(tray: BambuAmsTray, opts: Options): Spool {
   }
 }
 
+/** Untagged tray with no spool in the app to match: left empty, never invented. */
+function notCreatedEntry(tray: BambuAmsTray, slotLabel: string): AmsSyncEntry {
+  return {
+    kind: "notCreated",
+    slotLabel,
+    label: `${nearestColorName(tray.color)} ${tray.material || "filament"}`.trim(),
+    color: tray.color || "#8b5cf6",
+    detail: "No RFID tag and no matching spool in the app, so nothing was created. Add the spool in the app (or put it in your hand) and Sync again.",
+  }
+}
+
 function createdEntry(spool: Spool, tray: BambuAmsTray, slotLabel: string): AmsSyncEntry {
   return {
     kind: "created",
@@ -256,6 +280,7 @@ export function planAmsSync(
         grams: remain === null ? capacity : amsRemainGrams(remain, capacity),
         capacity,
         weightKnown: remain !== null,
+        tagged: !!tray.rfid,
       },
     })
   }
@@ -396,6 +421,11 @@ export function planAmsSync(
       continue
     }
 
+    // Only Bambu spools (RFID) may be created: they carry their own id.
+    if (!tray.rfid) {
+      entries.push(notCreatedEntry(tray, slotLabel(tray)))
+      continue
+    }
     const spool = newSpoolFromTray(tray, opts)
     ops.push({ kind: "ingest", slot: tray.globalIndex, spool })
     entries.push(createdEntry(spool, tray, slotLabel(tray)))
@@ -462,6 +492,19 @@ export function resolveAmsConflict(
   const adopted = known
     ? undefined
     : (opts.adoptable ?? []).find((s) => !s.rfidUid && s.id !== current.id && matchesTray(s, tray))
+  if (!known && !adopted && !tray.rfid) {
+    // Different, untagged spool that isn't in the app: empty the slot, never invent one.
+    return {
+      ops: sortOps([
+        { kind: "clear", slot: c.slot },
+        { kind: "toHand", id: current.id },
+      ]),
+      entries: [
+        notCreatedEntry(tray, c.slotLabel),
+        { kind: "toHand", slotLabel: "", label: spoolLabel(current), color: current.color, detail: `Replaced in ${c.slotLabel}` },
+      ],
+    }
+  }
   const spool = known
     ? withAmsWeight(known, tray)
     : adopted

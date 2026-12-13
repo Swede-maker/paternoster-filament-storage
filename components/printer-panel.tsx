@@ -17,6 +17,7 @@ import {
   ArrowRightLeft,
   X,
   Check,
+  CircleSlash,
 } from "lucide-react"
 import {
   planAmsSync,
@@ -36,7 +37,14 @@ import { formatRemaining, spoolFill, densityFor, newId, printerAmsUnits } from "
 import { klipperHeaterName } from "@/lib/printer-commands"
 import { fetchMoonrakerStatus, isKlipperLinked, type MoonrakerStatus } from "@/lib/moonraker"
 import { fetchPrusaLinkStatus, isPrusaLinked } from "@/lib/prusalink"
-import { fetchBambuStatus, isBambuLinked, bambuCloudRefresh, bambuCloudProfile, type BambuStatus } from "@/lib/bambu"
+import {
+  fetchBambuStatus,
+  isBambuLinked,
+  bambuCloudRefresh,
+  bambuCloudProfile,
+  amsUnitsFromDetected,
+  type BambuStatus,
+} from "@/lib/bambu"
 import { Button } from "./ui/button"
 import { Input } from "./ui/field"
 import { AmsUnit, Toolhead } from "./ams-unit"
@@ -491,6 +499,7 @@ function PrinterCard({
   // open — the browser no longer subtracts. We still auto-ingest AMS trays
   // (RFID) here so scanned Bambu spools can be stored afterwards.
   const amsSync = useAmsSync(printer, bambu)
+  useAutoAddAmsUnits(printer, bambu)
 
   return (
     <div className="lg:min-h-0 lg:flex-1 lg:overflow-auto lg:scrollbar-thin">
@@ -950,6 +959,33 @@ function PrinterBody({
 }
 
 /**
+ * Add AMS units the printer reports but the app doesn't know yet (e.g. an AMS
+ * 2 Pro or AMS HT just plugged in), with the slot count the printer reports.
+ * Only a real reading of a linked Bambu AMS printer counts; the preview
+ * simulation never changes the setup. Units are only ever added here, never
+ * removed, so a unit that is briefly missing can't take its spools with it.
+ */
+function useAutoAddAmsUnits(printer: Printer, bambu: BambuStatus | undefined) {
+  const { dispatch } = useStore()
+  // Layout this printer was last extended from, so one reading adds once even
+  // if the next poll arrives before the new layout has been saved.
+  const addedFor = useRef<string | null>(null)
+  const units = printerAmsUnits(printer)
+  const layoutKey = `${printer.id}:${units.map((u) => u.slots).join(",")}`
+  const detected = bambu?.newUnits
+  const real = !!bambu?.connected && !bambu.simulated && isBambuLinked(printer)
+
+  useEffect(() => {
+    if (printer.kind !== "ams" || printer.firmware !== "bambu" || !real || !detected?.length) return
+    if (addedFor.current === layoutKey) return
+    addedFor.current = layoutKey
+    const added = amsUnitsFromDetected(detected, units)
+    dispatch({ type: "UPDATE_PRINTER", id: printer.id, changes: { ams: [...units, ...added] } })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detected, real, layoutKey, printer.kind, printer.firmware])
+}
+
+/**
  * The single tool an extra unit feeds (e.g. an AMS HT bound to T1), or null.
  * The built-in AMS of an H3C / P3C feeds a different tool per tray, so it
  * gets no unit-level label.
@@ -1082,7 +1118,9 @@ function AmsConflictDialog({
           <span className="flex flex-col items-start gap-0.5">
             <span>Different spool</span>
             <span className="text-xs font-normal text-muted-foreground">
-              Create {printerName} here and send {appName} to &quot;In my hand&quot;.
+              {reported.tagged
+                ? `Create ${printerName} here and send ${appName} to "In my hand".`
+                : `Send ${appName} to "In my hand". ${printerName} has no RFID tag, so it is only placed here if it is already in the app (in your hand or on a shelf).`}
             </span>
           </span>
         </Button>
@@ -1104,6 +1142,7 @@ const SYNC_KIND_META: Record<AmsSyncEntry["kind"], { title: string; icon: typeof
   moved: { title: "Moved", icon: ArrowRightLeft, tone: "text-primary" },
   updated: { title: "Updated", icon: Pencil, tone: "text-muted-foreground" },
   toHand: { title: "Sent to In my hand", icon: Hand, tone: "text-warning" },
+  notCreated: { title: "Not created (no RFID tag)", icon: CircleSlash, tone: "text-warning" },
 }
 
 function AmsSyncReportCard({ report, onDismiss }: { report: AmsSyncReport; onDismiss: () => void }) {
