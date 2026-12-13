@@ -10,10 +10,12 @@ import { amsRemainGrams, densityFor, newId, type MaterialDefaults } from "./fila
  * Rules:
  * - RFID (Bambu) spools are tracked by tag uid: a known tag is re-seated (even if
  *   it moved slot/AMS or was in storage); an unknown tag creates a new spool.
- * - An untagged spool is NEVER created. It must already exist in the app: it is
- *   adopted from "In my hand" or (manual Sync) from a shelf / carousel, which
- *   also takes it out of that spot. Otherwise the slot stays empty and the
- *   report says so.
+ * - An untagged spool is NEVER created and NEVER taken off a shelf or out of
+ *   the carousel. The spool the app has in the slot is checked against the
+ *   tray: same material/color = fine, different = a question for the user,
+ *   gone from the AMS = sent to "In my hand". An empty app slot only takes an
+ *   untagged spool from "In my hand"; otherwise it stays empty and the report
+ *   says so.
  *   A slot whose app spool carries a *different* tag is a certain swap.
  * - When the app's spool has no tag and doesn't match what the printer reports
  *   (material or color differs), it may be the same spool set up differently in
@@ -67,9 +69,8 @@ type Options = {
   rfidOnly?: boolean
   materialDefaults?: MaterialDefaults
   /**
-   * Untagged spools the user already set up that aren't on a printer (in hand
-   * first, then storage). A tray that matches one adopts it instead of creating
-   * a duplicate, so the user's weight and details are kept.
+   * Untagged spools in "In my hand" (never storage). A tray that matches one
+   * adopts it, so the user's weight and details are kept.
    */
   adoptable?: Spool[]
   /**
@@ -217,7 +218,7 @@ function notCreatedEntry(tray: BambuAmsTray, slotLabel: string): AmsSyncEntry {
     slotLabel,
     label: `${nearestColorName(tray.color)} ${tray.material || "filament"}`.trim(),
     color: tray.color || "#8b5cf6",
-    detail: "No RFID tag and no matching spool in the app, so nothing was created. Add the spool in the app (or put it in your hand) and Sync again.",
+    detail: "No RFID tag, so nothing was created. Load the spool into this slot in the app (or put it in your hand) and Sync again.",
   }
 }
 

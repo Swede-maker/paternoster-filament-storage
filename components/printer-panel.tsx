@@ -31,7 +31,7 @@ import {
 import { Dialog, DialogFooter } from "./ui/dialog"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
-import { activePrinter, storedSpools } from "@/lib/selectors"
+import { activePrinter } from "@/lib/selectors"
 import { getSpoolsInHand } from "./in-hand-tab"
 import { formatRemaining, spoolFill, densityFor, newId, printerAmsUnits } from "@/lib/filament"
 import { klipperHeaterName } from "@/lib/printer-commands"
@@ -381,17 +381,18 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
     }
   }
 
-  /** Spools the user set up that a tray may turn out to be. Background syncs never pull from storage. */
-  function adoptable(includeStorage: boolean) {
-    const inHand = getSpoolsInHand(state)
-    return includeStorage ? [...inHand, ...storedSpools(state).map((e) => e.spool)] : inHand
+  /** Untagged spools in "In my hand" that a tray may turn out to be. */
+  function adoptable() {
+    // Never storage: Sync must not take an untagged spool off a shelf or out of
+    // the carousel. Getting a spool into an AMS slot is the user's own move.
+    return getSpoolsInHand(state)
   }
 
   function apply(trays: BambuStatus["trays"], rfidOnly: boolean, externals?: BambuStatus["externals"]) {
     const plan = planAmsSync(printer, trays, state.spools, {
       ...opts,
       rfidOnly,
-      adoptable: adoptable(!rfidOnly),
+      adoptable: adoptable(),
       externals,
     })
     run(plan.ops)
@@ -402,7 +403,7 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
   function resolve(choice: AmsConflictChoice) {
     const [first, ...rest] = conflicts
     if (!first) return
-    const res = resolveAmsConflict(first, choice, state.spools, { ...opts, adoptable: adoptable(true) })
+    const res = resolveAmsConflict(first, choice, state.spools, { ...opts, adoptable: adoptable() })
     run(res.ops)
     setConflicts(rest)
     setReport((r) => ({ at: Date.now(), auto: false, entries: [...(r?.entries ?? []), ...res.entries] }))
@@ -1120,7 +1121,7 @@ function AmsConflictDialog({
             <span className="text-xs font-normal text-muted-foreground">
               {reported.tagged
                 ? `Create ${printerName} here and send ${appName} to "In my hand".`
-                : `Send ${appName} to "In my hand". ${printerName} has no RFID tag, so it is only placed here if it is already in the app (in your hand or on a shelf).`}
+                : `Send ${appName} to "In my hand". ${printerName} has no RFID tag, so it is not created; load it into this slot in the app yourself.`}
             </span>
           </span>
         </Button>
