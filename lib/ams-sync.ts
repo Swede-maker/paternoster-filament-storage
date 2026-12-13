@@ -16,6 +16,8 @@ import { amsRemainGrams, densityFor, newId, type MaterialDefaults } from "./fila
  *   gone from the AMS = sent to "In my hand". An empty app slot only takes an
  *   untagged spool from "In my hand"; otherwise it stays empty and the report
  *   says so.
+ * - An external spool (H3C / P3C) is ignored unless the app has a spool of the
+ *   same material in that slot.
  *   A slot whose app spool carries a *different* tag is a certain swap.
  * - When the app's spool has no tag and doesn't match what the printer reports
  *   (material or color differs), it may be the same spool set up differently in
@@ -315,6 +317,12 @@ export function planAmsSync(
       if (current && !opts.rfidOnly) free(current, tray, `${slotLabel(tray)} is empty in the AMS`)
       continue
     }
+    // H3C / P3C external spool on this slot's tool: only relevant when the app
+    // has a spool of that material here. With an empty slot or another
+    // material in the app it is ignored: no report line, no question, and the
+    // app's spool is left as it is.
+    if (tray.external && !(current && sameMaterial(current.material, tray.material))) continue
+
     if (opts.rfidOnly && !tray.rfid) continue
 
     if (tray.rfid) {

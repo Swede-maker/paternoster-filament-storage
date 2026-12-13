@@ -449,7 +449,10 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
       const plan = apply(trays, false, status.externals)
       setConflicts(plan.conflicts)
       const at = Date.now()
-      setReport({ at, entries: plan.entries, auto: false, unit, diag: status.extDiag })
+      // The raw external-spool data is only worth showing when a loaded external
+      // spool couldn't be placed on a tool; mapped ones are handled by Sync.
+      const diag = status.externals && status.externals.length > 0 ? status.extDiag : undefined
+      setReport({ at, entries: plan.entries, auto: false, unit, diag })
       setLastSyncs((prev) => ({ ...prev, [unit]: at }))
     } finally {
       setSyncingUnit(null)
