@@ -1,13 +1,21 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Printer as PrinterIcon, Plus, X } from "lucide-react"
+import { Eye, EyeOff, Printer as PrinterIcon, Plus, X } from "lucide-react"
 import { useStore } from "@/lib/store"
 import { Dialog, DialogHeader, DialogBody, DialogFooter } from "./ui/dialog"
 import { Button } from "./ui/button"
 import { Field, Input, Segmented, NumberChips } from "./ui/field"
-import { newId, printerSlotCount, printerAmsUnits, MAX_PRINTERS, AMS_MODEL_SLOTS } from "@/lib/filament"
-import type { AmsModel, AmsUnit, Printer, PrinterKind, PrinterFirmware } from "@/lib/types"
+import {
+  newId,
+  printerSlotCount,
+  printerAmsUnits,
+  MAX_PRINTERS,
+  AMS_MODEL_SLOTS,
+  DUAL_NOZZLE_BAMBU_MODELS,
+  externalHolderUnits,
+} from "@/lib/filament"
+import type { AmsModel, AmsUnit, BambuModel, Printer, PrinterKind, PrinterFirmware } from "@/lib/types"
 import { BambuCloudSignIn, type BambuCloudLink } from "./bambu-cloud-sign-in"
 
 const MAX_AMS_UNITS = 8
@@ -79,6 +87,10 @@ export function AddPrinterDialog({
   const [cameraIp, setCameraIp] = useState("")
   const [cameraCode, setCameraCode] = useState("")
   const [cameraKind, setCameraKind] = useState<"auto" | "rtsps" | "jpeg">("auto")
+  // Bambu dual-nozzle model ("" = any other Bambu printer) and which of its
+  // two external spool holders the user has hidden.
+  const [bambuModel, setBambuModel] = useState<BambuModel | "">("")
+  const [extHidden, setExtHidden] = useState({ left: false, right: false })
 
   // Prefill the form whenever the dialog opens (or the target printer changes).
   // Add mode resets to defaults; edit mode mirrors the existing printer.
@@ -87,7 +99,14 @@ export function AddPrinterDialog({
     if (editing) {
       setName(editing.name)
       setKind(editing.kind)
-      setAms(printerAmsUnits(editing))
+      const units = printerAmsUnits(editing)
+      // External holders are edited separately (show / hide), not as AMS units.
+      setAms(units.filter((u) => !u.external))
+      setBambuModel(editing.bambuModel ?? "")
+      setExtHidden({
+        left: !!units.find((u) => u.external === "left")?.hidden,
+        right: !!units.find((u) => u.external === "right")?.hidden,
+      })
       setToolheads(Math.max(1, editing.toolheads || 4))
       setFirmware(editing.firmware ?? "klipper")
       setIp(editing.ip ?? "")
@@ -111,6 +130,19 @@ export function AddPrinterDialog({
   const isBambu = firmware === "bambu"
   const isPrusa = firmware === "prusalink"
   const unitLabel = isBambu ? "AMS" : "MMU"
+  // H2D / H2C / X2D: AMS units are optional and each nozzle has an external holder.
+  const isDual = isBambu && bambuModel !== ""
+
+  // Leaving dual-nozzle mode (another model or firmware) with no AMS units
+  // would leave an AMS printer without slots: give it one default unit back.
+  useEffect(() => {
+    if (!isDual && ams.length === 0)
+      setAms([
+        isBambu
+          ? { id: newId("ams"), name: "AMS 1", model: "ams", slots: AMS_MODEL_SLOTS.ams }
+          : { id: newId("ams"), name: "MMU 1", slots: 4 },
+      ])
+  }, [isDual, isBambu, ams.length])
 
   function reset() {
     setName("")
@@ -129,6 +161,8 @@ export function AddPrinterDialog({
     setCameraIp("")
     setCameraCode("")
     setCameraKind("auto")
+    setBambuModel("")
+    setExtHidden({ left: false, right: false })
   }
 
   // --- AMS unit editing helpers ---
@@ -145,7 +179,8 @@ export function AddPrinterDialog({
     )
   }
   function removeAmsUnit(id: string) {
-    setAms((prev) => (prev.length <= 1 ? prev : prev.filter((u) => u.id !== id)))
+    // Dual-nozzle printers may have no AMS at all (external holders only).
+    setAms((prev) => (prev.length <= (isDual ? 0 : 1) ? prev : prev.filter((u) => u.id !== id)))
   }
   function updateAmsUnit(id: string, changes: Partial<AmsUnit>) {
     setAms((prev) => prev.map((u) => (u.id === id ? { ...u, ...changes } : u)))
@@ -170,11 +205,17 @@ export function AddPrinterDialog({
       const slots = Math.min(MAX_MMU_SLOTS, Math.max(1, Math.floor(u.slots || 1)))
       return { id: u.id, name: u.name.trim() || `MMU ${i + 1}`, slots }
     })
+    // Dual-nozzle printers: the two external holders come first, so adding an
+    // AMS later (or an auto-detected one) never shifts the holders' slots.
+    const units: AmsUnit[] = isDual ? [...externalHolderUnits(extHidden), ...cleanAms] : cleanAms
+    // A dual-nozzle printer may have no AMS at all, but always has a layout.
+    const effectiveKind: PrinterKind = isDual ? "ams" : kind
 
     const common = {
       name: name.trim() || `Printer ${state.printers.length + 1}`,
-      kind,
-      ams: kind === "ams" ? cleanAms : undefined,
+      kind: effectiveKind,
+      ams: effectiveKind === "ams" ? units : undefined,
+      bambuModel: isDual ? (bambuModel as BambuModel) : undefined,
       toolheads,
       // Firmware selects the live-read transport (Klipper heater names over
       // Moonraker, or Bambu AMS/RFID over MQTT). Store it for toolchangers, any
@@ -205,17 +246,43 @@ export function AddPrinterDialog({
     }
 
     if (isEdit && editing) {
-      // UPDATE_PRINTER re-normalises and re-maps the loaded array, keeping the
-      // spools that still fit the new layout.
-      dispatch({ type: "UPDATE_PRINTER", id: editing.id, changes: common })
+      // AMS layouts: carry each unit's spools over by unit id, so adding or
+      // removing a unit (or the external holders) never moves a spool into a
+      // different unit. A spool in a holder that is now hidden goes to "In my hand".
+      let loaded: (string | null)[] | undefined
+      if (editing.kind === "ams" && effectiveKind === "ams") {
+        const oldStart = new Map<string, number>()
+        let at = 0
+        for (const u of printerAmsUnits(editing)) {
+          oldStart.set(u.id, at)
+          at += u.slots
+        }
+        const toHand: string[] = []
+        loaded = []
+        for (const u of units) {
+          const start = oldStart.get(u.id)
+          for (let s = 0; s < u.slots; s++) {
+            const id = start === undefined ? null : (editing.loaded[start + s] ?? null)
+            if (id && u.hidden) toHand.push(id)
+            loaded.push(id && !u.hidden ? id : null)
+          }
+        }
+        // Spools of removed units (or slots that no longer exist) also go to hand.
+        const kept = new Set(loaded.filter(Boolean))
+        for (const id of editing.loaded) if (id && !kept.has(id) && !toHand.includes(id)) toHand.push(id)
+        const now = Date.now()
+        for (const id of toHand) dispatch({ type: "UPDATE_SPOOL", id, changes: { inHandSince: now } })
+      }
+      // UPDATE_PRINTER re-normalises the layout and keeps the spools that fit.
+      dispatch({ type: "UPDATE_PRINTER", id: editing.id, changes: loaded ? { ...common, loaded } : common })
     } else {
-      const count = printerSlotCount({ kind, ams: common.ams, amsUnits: cleanAms.length, slotsPerAms: cleanAms[0]?.slots ?? 1, toolheads })
+      const count = printerSlotCount({ kind: effectiveKind, ams: common.ams, amsUnits: units.length, slotsPerAms: units[0]?.slots ?? 1, toolheads })
       const printer: Printer = {
         id: newId("printer"),
         ...common,
         // Legacy uniform fields (kept in sync by the reducer's normalizePrinter).
-        amsUnits: cleanAms.length,
-        slotsPerAms: cleanAms[0]?.slots ?? 4,
+        amsUnits: units.length,
+        slotsPerAms: units[0]?.slots ?? 4,
         loaded: Array.from({ length: count }, () => null),
         link: "offline",
       }
@@ -226,12 +293,12 @@ export function AddPrinterDialog({
   }
 
   const preview =
-    kind === "ams"
+    isDual || kind === "ams"
       ? ams.reduce(
           (sum, u) =>
             sum + (isBambu ? AMS_MODEL_SLOTS[amsModelOf(u)] : Math.min(MAX_MMU_SLOTS, Math.max(1, u.slots || 1))),
           0,
-        )
+        ) + (isDual ? Number(!extHidden.left) + Number(!extHidden.right) : 0)
       : printerSlotCount({ kind, amsUnits: 1, slotsPerAms: 1, toolheads })
 
   return (
@@ -256,6 +323,73 @@ export function AddPrinterDialog({
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Workshop X1" autoFocus />
             </Field>
 
+            {isBambu && (
+              <Field label="Printer model">
+                <Segmented
+                  className="w-full [&>button]:flex-1"
+                  value={bambuModel || "other"}
+                  onChange={(v) => {
+                    const next = v === "other" ? "" : (v as BambuModel)
+                    setBambuModel(next)
+                    if (next) {
+                      // Dual-nozzle printers always use the AMS layout (it holds
+                      // the external holders too); start without AMS units.
+                      setKind("ams")
+                      // A new printer starts with no AMS: connected units are
+                      // detected and added automatically. An edited printer keeps its own.
+                      if (!bambuModel && !isEdit) setAms([])
+                    } else if (ams.length === 0) {
+                      setAms([{ id: newId("ams"), name: "AMS 1", model: "ams", slots: AMS_MODEL_SLOTS.ams }])
+                    }
+                  }}
+                  options={[
+                    { value: "other", label: "Other" },
+                    ...DUAL_NOZZLE_BAMBU_MODELS.map((m) => ({ value: m.value, label: m.label })),
+                  ]}
+                />
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {isDual
+                    ? "Two nozzles: each has its own external spool holder. Add any AMS units below; they are also detected automatically."
+                    : "Pick H2D, H2C or X2D for a dual-nozzle printer."}
+                </p>
+              </Field>
+            )}
+
+            {isDual && (
+              <div className="space-y-2">
+                <span className="text-sm font-medium text-muted-foreground">External spool holders</span>
+                {(["left", "right"] as const).map((side) => {
+                  const shown = !extHidden[side]
+                  const label = side === "left" ? "External (Left)" : "External (Right)"
+                  return (
+                    <div
+                      key={side}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background/40 p-3"
+                    >
+                      <div className="min-w-0">
+                        <span className={shown ? "text-sm font-medium" : "text-sm font-medium text-muted-foreground line-through"}>
+                          {label}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {shown ? "1 slot, read from the printer" : "Hidden: not shown or synced"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setExtHidden((prev) => ({ ...prev, [side]: !prev[side] }))}
+                        aria-pressed={!shown}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                      >
+                        {shown ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        {shown ? "Hide" : "Show"}
+                      </button>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            {!isDual && (
             <Field label="Filament system">
               <Segmented
                 className="w-full [&>button]:flex-1"
@@ -271,14 +405,15 @@ export function AddPrinterDialog({
                 ]}
               />
             </Field>
+            )}
 
-            {kind === "single" && (
+            {!isDual && kind === "single" && (
               <p className="rounded-lg border border-border bg-background/50 p-3 text-sm text-muted-foreground">
                 A single-spool printer holds one spool right next to the printer.
               </p>
             )}
 
-            {kind === "ams" && (
+            {(isDual || kind === "ams") && (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-muted-foreground">{unitLabel} units</span>
@@ -307,7 +442,7 @@ export function AddPrinterDialog({
                       <button
                         type="button"
                         onClick={() => removeAmsUnit(unit.id)}
-                        disabled={ams.length <= 1}
+                        disabled={ams.length <= (isDual ? 0 : 1)}
                         aria-label={`Remove ${unit.name || `${unitLabel} ${i + 1}`}`}
                         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:border-destructive/50 hover:text-destructive disabled:opacity-30"
                       >

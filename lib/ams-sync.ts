@@ -1,6 +1,12 @@
 import type { BambuAmsTray } from "./bambu"
-import type { Printer, Spool } from "./types"
-import { amsRemainGrams, densityFor, newId, type MaterialDefaults } from "./filament"
+import type { AmsUnit, Printer, Spool } from "./types"
+import {
+  amsRemainGrams,
+  densityFor,
+  newId,
+  printerAmsUnits,
+  type MaterialDefaults,
+} from "./filament"
 
 /**
  * Reconcile what the app thinks is loaded in a Bambu AMS with what the printer
@@ -17,7 +23,9 @@ import { amsRemainGrams, densityFor, newId, type MaterialDefaults } from "./fila
  *   untagged spool from "In my hand"; otherwise it stays empty and the report
  *   says so.
  * - An external spool (H3C / P3C) is ignored unless the app has a spool of the
- *   same material in that slot.
+ *   same material in that slot. The external holders of a dual-nozzle printer
+ *   (H2D / H2C / X2D) are slots of their own and sync like an AMS tray; a
+ *   hidden holder is never synced.
  *   A slot whose app spool carries a *different* tag is a certain swap.
  * - When the app's spool has no tag and doesn't match what the printer reports
  *   (material or color differs), it may be the same spool set up differently in
@@ -186,6 +194,30 @@ export function spoolLabel(s: Pick<Spool, "colorName" | "material">) {
   return `${s.colorName} ${s.material}`.trim()
 }
 
+/** Slot index → unit, for the external holder units of a dual-nozzle printer. */
+function externalHolderSlots(printer: Printer): Map<number, AmsUnit> {
+  const out = new Map<number, AmsUnit>()
+  if (printer.kind !== "ams") return out
+  let offset = 0
+  for (const u of printerAmsUnits(printer)) {
+    if (u.external) out.set(offset, u)
+    offset += u.slots
+  }
+  return out
+}
+
+/** Slots of units the user has hidden. */
+function hiddenSlots(printer: Printer): Set<number> {
+  const out = new Set<number>()
+  if (printer.kind !== "ams") return out
+  let offset = 0
+  for (const u of printerAmsUnits(printer)) {
+    if (u.hidden) for (let s = 0; s < u.slots; s++) out.add(offset + s)
+    offset += u.slots
+  }
+  return out
+}
+
 function slotLabelFor(trays: BambuAmsTray[]) {
   // Printers report their own unit ids (the H3C's AMS is 32), so number units
   // by position instead of showing "AMS 33".
@@ -250,9 +282,16 @@ export function planAmsSync(
   const ops: AmsSyncOp[] = []
   const entries: AmsSyncEntry[] = []
   const conflicts: AmsSyncConflict[] = []
-  const slotLabel = slotLabelFor(trays)
+  const holders = externalHolderSlots(printer)
+  const auto = slotLabelFor(trays.filter((t) => !holders.has(t.globalIndex)))
+  // A dual-nozzle external holder is named by its own unit ("External (Left)").
+  const slotLabel = (t: BambuAmsTray) => holders.get(t.globalIndex)?.name ?? auto(t)
 
-  const reported = trays.filter((t) => t.globalIndex >= 0 && t.globalIndex < printer.loaded.length)
+  // Slots of hidden units (an external holder the user doesn't use) are never synced.
+  const hidden = hiddenSlots(printer)
+  const reported = trays.filter(
+    (t) => t.globalIndex >= 0 && t.globalIndex < printer.loaded.length && !hidden.has(t.globalIndex),
+  )
   const trayTags = new Set(reported.filter((t) => t.present && t.rfid).map((t) => t.rfid!))
   const byTag = new Map<string, Spool>()
   for (const s of Object.values(spools)) if (s.rfidUid) byTag.set(s.rfidUid, s)

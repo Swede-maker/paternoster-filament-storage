@@ -413,6 +413,8 @@ export interface BambuProbeInput {
   slotsPerAms?: number
   /** Slot count of each configured AMS unit, in order (mixed 4 / 9 trays). */
   unitSlots?: number[]
+  /** Per configured unit: the external holder side it is (dual-nozzle printers), or null for an AMS. */
+  unitExternal?: (ExternalSide | null)[]
   /** H3C / P3C: each AMS slot is a tool, so read external spools into their tool's slot. */
   toolFed?: boolean
   region?: "global" | "china"
@@ -465,7 +467,30 @@ function matchUnits(reported: ReportedUnit[], sizes: number[]) {
   return { units, extra: free }
 }
 
-function parseReport(report: any, slotsPerAms: number, unitSlots?: number[]) {
+type ExternalSide = "left" | "right"
+
+/**
+ * External spool holder ids on dual-nozzle printers, following Bambu Studio's
+ * convention: 255 = the main (right) nozzle's holder, 254 = the deputy (left)
+ * nozzle's holder.
+ */
+const EXTERNAL_HOLDER_ID: Record<ExternalSide, number> = { right: 255, left: 254 }
+
+/** All external spool entries the printer sends (`vir_slot` list and/or `vt_tray`), by id. */
+function externalEntries(print: any): Map<number, any> {
+  const raw: any[] = [
+    ...(Array.isArray(print?.vir_slot) ? print.vir_slot : []),
+    ...(print?.vt_tray && typeof print.vt_tray === "object" ? [print.vt_tray] : []),
+  ]
+  const byId = new Map<number, any>()
+  for (const e of raw) {
+    const id = Number.parseInt(String(e?.id), 10)
+    if (Number.isFinite(id) && !byId.has(id)) byId.set(id, e)
+  }
+  return byId
+}
+
+function parseReport(report: any, slotsPerAms: number, unitSlots?: number[], unitExternal?: (ExternalSide | null)[]) {
   const print = report?.print ?? {}
   const amsRoot = print.ams ?? {}
   // Units can differ in size (4-tray AMS vs 9-tray AMS 3), so each unit's first
@@ -478,10 +503,16 @@ function parseReport(report: any, slotsPerAms: number, unitSlots?: number[]) {
     .sort((a: ReportedUnit, b: ReportedUnit) => a.amsIndex - b.amsIndex)
   // Without a configured layout (older callers) keep the plain id order.
   const configured = Array.isArray(unitSlots) && unitSlots.length > 0
+  const configuredSizes = configured ? unitSizes(unitSlots, slotsPerAms, unitSlots.length) : []
+  const externalOf = (i: number): ExternalSide | null => unitExternal?.[i] ?? null
+  // External holders aren't AMS units: only the AMS entries take part in matching.
+  const amsIdx = configuredSizes.map((_, i) => i).filter((i) => !externalOf(i))
   const matched = configured
-    ? matchUnits(reported, unitSizes(unitSlots, slotsPerAms, unitSlots.length))
+    ? matchUnits(reported, amsIdx.map((i) => configuredSizes[i]))
     : { units: reported as (ReportedUnit | undefined)[], extra: [] as ReportedUnit[] }
-  const units = matched.units
+  const units: (ReportedUnit | undefined)[] = configured ? configuredSizes.map(() => undefined) : matched.units
+  if (configured) amsIdx.forEach((i, k) => (units[i] = matched.units[k]))
+  const externals = externalEntries(print)
   const newUnits: DetectedAmsUnit[] = matched.extra
     .filter((r) => trayCount(r) > 0)
     .map((r) => ({ amsId: r.amsIndex, slots: trayCount(r) }))
@@ -495,6 +526,24 @@ function parseReport(report: any, slotsPerAms: number, unitSlots?: number[]) {
   for (let u = 0; u < units.length; u++) {
     const size = sizes[u]
     const entry = units[u]
+    const side = externalOf(u)
+    if (side) {
+      // Dual-nozzle external holder: one slot, read from the printer's external spool list.
+      const id = EXTERNAL_HOLDER_ID[side]
+      const e = externals.get(id)
+      if (e) {
+        const tray = externalTray(e, offset, id, 0)
+        // A configured holder is a slot of its own, synced like an AMS tray
+        // (not an H3C-style external that only stands in for an AMS slot).
+        tray.external = false
+        tray.present = !!e.tray_type
+        if (!tray.present) tray.material = undefined
+        // No active-tray marking here: tray_now 255 also means "nothing loaded".
+        trays.push(tray)
+      }
+      offset += size
+      continue
+    }
     // A configured unit the printer did not report still owns its slots.
     if (!entry) {
       offset += size
@@ -573,11 +622,12 @@ async function readOverMqtt(
   serial: string,
   slotsPerAms: number,
   unitSlots: number[] | undefined,
+  unitExternal: (ExternalSide | null)[] | undefined,
   ms: number,
   toolFed: boolean,
 ) {
   const print = await readBambuPrint(target, serial, ms)
-  return interpretBambuPrint(print, serial, slotsPerAms, unitSlots, toolFed)
+  return interpretBambuPrint(print, serial, slotsPerAms, unitSlots, toolFed, unitExternal)
 }
 
 /** Turn one Bambu `print` report into trays, active tray and external spools. */
@@ -587,8 +637,9 @@ export function interpretBambuPrint(
   slotsPerAms: number,
   unitSlots: number[] | undefined,
   toolFed: boolean,
+  unitExternal?: (ExternalSide | null)[],
 ) {
-  const parsed = parseReport({ print }, slotsPerAms, unitSlots)
+  const parsed = parseReport({ print }, slotsPerAms, unitSlots, unitExternal)
   if (!toolFed) return parsed
   const tools = readTools(print)
   const layout = builtInLayout(unitSlots, slotsPerAms)
@@ -803,6 +854,9 @@ export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBod
   const unitSlots = Array.isArray(input.unitSlots)
     ? input.unitSlots.slice(0, 16).map((n) => Math.max(1, Math.min(9, Math.floor(Number(n)) || 1)))
     : undefined
+  const unitExternal = Array.isArray(input.unitExternal)
+    ? input.unitExternal.slice(0, 16).map((s) => (s === "left" || s === "right" ? s : null))
+    : undefined
   const mode = input.mode === "cloud" ? "cloud" : "lan"
 
   let target: MqttTarget | null = null
@@ -824,7 +878,7 @@ export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBod
   if (target) {
     try {
       const timeout = target.transport === "cloud" ? 9000 : 5000
-      const parsed = await readOverMqtt(target, serial, slotsPerAms, unitSlots, timeout, input.toolFed === true)
+      const parsed = await readOverMqtt(target, serial, slotsPerAms, unitSlots, unitExternal, timeout, input.toolFed === true)
       return { status: 200, body: { ok: true, connected: true, simulated: false, ...parsed } }
     } catch {
       // Fall through to the simulation so the UI still has data in preview.

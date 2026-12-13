@@ -26,7 +26,7 @@ import { useStore } from "@/lib/store"
 import { shelfLabel, printerSlotLabel } from "@/lib/selectors"
 import { nodeSlotCount, nodesForSystem } from "@/lib/selectors"
 import { bestNodeSlot, containerWeight } from "@/lib/balance"
-import { printerSlotCount } from "@/lib/filament"
+import { visiblePrinterSlots } from "@/lib/filament"
 import { newId, spoolFill } from "@/lib/filament"
 import { nfcSupported } from "@/lib/nfc"
 import {
@@ -312,7 +312,7 @@ export function ScanView() {
                   key={p.id}
                   icon={<PrinterIcon className="h-4 w-4 text-primary" />}
                   title={p.name}
-                  sub={`${printerSlotCount(p)} slot${printerSlotCount(p) === 1 ? "" : "s"}`}
+                  sub={`${visiblePrinterSlots(p).length} slot${visiblePrinterSlots(p).length === 1 ? "" : "s"}`}
                   onClick={() => go({ v: "bind-printer-slot", id: view.id, printerId: p.id, rebind: view.rebind })}
                 />
               ))}
@@ -324,7 +324,7 @@ export function ScanView() {
       {view.v === "bind-printer-slot" && (() => {
         const printer = getPrinter(state, view.printerId)
         if (!printer) return null
-        const count = printerSlotCount(printer)
+        const slots = visiblePrinterSlots(printer)
         return (
           <Panel
             title="Which slot?"
@@ -332,7 +332,7 @@ export function ScanView() {
             onBack={() => go({ v: "bind-printer", id: view.id, rebind: view.rebind })}
           >
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {Array.from({ length: count }, (_, slot) => (
+              {slots.map((slot) => (
                 <NodeButton
                   key={slot}
                   icon={<PrinterIcon className="h-4 w-4 text-primary" />}
@@ -363,7 +363,7 @@ export function ScanView() {
           )
         }
         const place = locateSpool(state, spool.id)
-        const canLoad = state.printers.some((p) => p.loaded.some((s) => s === null) || printerSlotCount(p) > p.loaded.filter(Boolean).length)
+        const canLoad = state.printers.some((p) => visiblePrinterSlots(p).some((i) => !p.loaded[i]))
         return (
           <Panel title="What do you want to do?" subtitle={placeLabel(state, place)} onBack={() => go({ v: "home" })}>
             <SpoolSummaryCard spool={spool} />
@@ -425,7 +425,7 @@ export function ScanView() {
                 key={p.id}
                 icon={<PrinterIcon className="h-4 w-4 text-primary" />}
                 title={p.name}
-                sub={`${printerSlotCount(p)} slot${printerSlotCount(p) === 1 ? "" : "s"}`}
+                sub={`${visiblePrinterSlots(p).length} slot${visiblePrinterSlots(p).length === 1 ? "" : "s"}`}
                 onClick={() => go({ v: "move-printer-slot", id: view.id, spoolId: view.spoolId, printerId: p.id })}
               />
             ))}
@@ -436,11 +436,11 @@ export function ScanView() {
       {view.v === "move-printer-slot" && (() => {
         const printer = getPrinter(state, view.printerId)
         if (!printer) return null
-        const count = printerSlotCount(printer)
+        const slots = visiblePrinterSlots(printer)
         return (
           <Panel title="Which slot?" subtitle={printer.name} onBack={() => go({ v: "move-printer", id: view.id, spoolId: view.spoolId })}>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {Array.from({ length: count }, (_, slot) => {
+              {slots.map((slot) => {
                 const occupied = !!printer.loaded[slot]
                 return (
                   <NodeButton

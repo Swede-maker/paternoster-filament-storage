@@ -921,7 +921,7 @@ function PrinterBody({
   // AMS: split the loaded array into units. Units can differ in size (a 9-tray
   // AMS 3 next to a 1-tray AMS HT), so each starts where the previous ended.
   const amsUnits = printerAmsUnits(printer)
-  const units: { name: string; slots: { spool: Spool | null; globalIndex: number }[] }[] = []
+  const units: { name: string; hidden: boolean; slots: { spool: Spool | null; globalIndex: number }[] }[] = []
   let offset = 0
   for (const amsUnit of amsUnits) {
     const slots: { spool: Spool | null; globalIndex: number }[] = []
@@ -930,7 +930,8 @@ function PrinterBody({
       const id = printer.loaded[globalIndex]
       slots.push({ spool: id ? spools[id] : null, globalIndex })
     }
-    units.push({ name: amsUnit.name, slots })
+    // A hidden unit (an unused external holder) keeps its slots but isn't shown.
+    units.push({ name: amsUnit.name, hidden: !!amsUnit.hidden, slots })
     offset += amsUnit.slots
   }
   // Live data only counts when it is a real reading of a linked printer.
@@ -938,7 +939,8 @@ function PrinterBody({
 
   return (
     <div className="flex flex-wrap gap-4">
-      {units.map(({ name, slots: unit }, u) => {
+      {units.map(({ name, hidden, slots: unit }, u) => {
+        if (hidden) return null
         const controls = amsUnitControls?.(
           u,
           unit.map((s) => s.globalIndex),

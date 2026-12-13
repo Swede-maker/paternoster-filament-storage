@@ -69,7 +69,8 @@ export function amsUnitsFromDetected(detected: { amsId: number; slots: number }[
   const names = new Set(existing.map((u) => u.name))
   const uniqueName = (base: string, numbered: boolean) => {
     if (!numbered && !names.has(base)) return base
-    for (let n = numbered ? existing.length + 1 : 2; ; n++) {
+    // External holders aren't AMS units, so they don't count towards "AMS unit N".
+    for (let n = numbered ? existing.filter((u) => !u.external).length + 1 : 2; ; n++) {
       const name = `${base} ${n}`
       if (!names.has(name)) return name
     }
@@ -111,6 +112,7 @@ function connectionPayload(printer: Printer) {
     amsUnits: Math.max(1, printer.amsUnits),
     slotsPerAms: Math.max(1, printer.slotsPerAms),
     unitSlots: printerAmsUnits(printer).map((u) => u.slots),
+    unitExternal: printerAmsUnits(printer).map((u) => u.external ?? null),
     toolFed: isToolFedAms(printer),
   }
 }

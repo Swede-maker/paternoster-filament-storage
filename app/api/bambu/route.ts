@@ -26,6 +26,7 @@ type Body = {
   amsUnits?: number
   slotsPerAms?: number
   unitSlots?: number[]
+  unitExternal?: ("left" | "right" | null)[]
   toolFed?: boolean
   action?: "status"
   region?: "global" | "china"
@@ -49,6 +50,7 @@ export async function POST(req: NextRequest) {
     amsUnits: body.amsUnits,
   slotsPerAms: body.slotsPerAms,
   unitSlots: body.unitSlots,
+  unitExternal: body.unitExternal,
   toolFed: body.toolFed === true,
   region: body.region,
     token: body.token,

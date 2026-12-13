@@ -405,14 +405,19 @@ export function printerSlotLabel(
   // slot index falls in, and its position within that unit.
   const units = printerAmsUnits(printer)
   let remaining = index
+  // AMS units are numbered without the external holders of dual-nozzle printers.
+  let amsNumber = 0
   for (let u = 0; u < units.length; u++) {
     const unit = units[u]
+    if (!unit.external) amsNumber++
     if (remaining < unit.slots) {
       const slot = remaining + 1
+      // An external holder is a single slot: its name says it all.
+      if (unit.external) return unit.name
       // A unit with a custom name (anything other than the default "AMS N")
       // reads better as "Name · N"; otherwise keep the compact "unit-slot".
-      const isDefaultName = unit.name === `AMS ${u + 1}`
-      return isDefaultName ? `${u + 1}-${slot}` : `${unit.name} · ${slot}`
+      const isDefaultName = unit.name === `AMS ${amsNumber}`
+      return isDefaultName ? `${amsNumber}-${slot}` : `${unit.name} · ${slot}`
     }
     remaining -= unit.slots
   }

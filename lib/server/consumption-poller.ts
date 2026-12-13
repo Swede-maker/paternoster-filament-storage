@@ -123,6 +123,7 @@ async function pollOnce(): Promise<void> {
             amsUnits: printer.amsUnits,
             slotsPerAms: printer.slotsPerAms,
             unitSlots: printerAmsUnits(printer).map((u) => u.slots),
+            unitExternal: printerAmsUnits(printer).map((u) => u.external ?? null),
             toolFed: isToolFedAms(printer),
           })
           // Only real readings move weights. A simulated fallback (no LAN reach,

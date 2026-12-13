@@ -4,7 +4,7 @@ import { useState } from "react"
 import { ArrowLeft, ArrowLeftRight, Printer as PrinterIcon } from "lucide-react"
 import { useStore } from "@/lib/store"
 import { printerSlotLabel } from "@/lib/selectors"
-import { printerSlotCount } from "@/lib/filament"
+import { visiblePrinterSlots } from "@/lib/filament"
 import type { Spool } from "@/lib/types"
 import { SpoolDisc } from "@/components/spool"
 import { cn } from "@/lib/utils"
@@ -70,8 +70,9 @@ export function SendToPrinterPicker({
           <p className="text-sm font-medium">Which printer?</p>
           <ul className="flex flex-col gap-2">
             {printers.map((p) => {
-              const count = printerSlotCount(p)
-              const free = Array.from({ length: count }, (_, i) => i).filter((i) => !p.loaded[i]).length
+              const slots = visiblePrinterSlots(p)
+              const count = slots.length
+              const free = slots.filter((i) => !p.loaded[i]).length
               return (
                 <li key={p.id}>
                   <button
@@ -98,7 +99,7 @@ export function SendToPrinterPicker({
             Which slot on <span className="text-primary">{printer.name}</span>?
           </p>
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {Array.from({ length: printerSlotCount(printer) }, (_, slot) => {
+            {visiblePrinterSlots(printer).map((slot) => {
               const occupant = printer.loaded[slot] ? state.spools[printer.loaded[slot] as string] : undefined
               return (
                 <li key={slot}>

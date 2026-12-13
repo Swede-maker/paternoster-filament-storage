@@ -1,4 +1,4 @@
-import type { AmsModel, AmsUnit, FilamentMaterial, Printer, PulseDrive, Spool } from "./types"
+import type { AmsModel, AmsUnit, BambuModel, FilamentMaterial, Printer, PulseDrive, Spool } from "./types"
 
 export const MATERIALS: FilamentMaterial[] = [
   "PLA",
@@ -604,8 +604,10 @@ export function printerAmsUnits(
     return p.ams.map((u, i) => ({
       id: u.id || `ams-${i + 1}`,
       name: u.name?.trim() || `AMS ${i + 1}`,
-      ...(u.model ? { model: u.model } : {}),
-      slots: u.model ? AMS_MODEL_SLOTS[u.model] : Math.max(1, Math.floor(u.slots)),
+      ...(u.model && !u.external ? { model: u.model } : {}),
+      slots: u.external ? 1 : u.model ? AMS_MODEL_SLOTS[u.model] : Math.max(1, Math.floor(u.slots)),
+      ...(u.external ? { external: u.external } : {}),
+      ...(u.hidden ? { hidden: true } : {}),
     }))
   }
   const count = Math.max(1, p.amsUnits)
@@ -615,6 +617,45 @@ export function printerAmsUnits(
     name: `AMS ${i + 1}`,
     slots: per,
   }))
+}
+
+/** Dual-nozzle Bambu models: one external spool holder per nozzle. */
+export const DUAL_NOZZLE_BAMBU_MODELS: { value: BambuModel; label: string }[] = [
+  { value: "h2d", label: "H2D" },
+  { value: "h2c", label: "H2C" },
+  { value: "x2d", label: "X2D" },
+]
+
+/** Stable ids, so an external holder keeps its spool across edits. */
+export const EXTERNAL_UNIT_IDS = { left: "ext-left", right: "ext-right" } as const
+
+/** The two external holder "units" of a dual-nozzle Bambu printer. */
+export function externalHolderUnits(hidden: { left: boolean; right: boolean }): AmsUnit[] {
+  return (["left", "right"] as const).map((side) => ({
+    id: EXTERNAL_UNIT_IDS[side],
+    name: side === "left" ? "External (Left)" : "External (Right)",
+    slots: 1,
+    external: side,
+    ...(hidden[side] ? { hidden: true } : {}),
+  }))
+}
+
+/**
+ * Slot indices a user can see and load: everything except the slots of
+ * hidden units (e.g. an unused external holder).
+ */
+export function visiblePrinterSlots(
+  p: Pick<Printer, "kind" | "ams" | "amsUnits" | "slotsPerAms" | "toolheads">,
+): number[] {
+  const count = printerSlotCount(p)
+  if (p.kind !== "ams") return Array.from({ length: count }, (_, i) => i)
+  const out: number[] = []
+  let offset = 0
+  for (const u of printerAmsUnits(p)) {
+    if (!u.hidden) for (let s = 0; s < u.slots; s++) out.push(offset + s)
+    offset += u.slots
+  }
+  return out
 }
 
 /** Total number of loadable slots for a printer based on its kind. */

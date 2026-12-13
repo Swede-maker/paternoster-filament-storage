@@ -352,7 +352,20 @@ export interface AmsUnit {
   model?: AmsModel
   /** Number of filament slots in this unit (>= 1). */
   slots: number
+  /**
+   * Dual-nozzle Bambu printers (H2D / H2C / X2D): this "unit" is the external
+   * spool holder of the left or right nozzle, one slot. Not an AMS.
+   */
+  external?: "left" | "right"
+  /**
+   * Hidden by the user (e.g. an external holder that isn't used). It keeps its
+   * slot so the other slots never shift, but is not shown, loaded or synced.
+   */
+  hidden?: boolean
 }
+
+/** Bambu printers with two nozzles on one head, each with its own external spool holder. */
+export type BambuModel = "h2d" | "h2c" | "x2d"
 
 export interface Printer {
   id: string
@@ -402,6 +415,12 @@ export interface Printer {
   serial?: string
   /** Bambu Lab only: LAN access code shown on the printer screen. */
   accessCode?: string
+  /**
+   * Bambu Lab only: a dual-nozzle model (H2D / H2C / X2D). These get an
+   * external spool holder slot per nozzle (in `ams`, marked `external`) next
+   * to any AMS units. Absent = any other Bambu printer.
+   */
+  bambuModel?: BambuModel
   /** Bambu Lab only: connect over the local network ("lan") or cloud ("cloud"). */
   bambuMode?: "lan" | "cloud"
   /**
