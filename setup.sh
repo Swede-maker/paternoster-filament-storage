@@ -57,6 +57,15 @@
 #   --esp32-host <host[:port]>      the ESP32's address when --esp32-link wifi
 #   sudo ./setup.sh -y            # re-run with the saved answers (update only)
 #
+#   --branch <name>                 follow another branch, e.g. dev (remembered;
+#                                   later updates stay on it until --branch main)
+#   --auto-update / --no-auto-update
+#                                   check the branch every 5 minutes and install
+#                                   new commits by themselves (remembered)
+#
+# Test Pi that follows the dev branch and updates itself:
+#   curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/dev/setup.sh | sudo bash -s -- --branch dev --auto-update
+#
 # One-line update over SSH (never asks anything, never installs from scratch):
 #   curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/main/setup.sh | sudo bash -s -- --update
 #
@@ -70,7 +79,9 @@ set -euo pipefail
 # Edit this ONE line when you publish the project. Everything else derives.
 # --------------------------------------------------------------------------
 PAX_REPO="${PAX_REPO:-https://github.com/Swede-maker/paternoster-filament-storage.git}"
-PAX_BRANCH="${PAX_BRANCH:-main}"
+# Empty = use the branch saved in /etc/pax-install.conf, else main (see below).
+PAX_BRANCH="${PAX_BRANCH:-}"
+AUTO_UPDATE=""
 
 APP_PORT="${APP_PORT:-80}"
 AGENT_PORT=8765
@@ -108,6 +119,8 @@ while [[ $# -gt 0 ]]; do
     --ap-psk) AP_PSK="$2"; shift 2 ;;
     --repo) PAX_REPO="$2"; shift 2 ;;
     --branch) PAX_BRANCH="$2"; shift 2 ;;
+    --auto-update) AUTO_UPDATE=1; shift ;;
+    --no-auto-update) AUTO_UPDATE=0; shift ;;
     --reconfigure) RECONFIGURE=1; shift ;;
     -y|--yes) ASSUME_YES=1; shift ;;
     --update) UPDATE_ONLY=1; ASSUME_YES=1; shift ;;
@@ -119,12 +132,12 @@ while [[ $# -gt 0 ]]; do
       if [[ -n "$SELF" && -f "$SELF/uninstall.sh" ]]; then
         exec bash "$SELF/uninstall.sh" "$@"
       fi
-      RAW="${PAX_REPO%.git}"; RAW="${RAW/github.com/raw.githubusercontent.com}/$PAX_BRANCH/uninstall.sh"
+      RAW="${PAX_REPO%.git}"; RAW="${RAW/github.com/raw.githubusercontent.com}/${PAX_BRANCH:-main}/uninstall.sh"
       TMP="$(mktemp)"
       curl -fsSL "$RAW" -o "$TMP" || { echo "error: could not download $RAW" >&2; exit 1; }
       exec bash "$TMP" "$@"
       ;;
-    -h|--help) sed -n '2,64p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,75p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -229,6 +242,7 @@ printf '\n'
 # --------------------------------------------------------------------------
 OLD_ROLE=""; OLD_MOTOR=""; OLD_SHELVES=""; OLD_NUMBER=""; OLD_MASTER=""; OLD_APP_DIR=""; OLD_HOSTNAME=""
 OLD_PULSE_DRIVE=""; OLD_SERVO_DRIVER=""; OLD_ESP32_LINK=""; OLD_ESP32_HOST=""
+OLD_BRANCH=""; OLD_AUTO_UPDATE=""
 if [[ -f "$STATE_FILE" ]]; then
   # shellcheck disable=SC1090
   OLD_ROLE="$(awk -F= '$1=="role"{print $2}' "$STATE_FILE")"
@@ -242,7 +256,12 @@ if [[ -f "$STATE_FILE" ]]; then
   OLD_SERVO_DRIVER="$(awk -F= '$1=="servo_driver"{print $2}' "$STATE_FILE")"
   OLD_ESP32_LINK="$(awk -F= '$1=="esp32_link"{print $2}' "$STATE_FILE")"
   OLD_ESP32_HOST="$(awk -F= '$1=="esp32_host"{print $2}' "$STATE_FILE")"
+  OLD_BRANCH="$(awk -F= '$1=="branch"{print $2}' "$STATE_FILE")"
+  OLD_AUTO_UPDATE="$(awk -F= '$1=="auto_update"{print $2}' "$STATE_FILE")"
 fi
+# A plain --update stays on the branch this Pi was installed from (e.g. dev).
+[[ -n "$PAX_BRANCH" ]] || PAX_BRANCH="${OLD_BRANCH:-main}"
+[[ -n "$AUTO_UPDATE" ]] || AUTO_UPDATE="${OLD_AUTO_UPDATE:-0}"
 # Installs from before these questions existed: the agent's motor.json knows
 # what the app picked, so show and default to that.
 if [[ -f "$MOTOR_CONF" && -z "$OLD_PULSE_DRIVE$OLD_SERVO_DRIVER" ]]; then
@@ -556,7 +575,9 @@ else
   apt-get install -y -qq git >/dev/null
   if [[ -d "$APP_DIR/.git" ]]; then
     say "Updating $APP_DIR"
-    sudo -u "$RUN_USER" git -C "$APP_DIR" fetch -q origin "$PAX_BRANCH"
+    # Explicit refspec: a --depth 1 -b main clone only tracks main, so a plain
+    # "fetch origin dev" would never create origin/dev when switching branch.
+    sudo -u "$RUN_USER" git -C "$APP_DIR" fetch -q origin "+refs/heads/$PAX_BRANCH:refs/remotes/origin/$PAX_BRANCH"
     sudo -u "$RUN_USER" git -C "$APP_DIR" reset -q --hard "origin/$PAX_BRANCH"
   else
     say "Downloading to $APP_DIR"
@@ -751,7 +772,7 @@ finish() {
   systemctl start pax-app >/dev/null 2>&1 || true
 }
 echo "==> Fetching origin/\$BRANCH"
-sudo -u "\$RUN_USER" git -C "\$APP_DIR" fetch -q origin "\$BRANCH" || { finish 10; exit 0; }
+sudo -u "\$RUN_USER" git -C "\$APP_DIR" fetch -q origin "+refs/heads/\$BRANCH:refs/remotes/origin/\$BRANCH" || { finish 10; exit 0; }
 sudo -u "\$RUN_USER" git -C "\$APP_DIR" reset -q --hard "origin/\$BRANCH" || { finish 11; exit 0; }
 echo "    now at \$(sudo -u "\$RUN_USER" git -C "\$APP_DIR" log -1 --format='%h %s')"
 # Run the freshly pulled installer with the saved answers (no questions).
@@ -787,6 +808,60 @@ WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
   systemctl enable --now pax-update.path >/dev/null 2>&1
+
+  # ---- Automatic updates (--auto-update) ------------------------------------
+  # A timer asks the remote every 5 minutes whether the branch has moved. If it
+  # has, it writes the same update.request the Settings button writes, so the
+  # update runs and logs exactly like one started from the app.
+  if [[ "$AUTO_UPDATE" == "1" ]]; then
+    say "Turning on automatic updates from branch $PAX_BRANCH (checked every 5 minutes)"
+    cat > /usr/local/sbin/pax-autoupdate <<EOF
+#!/usr/bin/env bash
+set -uo pipefail
+DATA_DIR="$DATA_DIR"
+APP_DIR="$APP_DIR"
+RUN_USER="$RUN_USER"
+BRANCH="$PAX_BRANCH"
+# Never stack a second update on one that is running or already requested.
+systemctl is-active --quiet pax-update.service && exit 0
+[[ -e "\$DATA_DIR/update.request" ]] && exit 0
+LOCAL="\$(sudo -u "\$RUN_USER" git -C "\$APP_DIR" rev-parse HEAD 2>/dev/null)" || exit 0
+REMOTE="\$(sudo -u "\$RUN_USER" git -C "\$APP_DIR" ls-remote -q origin "refs/heads/\$BRANCH" 2>/dev/null | cut -f1)"
+[[ -n "\$REMOTE" && "\$REMOTE" != "\$LOCAL" ]] || exit 0
+echo "origin/\$BRANCH moved to \${REMOTE:0:7} (here \${LOCAL:0:7}), requesting an update"
+touch "\$DATA_DIR/update.request"
+EOF
+    chmod 755 /usr/local/sbin/pax-autoupdate
+
+    cat > /etc/systemd/system/pax-autoupdate.service <<EOF
+[Unit]
+Description=Check for new PAX commits on $PAX_BRANCH
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pax-autoupdate
+EOF
+
+    cat > /etc/systemd/system/pax-autoupdate.timer <<EOF
+[Unit]
+Description=Check for new PAX commits every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+EOF
+    systemctl daemon-reload
+    systemctl enable --now pax-autoupdate.timer >/dev/null 2>&1
+  elif [[ -f /etc/systemd/system/pax-autoupdate.timer ]]; then
+    say "Turning off automatic updates"
+    systemctl disable --now pax-autoupdate.timer >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/pax-autoupdate.timer /etc/systemd/system/pax-autoupdate.service /usr/local/sbin/pax-autoupdate
+    systemctl daemon-reload
+  fi
 fi
 
 # --------------------------------------------------------------------------
@@ -858,6 +933,7 @@ hostname=$HOSTNAME_NEW
 app_dir=$APP_DIR
 data_dir=$DATA_DIR
 branch=$PAX_BRANCH
+auto_update=$AUTO_UPDATE
 installed_at=$(date -Iseconds)
 EOF
 chmod 644 "$STATE_FILE"

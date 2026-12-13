@@ -126,7 +126,9 @@ const CHECK_TTL_MS = 5 * 60_000
 async function checkRemote(force: boolean) {
   if (!force && lastCheck && Date.now() - lastCheck.at < CHECK_TTL_MS) return lastCheck
   try {
-    await git(["fetch", "-q", "origin", BRANCH], 30_000)
+    // Explicit refspec: a single-branch (--depth 1 -b main) clone would not
+    // update origin/<branch> for any other branch, e.g. dev.
+    await git(["fetch", "-q", "origin", `+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}`], 30_000)
     const remoteLine = await git(["log", "-1", LOG_FORMAT, `origin/${BRANCH}`])
     const behind = Number(await git(["rev-list", "--count", `HEAD..origin/${BRANCH}`])) || 0
     const newLines = behind > 0 ? await git(["log", "-n", "20", LOG_FORMAT, `HEAD..origin/${BRANCH}`]) : ""

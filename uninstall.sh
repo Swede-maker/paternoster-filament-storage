@@ -87,7 +87,7 @@ fi
 
 # All PAX units on this device, including extra ESP32 agent instances.
 UNITS=()
-for unit in pax-update.path pax-update.service pax-app.service paternoster-agent.service pax-camera.service; do
+for unit in pax-autoupdate.timer pax-autoupdate.service pax-update.path pax-update.service pax-app.service paternoster-agent.service pax-camera.service; do
   [[ -f "/etc/systemd/system/$unit" ]] && UNITS+=("$unit")
 done
 for f in /etc/systemd/system/paternoster-agent-*.service; do
@@ -176,7 +176,7 @@ fi
 # Files
 # --------------------------------------------------------------------------
 say "Removing PAX files"
-rm -f /usr/local/sbin/pax-update /usr/local/sbin/pax-update.new /usr/local/sbin/pax-agent-prestart
+rm -f /usr/local/sbin/pax-update /usr/local/sbin/pax-update.new /usr/local/sbin/pax-autoupdate /usr/local/sbin/pax-agent-prestart
 rm -f /etc/sudoers.d/paxnet /etc/udev/rules.d/99-pax-pwm.rules
 rm -f "$STATE_FILE"
 rm -f "$DATA_DIR/update.request" "$DATA_DIR/update.result" "$DATA_DIR/update.log"
