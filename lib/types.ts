@@ -362,8 +362,6 @@ export interface AmsUnit {
    * slot so the other slots never shift, but is not shown, loaded or synced.
    */
   hidden?: boolean
-  /** Folded up in the printer panel (shown as a small chip). Display only: still synced. */
-  collapsed?: boolean
 }
 
 /** Bambu printers with two nozzles on one head, each with its own external spool holder. */

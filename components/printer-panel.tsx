@@ -19,7 +19,6 @@ import {
   Check,
   CircleSlash,
   Eye,
-  Maximize2,
 } from "lucide-react"
 import {
   planAmsSync,
@@ -891,11 +890,6 @@ function PrinterBody({
     const ams = units.map((u) => (u.id === unitId ? { ...u, hidden: hidden || undefined } : u))
     dispatch({ type: "UPDATE_PRINTER", id: printer.id, changes: { ams, loaded } })
   }
-  /** Fold a holder up to a small chip, or out again. Display only: spools stay and sync. */
-  function setUnitCollapsed(unitId: string, collapsed: boolean) {
-    const ams = printerAmsUnits(printer).map((u) => (u.id === unitId ? { ...u, collapsed: collapsed || undefined } : u))
-    dispatch({ type: "UPDATE_PRINTER", id: printer.id, changes: { ams } })
-  }
 
   if (printer.kind === "single") {
     const spool = printer.loaded[0] ? spools[printer.loaded[0]!] : null
@@ -955,7 +949,6 @@ function PrinterBody({
     id: string
     name: string
     hidden: boolean
-    collapsed: boolean
     external: boolean
     slots: { spool: Spool | null; globalIndex: number }[]
   }[] = []
@@ -968,7 +961,7 @@ function PrinterBody({
       slots.push({ spool: id ? spools[id] : null, globalIndex })
     }
     // A hidden unit (an unused external holder) keeps its slots but isn't shown.
-    units.push({ id: amsUnit.id, name: amsUnit.name, hidden: !!amsUnit.hidden, collapsed: !!amsUnit.collapsed, external: !!amsUnit.external, slots })
+    units.push({ id: amsUnit.id, name: amsUnit.name, hidden: !!amsUnit.hidden, external: !!amsUnit.external, slots })
     offset += amsUnit.slots
   }
   // Live data only counts when it is a real reading of a linked printer.
@@ -978,30 +971,8 @@ function PrinterBody({
 
   return (
     <div className="flex flex-wrap gap-4">
-      {units.map(({ id, name, hidden, collapsed, external, slots: unit }, u) => {
+      {units.map(({ id, name, hidden, external, slots: unit }, u) => {
         if (hidden) return null
-        if (external && collapsed) {
-          // Folded-up holder: a small chip with what's in it; click to unfold.
-          const spool = unit[0]?.spool
-          return (
-            <button
-              key={u}
-              type="button"
-              onClick={() => setUnitCollapsed(id, false)}
-              title={`Expand ${name}`}
-              className="inline-flex items-center gap-2 self-start rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs transition-colors hover:border-primary/50"
-            >
-              <span
-                className={cn("h-3 w-3 rounded-full border border-black/30", !spool && "border-dashed border-border")}
-                style={spool ? { backgroundColor: spool.color } : undefined}
-                aria-hidden
-              />
-              <span className="font-medium text-foreground">{name}</span>
-              <span className="text-muted-foreground">{spool ? spool.material : "empty"}</span>
-              <Maximize2 className="h-3.5 w-3.5 text-muted-foreground" />
-            </button>
-          )
-        }
         const controls = amsUnitControls?.(
           u,
           unit.map((s) => s.globalIndex),
@@ -1018,7 +989,7 @@ function PrinterBody({
             onSlotClick={(globalIndex) => onSlot(printer, globalIndex)}
             action={controls?.action}
             status={controls?.status}
-            onHide={external ? () => setUnitCollapsed(id, true) : undefined}
+            onHide={external ? () => setUnitHidden(id, true) : undefined}
           />
         )
       })}
