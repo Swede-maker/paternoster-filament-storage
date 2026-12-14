@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useReducer,
+  useCallback,
   useRef,
   useState,
   type ReactNode,
@@ -77,7 +78,7 @@ import { pickRemainderDestination } from "./hardware-flow"
 import { shelfLabel, printerSlotLabel, nodeSystem } from "./selectors"
 import { oneWayStep, routeRotation } from "./balance"
 import { pickFilamentDestination } from "./filament-flow"
-import { getSystemVersion, loadSystemState, saveSystemState } from "@/lib/system-state-client"
+import { getSystemVersion, loadSystemState, saveSystemState, StaleBuildError } from "@/lib/system-state-client"
 
 /**
  * Legacy localStorage key. Only used now to do a one-time migration of an
@@ -431,7 +432,11 @@ function mergePrinterSlots(
   // A spool that sits in a storage slot after the merge must not also be
   // adopted onto a printer slot from a stale copy.
   const stored = new Set(nodes.flatMap((n) => n.slots.flat()).filter((id): id is string => !!id))
-  return local.map((local) => {
+  // A printer another device ADDED since our baseline must survive our save (a
+  // tab that never saw it used to delete it); one WE removed stays removed.
+  const localIds = new Set(local.map((p) => p.id))
+  const addedElsewhere = (remote ?? []).filter((p) => !localIds.has(p.id) && !baseById.has(p.id))
+  const merged = local.map((local) => {
     const rem = remoteById.get(local.id)
     const base = baseById.get(local.id)
     if (!rem || !base) return local
@@ -448,6 +453,7 @@ function mergePrinterSlots(
     }
     return loaded ? { ...p, loaded } : p
   })
+  return addedElsewhere.length > 0 ? [...merged, ...addedElsewhere] : merged
 }
 
 function mergeConsumptionLog(
@@ -3780,6 +3786,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const stateRef = useRef(state)
   stateRef.current = state
 
+  // The server runs a newer build than this tab (the app was updated while it
+  // was open). Its saves are refused, so reload into the new build — but never
+  // in the middle of a carousel job; the effect below retries once it ends.
+  const staleBuild = useRef(false)
+  const reloadForNewBuild = useCallback(() => {
+    staleBuild.current = true
+    if (stateRef.current.job) return
+    try {
+      // Guard against a reload loop while the server is still restarting.
+      const last = Number(sessionStorage.getItem("pax:build-reload") || 0)
+      if (Date.now() - last < 30_000) return
+      sessionStorage.setItem("pax:build-reload", String(Date.now()))
+    } catch {
+      // Storage disabled: reload anyway.
+    }
+    window.location.reload()
+  }, [])
+  useEffect(() => {
+    if (staleBuild.current && !state.job) reloadForNewBuild()
+  }, [state.job, reloadForNewBuild])
+
   // Load the shared system from the database on mount. If the DB is empty but
   // this browser has a legacy localStorage save, migrate it up into the DB so
   // existing single-device setups aren't lost.
@@ -3897,6 +3924,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         console.log("[v0] system save failed:", (e as Error).message)
         setSaveError((e as Error).message || "Save failed")
+        if (e instanceof StaleBuildError) reloadForNewBuild()
       } finally {
         if (saveSeq.current === mySeq) saveInFlight.current = false
       }
@@ -3941,8 +3969,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (JSON.stringify(payload) !== JSON.stringify(sent)) {
             dispatch({ type: "ADOPT_SAVED", saved: stored, sent })
           }
-        } catch {
-          // Nothing more we can do as the page goes away.
+        } catch (e) {
+          // Nothing more we can do as the page goes away, unless the tab is
+          // only hidden and turns out to run an outdated build.
+          if (e instanceof StaleBuildError) staleBuild.current = true
         } finally {
           // The cancelled debounce never reaches its own `finally`; without this
           // the in-flight flag stuck at true after a tab switch and the tab
@@ -3995,8 +4025,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           lastSavedSig.current = incomingSig
           dispatch({ type: "HYDRATE", state: incoming })
         }
-      } catch {
-        // transient network error — try again next tick
+      } catch (e) {
+        // The server was updated under this tab: reload into the new build.
+        if (e instanceof StaleBuildError) reloadForNewBuild()
+        // Otherwise a transient network error — try again next tick.
       } finally {
         checking = false
       }

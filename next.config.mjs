@@ -16,8 +16,18 @@
  */
 const lowMem = process.env.LOW_MEM === "1"
 
+/**
+ * One id per build, inlined into the server and the browser bundle (see
+ * lib/build-id.ts). Tabs left open across an update notice the new id, stop
+ * saving and reload, so old code can't overwrite newer data.
+ */
+const buildId = process.env.PAX_BUILD_ID || Date.now().toString(36)
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    PAX_BUILD_ID: buildId,
+  },
   typescript: {
     ignoreBuildErrors: true,
   },

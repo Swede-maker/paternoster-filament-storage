@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server"
 import { getSystemVersion, loadSystemState, saveSystemState } from "@/app/actions/system-state"
 import type { PersistedState } from "@/lib/types"
+import { BUILD_HEADER, BUILD_ID } from "@/lib/build-id"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -16,7 +17,8 @@ export const dynamic = "force-dynamic"
  */
 export async function GET(req: NextRequest) {
   const headers = { "Cache-Control": "no-store" }
-  if (req.nextUrl.searchParams.has("versionOnly")) return Response.json(await getSystemVersion(), { headers })
+  if (req.nextUrl.searchParams.has("versionOnly"))
+    return Response.json({ ...(await getSystemVersion()), build: BUILD_ID }, { headers })
   return Response.json(await loadSystemState(), { headers })
 }
 
@@ -33,6 +35,15 @@ function crossOrigin(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   if (crossOrigin(req)) return Response.json({ error: "Cross-origin save rejected" }, { status: 403 })
+  // A tab running an older build (open since before an update) must not save:
+  // its code may not know newer data and would quietly undo it. Tabs from
+  // before this check existed send no build id at all and are refused too.
+  if (req.headers.get(BUILD_HEADER) !== BUILD_ID) {
+    return Response.json(
+      { error: "This tab runs an older version of the app. Reload the page.", stale: true },
+      { status: 409 },
+    )
+  }
   let data: PersistedState
   try {
     data = (await req.json()) as PersistedState
