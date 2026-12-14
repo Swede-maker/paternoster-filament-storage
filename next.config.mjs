@@ -14,14 +14,32 @@
  * So on a 2 GB Pi the reliable options are swap, or building elsewhere and
  * copying `.next` over. See "Building on the Pi" in the README.
  */
+import { execSync } from "node:child_process"
+
 const lowMem = process.env.LOW_MEM === "1"
+
+/** The checked-out commit, or "" outside a git checkout. */
+function gitHead() {
+  try {
+    return execSync("git rev-parse --short=12 HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim()
+  } catch {
+    return ""
+  }
+}
 
 /**
  * One id per build, inlined into the server and the browser bundle (see
  * lib/build-id.ts). Tabs left open across an update notice the new id, stop
  * saving and reload, so old code can't overwrite newer data.
+ *
+ * It must be the SAME value everywhere in one build. This file is evaluated
+ * more than once during `next build` (server and browser compile at different
+ * moments), so a timestamp gave the two different ids and every save was
+ * refused. The commit is stable; without git the check is simply off ("dev").
  */
-const buildId = process.env.PAX_BUILD_ID || Date.now().toString(36)
+const buildId = process.env.PAX_BUILD_ID || gitHead() || "dev"
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
