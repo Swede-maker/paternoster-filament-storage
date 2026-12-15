@@ -42,6 +42,12 @@ function parseBaseCommand(body: unknown): NodeCommand | null {
       if (typeof shelf !== "number" || !Number.isInteger(shelf) || shelf < 0) return null
       return step === 1 || step === -1 ? { type: "goto", shelf, step } : { type: "goto", shelf }
     }
+    case "setpos": {
+      // Software-only position correction; the agent never moves for it.
+      const { shelf, auto } = body as { shelf?: unknown; auto?: unknown }
+      if (typeof shelf !== "number" || !Number.isInteger(shelf) || shelf < 0) return null
+      return auto === true ? { type: "setpos", shelf, auto: true } : { type: "setpos", shelf }
+    }
     case "jog": {
       const b = body as { motor?: unknown; direction?: unknown; pulses?: unknown; ms?: unknown; speed?: unknown }
       if (b.motor !== "a" && b.motor !== "b" && b.motor !== "both") return null

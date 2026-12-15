@@ -46,6 +46,21 @@ import { nodeLoadGrams } from "@/lib/selectors"
  * Renders nothing. Simulated nodes are ignored (they run on in-app timers).
  */
 
+/** Send one command to a hardware node's agent through the app server's relay. */
+export function sendNodeCommand(node: StorageNode, cmd: NodeCommand): Promise<boolean> {
+  return fetch("/api/pi/command", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ip: node.ip,
+      port: node.port,
+      command: node.twinSide && node.system === "hardware" ? { ...cmd, side: node.twinSide } : cmd,
+    }),
+  })
+    .then((res) => res.ok)
+    .catch(() => false)
+}
+
 interface Conn {
   es: EventSource | null
   /** `${ip}:${port}#${connSeq}` — used to detect when a node changed. */
@@ -223,6 +238,17 @@ export function NodeConnection() {
           case "state":
             if (ev.homed) {
               dispatch({ type: "NODE_POS", nodeId, currentShelf: ev.shelf })
+            } else if (ev.positionKnown === false && ev.status === "idle") {
+              // A freshly (re)started agent (e.g. after an update) assumes
+              // shelf 0 and would plan its next move from there, so the
+              // carousel stopped on the wrong shelf. Tell it the shelf this
+              // app remembers. Software only: nothing moves. The agent takes
+              // this once after start, and ignores it once it has moved,
+              // homed or been corrected, so a late tab can't override it.
+              const node = stateRef.current.nodes.find((n) => n.id === nodeId)
+              if (node && node.machine.homed && node.machine.status === "idle" && !node.machine.fault) {
+                void sendNodeCommand(node, { type: "setpos", shelf: node.machine.currentShelf, auto: true })
+              }
             }
             break
           case "pos":
@@ -334,20 +360,9 @@ export function NodeConnection() {
     .join("|")
 
   useEffect(() => {
-    const post = (node: StorageNode, cmd: NodeCommand) => {
-      void fetch("/api/pi/command", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ip: node.ip,
-          port: node.port,
-          command: node.twinSide && node.system === "hardware" ? { ...cmd, side: node.twinSide } : cmd,
-        }),
-      }).catch(() => {
-        // Delivery failure is surfaced by the lack of a resulting Pi event; the
-        // relay keeps retrying its own socket independently.
-      })
-    }
+    // Delivery failure is surfaced by the lack of a resulting Pi event; the
+    // relay keeps retrying its own socket independently.
+    const post = (node: StorageNode, cmd: NodeCommand) => void sendNodeCommand(node, cmd)
 
     for (const node of state.nodes) {
       if (node.driver !== "hardware") continue

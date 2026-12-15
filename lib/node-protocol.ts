@@ -36,6 +36,21 @@ export interface GotoCommand {
   step?: 1 | -1
 }
 
+/**
+ * Software-only position correction: tell the agent which shelf (0-based) is
+ * really at the loading position. NEVER moves anything. Refused while moving.
+ *
+ * `auto: true` is the app re-telling a freshly restarted agent the shelf it
+ * remembered; the agent applies that only once after start, and only if it has
+ * not moved, homed or been corrected since. A manual correction always applies.
+ * Answered with `pos` + `state` frames.
+ */
+export interface SetPosCommand {
+  type: "setpos"
+  shelf: number
+  auto?: boolean
+}
+
 /** Immediately stop the motor (emergency stop / cancel). */
 export interface StopCommand {
   type: "stop"
@@ -304,6 +319,7 @@ export type NodeCommand =
   | HelloCommand
   | (HomeCommand & Sided)
   | (GotoCommand & Sided)
+  | (SetPosCommand & Sided)
   | (StopCommand & Sided)
   | (ReleaseCommand & Sided)
   | (HoldCommand & Sided)
@@ -436,6 +452,12 @@ export interface StateEvent {
   positionMode?: PositionMode
   /** pax-agent-1.5+: whether a pulse calibration is on file. */
   calibrated?: boolean
+  /**
+   * Whether the agent knows its position: homed, moved, or told with `setpos`
+   * since it started. False only on a fresh start (it then sits on shelf 0
+   * by assumption). Absent on agents that predate `setpos`.
+   */
+  positionKnown?: boolean
 }
 
 /** Emitted each time the carousel passes a shelf (the per-shelf sensor). */

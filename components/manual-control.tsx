@@ -40,6 +40,90 @@ import { cn } from "@/lib/utils"
 import { usePersistentBoolean } from "@/lib/use-persistent"
 import type { StorageNode } from "@/lib/types"
 import { ServoJogPanel } from "./servo-jog-panel"
+import { sendNodeCommand } from "./node-connection"
+import { useState } from "react"
+
+/**
+ * "This is the shelf that is really at the window." Corrects the position in
+ * the app and in the Pi agent WITHOUT moving the carousel, so a carousel that
+ * lost track (e.g. one shelf off after an update) can be put right without a
+ * full Home.
+ */
+function CorrectPosition({ node, vertical, disabled }: { node: StorageNode; vertical: boolean; disabled: boolean }) {
+  const { dispatch } = useStore()
+  const [open, setOpen] = useState(false)
+  const [shelf, setShelf] = useState(node.machine.currentShelf)
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const unit = vertical ? "section" : "shelf"
+  const count = node.storage.shelves
+
+  async function apply() {
+    setError(null)
+    if (node.driver === "hardware") {
+      setSaving(true)
+      const ok = await sendNodeCommand(node, { type: "setpos", shelf })
+      setSaving(false)
+      if (!ok) {
+        setError("The Pi didn't get the correction. Nothing was changed; try again.")
+        return
+      }
+    }
+    dispatch({ type: "SET_NODE_POSITION", nodeId: node.id, shelf })
+    setOpen(false)
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          setShelf(node.machine.currentShelf)
+          setError(null)
+          setOpen(true)
+        }}
+        className="mt-2 text-xs text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground disabled:opacity-40"
+      >
+        Wrong {unit}? Correct it
+      </button>
+    )
+  }
+
+  return (
+    <div className="mt-3 rounded-lg border border-border bg-card/60 p-2">
+      <label className="block text-xs text-muted-foreground" htmlFor={`correct-${node.id}`}>
+        Which {unit} is at the window right now?
+      </label>
+      <div className="mt-1.5 flex items-center gap-2">
+        <select
+          id={`correct-${node.id}`}
+          value={shelf}
+          onChange={(e) => setShelf(Number(e.target.value))}
+          className="h-9 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+        >
+          {Array.from({ length: count }, (_, i) => (
+            <option key={i} value={i}>
+              {vertical ? "Section" : "Shelf"} {i + 1}
+            </option>
+          ))}
+        </select>
+        <Button size="sm" disabled={disabled || saving} onClick={() => void apply()}>
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          Set
+        </Button>
+        <Button size="sm" variant="ghost" disabled={saving} onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+      </div>
+      <p className="mt-1.5 text-[10px] leading-relaxed text-muted-foreground">
+        Only updates where the app and the Pi think the carousel is. The carousel does not move. The next Home sets
+        the position from the home sensor again.
+      </p>
+      {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
+    </div>
+  )
+}
 
 export function ManualControl({
   node: nodeProp,
@@ -712,6 +796,9 @@ export function ManualControl({
             {statusLabel}
           </span>
         </p>
+        {isCarousel && !twin && (
+          <CorrectPosition node={node} vertical={vertical} disabled={!idle || offline || stopped} />
+        )}
       </div>
     </section>
   )

@@ -214,7 +214,7 @@ function stopHeartbeat(relay: Relay) {
  * browser's persisted position with a guess.
  */
 function rememberState(relay: Relay, text: string): void {
-  let ev: { type?: string; status?: string; shelf?: number; homed?: boolean; side?: unknown }
+  let ev: { type?: string; status?: string; shelf?: number; homed?: boolean; positionKnown?: boolean; side?: unknown }
   try {
     ev = JSON.parse(text)
   } catch {
@@ -225,7 +225,7 @@ function rememberState(relay: Relay, text: string): void {
   if (!relay.sideState) relay.sideState = {}
   const cached = side ? relay.sideState[side] : relay.lastState
 
-  let prev: { status?: string; shelf?: number; homed?: boolean } | null = null
+  let prev: { status?: string; shelf?: number; homed?: boolean; positionKnown?: boolean } | null = null
   if (cached) {
     try {
       prev = JSON.parse(cached)
@@ -234,12 +234,22 @@ function rememberState(relay: Relay, text: string): void {
     }
   }
 
-  const snap = {
+  const snap: {
+    side?: TwinSide
+    type: "state"
+    status: string
+    shelf: number
+    homed: boolean
+    positionKnown?: boolean
+  } = {
     ...(side ? { side } : {}),
     type: "state",
     status: prev?.status ?? "idle",
     shelf: typeof prev?.shelf === "number" ? prev.shelf : 0,
     homed: prev?.homed === true,
+    // Replayed too, so a tab opened after an agent restart can still tell the
+    // agent the remembered shelf (see `setpos`). Absent on older agents.
+    ...(typeof prev?.positionKnown === "boolean" ? { positionKnown: prev.positionKnown } : {}),
   }
 
   switch (ev.type) {
@@ -248,20 +258,24 @@ function rememberState(relay: Relay, text: string): void {
       if (typeof ev.status === "string") snap.status = ev.status
       if (typeof ev.shelf === "number") snap.shelf = ev.shelf
       snap.homed = ev.homed === true
+      if (typeof ev.positionKnown === "boolean") snap.positionKnown = ev.positionKnown
       break
     case "pos":
-      // A counted sensor crossing mid-move: position only.
+      // A counted sensor crossing mid-move (or a `setpos`): position only.
       if (typeof ev.shelf !== "number") return
       snap.shelf = ev.shelf
+      if (snap.positionKnown === false) snap.positionKnown = true
       break
     case "arrived":
       if (typeof ev.shelf === "number") snap.shelf = ev.shelf
       snap.status = "idle"
+      if (snap.positionKnown === false) snap.positionKnown = true
       break
     case "homed":
       if (typeof ev.shelf === "number") snap.shelf = ev.shelf
       snap.homed = true
       snap.status = "idle"
+      if (snap.positionKnown === false) snap.positionKnown = true
       break
     default:
       return // hello/fault/etc. carry no position

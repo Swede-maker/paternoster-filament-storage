@@ -2471,6 +2471,10 @@ class Carousel:
         self.current_shelf = 0
         self.homed = False
         self.status = "idle"  # idle | moving | homing
+        # False only on a fresh start, while `current_shelf = 0` is a guess.
+        # Becomes True on the first home / goto / calibrate / `setpos`; from
+        # then on an automatic `setpos` from the app is ignored.
+        self.position_known = False
 
         # NOTE: which side of the sensor the parked shelf flag sits on is NOT
         # tracked here. It lives in the hardware layer as `hw.flag_exit_direction`
@@ -2565,6 +2569,38 @@ class Carousel:
 
     def request_calibrate(self) -> None:
         self._set_command(("calibrate",))
+
+    def set_position(self, shelf, auto: bool = False) -> bool:
+        """
+        Software-only position correction: the operator (or the app, right
+        after this agent started) says which shelf is really at the loading
+        position. NOTHING MOVES. Deliberately not routed through
+        `_set_command`, which would abort a move in progress.
+
+        A homed datum that the operator overrides can't be kept: the next pass
+        of the home flag would re-sync it straight back. So a correction drops
+        `homed` and moves continue relative to the corrected shelf until the
+        next Home. The pulse grid is re-anchored on the next move.
+        """
+        if isinstance(shelf, bool) or not isinstance(shelf, (int, float)) or int(shelf) != shelf or shelf < 0:
+            return False
+        if self.status != "idle" or self._cmd is not None:
+            # Only logged: the app treats every `fault` as "position lost".
+            print("[agent] position correction ignored: the carousel is moving", flush=True)
+            return False
+        if auto and self.position_known:
+            return False
+        shelf = int(shelf) % self.shelves
+        if not auto and self.homed:
+            self.homed = False
+        self._grid_origin = None
+        self.current_shelf = shelf
+        self.position_known = True
+        print(f"[agent] position set to shelf {shelf + 1} ({'restored after start' if auto else 'corrected by operator'}), "
+              f"no motion", flush=True)
+        self.emit({"type": "pos", "shelf": shelf})
+        self.emit(self.snapshot())
+        return True
 
     def set_position_mode(self, mode) -> bool:
         if mode not in ("sensor", "pulses", "index"):
@@ -3270,6 +3306,7 @@ class Carousel:
             "homed": self.homed,
             "positionMode": self.position_mode,
             "calibrated": self.carousel_pulses is not None,
+            "positionKnown": self.position_known,
         }
 
     def sensor_snapshot(self) -> Optional[dict]:
@@ -3402,6 +3439,8 @@ class Carousel:
             self._abort.clear()
             if not cmd:
                 continue
+            if cmd[0] in ("home", "goto", "calibrate"):
+                self.position_known = True
             try:
                 if cmd[0] == "home":
                     self._do_home()
@@ -5165,7 +5204,7 @@ async def serve(args) -> None:
                         net.note_ack(msg)
                     elif isinstance(t, str) and t.startswith("net."):
                         asyncio.ensure_future(net.handle(ws, msg))
-                    elif t in ("home", "goto", "jog", "calibrate", "release", "hold"):
+                    elif t in ("home", "goto", "setpos", "jog", "calibrate", "release", "hold"):
                         await ws.send(json.dumps({
                             "type": "fault",
                             "message": "This device is a server with no carousel. Send motion to a carousel (slave) node.",
@@ -5287,6 +5326,9 @@ async def serve(args) -> None:
                         broadcast(tag(side, carousel.snapshot()))
                     if cal_restored:
                         broadcast(tag(side, carousel.calibration_frame()))
+                elif t == "setpos":
+                    # Software-only: never moves the carousel.
+                    carousel.set_position(msg.get("shelf"), msg.get("auto") is True)
                 elif t == "calibrate":
                     carousel.request_calibrate()
                 elif t == "release":

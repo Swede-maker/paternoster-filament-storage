@@ -1020,6 +1020,8 @@ export type Action =
   | { type: "NODE_SYNC"; nodeId: string; driftPulses: number }
   | { type: "NODE_ARRIVED"; nodeId: string; shelf: number }
   | { type: "NODE_HOMED"; nodeId: string; currentShelf?: number }
+  /** Operator correction: this shelf is really at the window. Software only, nothing moves. */
+  | { type: "SET_NODE_POSITION"; nodeId: string; shelf: number }
   | { type: "NODE_FAULT"; nodeId: string; message: string }
   /** Wi-Fi / hotspot picture from the Pi (`net.status`). */
   | { type: "NODE_NET_STATUS"; nodeId: string; status: NetStatusEvent }
@@ -2947,6 +2949,30 @@ function coreReducer(state: AppState, action: Action): AppState {
       }))
       return resumeJobAfterHoming(homed, action.nodeId)
     }
+
+    case "SET_NODE_POSITION":
+      // The operator says which shelf is at the window (the carousel lost
+      // track, e.g. after an update). Only while idle and with no job running.
+      // The operator now vouches for the position, so a "position lost" or
+      // "not homed" prompt is resolved too. The hardware agent is told the
+      // same shelf separately (`setpos`); NOTHING moves.
+      if (state.job) return state
+      return withNode(state, action.nodeId, (n) =>
+        n.machine.status !== "idle" || n.type === "shelf" || n.type === "library"
+          ? n
+          : {
+              ...n,
+              machine: {
+                ...n.machine,
+                currentShelf: ((action.shelf % n.storage.shelves) + n.storage.shelves) % n.storage.shelves,
+                homed: true,
+                targetShelf: null,
+                direction: null,
+                fault: null,
+                homingRequest: null,
+              },
+            },
+      )
 
     case "NODE_FAULT":
       // Hardware fault: the agent has already cut the motor. Park the node with
