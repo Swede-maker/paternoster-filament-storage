@@ -5,7 +5,7 @@ import useSWR from "swr"
 import { Check, CheckCircle2, Copy, Download, Loader2, RefreshCw, Terminal, TriangleAlert } from "lucide-react"
 import { Button } from "./ui/button"
 import { cn } from "@/lib/utils"
-import { markUpdateStarted } from "./update-reload-watcher"
+import { markUpdateStarted } from "./update-banner"
 import type { UpdateStatus } from "@/lib/server/updater"
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json() as Promise<UpdateStatus>)
@@ -26,9 +26,8 @@ export function UpdateSection() {
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Remember that we kicked off an update so the restart (connection errors)
-  // is shown as progress rather than failure, and reload once it's back.
+  // is shown as progress rather than failure.
   const [inFlight, setInFlight] = useState(false)
-  const sawOutage = useRef(false)
 
   const { data, mutate, error: fetchError } = useSWR("/api/update", fetcher, {
     refreshInterval: (latest) =>
@@ -44,14 +43,10 @@ export function UpdateSection() {
   const busy = inFlight || data?.phase === "requested" || data?.phase === "running"
 
   useEffect(() => {
-    if (!inFlight) return
-    if (fetchError) {
-      sawOutage.current = true
-      return
-    }
-    // The reload itself is done by <UpdateReloadWatcher />; this only ends the
+    if (!inFlight || fetchError) return
+    // The reload itself is done by <UpdateBanner />; this only ends the
     // in-progress display once the run has finished.
-    if (sawOutage.current && data && (data.phase === "done" || data.phase === "failed")) setInFlight(false)
+    if (data?.phase === "done" || data?.phase === "failed") setInFlight(false)
   }, [inFlight, fetchError, data])
 
   async function check() {
@@ -75,10 +70,10 @@ export function UpdateSection() {
         setError(body.error ?? `Could not start the update (${res.status})`)
         return
       }
-      sawOutage.current = false
-      markUpdateStarted(data?.current?.hash)
-      setInFlight(true)
+      markUpdateStarted()
+      // Refresh first: the previous run's "done" must not end this one.
       await mutate()
+      setInFlight(true)
     } finally {
       setStarting(false)
     }
@@ -102,7 +97,10 @@ export function UpdateSection() {
   }
 
   const behind = data?.behind ?? 0
-  const upToDate = data?.checkedAt && !data.checkError && behind === 0
+  // A failed run has already downloaded the code, so nothing is "behind" even
+  // though the new version was never built: offer to run it again instead.
+  const retry = data?.phase === "failed" && behind === 0
+  const upToDate = data?.checkedAt && !data.checkError && behind === 0 && !retry
 
   return (
     <div className="space-y-4">
@@ -176,6 +174,13 @@ export function UpdateSection() {
 
       {(busy || data?.phase === "done" || data?.phase === "failed") && (
         <UpdateProgress status={data} busy={busy} offline={!!fetchError} />
+      )}
+
+      {!busy && retry && (
+        <Button size="sm" onClick={start} disabled={starting}>
+          {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+          Try the update again
+        </Button>
       )}
 
       {error && (

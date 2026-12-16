@@ -2,6 +2,7 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import fs from "node:fs/promises"
 import path from "node:path"
+import { BUILD_ID } from "@/lib/build-id"
 
 const exec = promisify(execFile)
 
@@ -21,6 +22,8 @@ export type UpdateStatus = {
   available: boolean
   reason?: string
   branch: string
+  /** Build the server is RUNNING; `current` is only what is checked out. */
+  build: string
   current?: UpdateCommit
   /** Null until a check has been made. */
   remote?: UpdateCommit | null
@@ -237,7 +240,7 @@ export async function getUpdateStatus(opts: { check?: boolean; force?: boolean }
   const reason = await installedOnPi()
   const progress = await readProgress()
   if (reason) {
-    return { available: false, reason, branch: BRANCH, behind: 0, newCommits: [], ...progress }
+    return { available: false, reason, branch: BRANCH, build: BUILD_ID, behind: 0, newCommits: [], ...progress }
   }
 
   let current: UpdateCommit | undefined
@@ -251,6 +254,7 @@ export async function getUpdateStatus(opts: { check?: boolean; force?: boolean }
   return {
     available: true,
     branch: BRANCH,
+    build: BUILD_ID,
     current,
     remote: check?.remote ?? null,
     behind: check?.behind ?? 0,

@@ -29,7 +29,7 @@ import { PickListDonePrompt } from "@/features/hardware/pick-list-done-prompt"
 import { HardwareOrdersView } from "@/features/hardware/hardware-orders-view"
 import { HardwareSettingsView } from "@/features/hardware/hardware-settings-view"
 import { NodeConnection } from "@/components/node-connection"
-import { UpdateReloadWatcher } from "@/components/update-reload-watcher"
+import { UpdateBanner } from "@/components/update-banner"
 import { PrintersView } from "@/components/printers/printers-view"
 import type { TopArea } from "@/lib/types"
 
@@ -38,7 +38,6 @@ export default function Page() {
     <StoreProvider>
       <FlowProvider>
         <NodeConnection />
-        <UpdateReloadWatcher />
         <DailyStorageSnapshot />
         <AppShell />
       </FlowProvider>
@@ -210,6 +209,7 @@ function AppShell() {
         <AreaSwitcher area={area} onChange={changeArea} />
         <div aria-hidden />
       </header>
+      <UpdateBanner />
       {saveError && (
         <div
           role="alert"
