@@ -18,3 +18,4 @@ node_modules
 paternoster.db
 paternoster.db-shm
 paternoster.db-wal
+dist/

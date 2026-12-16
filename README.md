@@ -56,6 +56,18 @@ swap automatically so the build fits.
 When it finishes it prints the app's address and, for a Raspberry Pi master, the
 hotspot password — write that down.
 
+### Download an installer instead
+
+Every [release](https://github.com/Swede-maker/paternoster-filament-storage/releases/latest)
+has two downloads:
+
+- **PAX-Windows-Installer-<version>.zip** — unzip and double-click `Install-PAX.cmd`.
+- **PAX-Linux-Installer-<version>.tar.gz** — `tar xzf` it, then `sudo ./setup.sh`.
+
+They run the same installers as the commands above. To publish a new release, push a
+tag (`git tag v0.2.0 && git push origin v0.2.0`); `.github/workflows/release.yml`
+packages the installers with `scripts/package-release.sh` and attaches them.
+
 ### Updating
 
 **In the app: Settings → Update.** It checks GitHub, lists the new changes and has
