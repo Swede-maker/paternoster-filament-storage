@@ -256,7 +256,10 @@ try {
   $env:CI = 'true'
   # A fixed store: the default one is per account, and updates from the app run
   # as SYSTEM. Switching store relinks node_modules once (no questions asked).
-  Run $Pnpm @('install', '--frozen-lockfile', '--store-dir', $PnpmStore, '--config.confirmModulesPurge=false', '--reporter=append-only') $AppDir
+  # --ignore-scripts: the only packages with build steps (better-sqlite3,
+  # sharp) ship ready-made Windows binaries. Their build step would compile
+  # better-sqlite3 from source, which needs Visual Studio and fails without it.
+  Run $Pnpm @('install', '--frozen-lockfile', '--ignore-scripts', '--store-dir', $PnpmStore, '--config.confirmModulesPurge=false', '--reporter=append-only') $AppDir
 
   Say 'Building the app'
   $nextDir = Join-Path $AppDir '.next'
