@@ -49,12 +49,31 @@ UART on GPIO14/15 (needs one reboot), or Wi-Fi (you enter its hostname). See
 
 A slave is additionally asked for its number, the master's hostname and,
 optionally, the master's hotspot password (skip it if the master is a PC). Then it
-installs everything — Node, the app as a service on port 80, the agent, mDNS,
-hotspot, sudoers — without further questions. On a Pi with little RAM it enlarges
+installs everything — Node, the app as a service on port 80 (8080 if another
+program already uses 80), the agent, mDNS, hotspot, sudoers — without further
+questions. On a Pi with little RAM it enlarges
 swap automatically so the build fits.
 
 When it finishes it prints the app's address and, for a Raspberry Pi master, the
 hotspot password — write that down.
+
+### On a Klipper printer's Raspberry Pi
+
+PAX can share the Pi that already runs Klipper. Answer **Master → PC**: that role
+uses no GPIO and leaves the Pi's network and Wi-Fi alone, so Klipper, Moonraker and
+the printer are not touched. When it asks for the hostname it suggests the Pi's
+current name: keep it, or the printer's address changes too.
+
+Mainsail or Fluidd already uses port 80 there, so the installer puts PAX on **8080**
+(or the next free port) and says so. Open it at `http://<printer-name>.local:8080`
+or `http://<ip>:8080`; the bottom-right corner of the app shows the address too. To
+choose the port yourself, put it after `sudo`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Swede-maker/paternoster-filament-storage/main/setup.sh | sudo APP_PORT=8090 bash
+```
+
+Updates keep the port the app was installed on.
 
 ### Download an installer instead
 

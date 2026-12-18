@@ -57,6 +57,8 @@
 #   --esp32-host <host[:port]>      the ESP32's address when --esp32-link wifi
 #   sudo ./setup.sh -y            # re-run with the saved answers (update only)
 #
+#   APP_PORT=<n> (before bash)      web app port; default 80, or 8080 when another
+#                                   program (Mainsail, Fluidd) already uses 80
 #   --auto-update / --no-auto-update
 #                                   check GitHub every 5 minutes and install new
 #                                   versions by themselves (remembered)
@@ -78,7 +80,9 @@ PAX_REPO="${PAX_REPO:-https://github.com/Swede-maker/paternoster-filament-storag
 PAX_BRANCH="${PAX_BRANCH:-}"
 AUTO_UPDATE=""
 
-APP_PORT="${APP_PORT:-80}"
+# Empty = the port this Pi already uses, else 80, else (80 taken by another
+# program, e.g. Mainsail/Fluidd on a Klipper printer) the first free from 8080.
+APP_PORT="${APP_PORT:-}"
 AGENT_PORT=8765
 DATA_DIR=/var/lib/pax
 STATE_FILE=/etc/pax-install.conf
@@ -132,7 +136,7 @@ while [[ $# -gt 0 ]]; do
       curl -fsSL "$RAW" -o "$TMP" || { echo "error: could not download $RAW" >&2; exit 1; }
       exec bash "$TMP" "$@"
       ;;
-    -h|--help) sed -n '2,75p' "$0"; exit 0 ;;
+    -h|--help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -237,7 +241,7 @@ printf '\n'
 # --------------------------------------------------------------------------
 OLD_ROLE=""; OLD_MOTOR=""; OLD_SHELVES=""; OLD_NUMBER=""; OLD_MASTER=""; OLD_APP_DIR=""; OLD_HOSTNAME=""
 OLD_PULSE_DRIVE=""; OLD_SERVO_DRIVER=""; OLD_ESP32_LINK=""; OLD_ESP32_HOST=""
-OLD_BRANCH=""; OLD_AUTO_UPDATE=""
+OLD_BRANCH=""; OLD_AUTO_UPDATE=""; OLD_APP_PORT=""
 if [[ -f "$STATE_FILE" ]]; then
   # shellcheck disable=SC1090
   OLD_ROLE="$(awk -F= '$1=="role"{print $2}' "$STATE_FILE")"
@@ -253,10 +257,34 @@ if [[ -f "$STATE_FILE" ]]; then
   OLD_ESP32_HOST="$(awk -F= '$1=="esp32_host"{print $2}' "$STATE_FILE")"
   OLD_BRANCH="$(awk -F= '$1=="branch"{print $2}' "$STATE_FILE")"
   OLD_AUTO_UPDATE="$(awk -F= '$1=="auto_update"{print $2}' "$STATE_FILE")"
+  OLD_APP_PORT="$(awk -F= '$1=="app_port"{print $2}' "$STATE_FILE")"
+fi
+# Installs from before app_port was saved: the service unit has the port.
+if [[ -z "$OLD_APP_PORT" && -f /etc/systemd/system/pax-app.service ]]; then
+  OLD_APP_PORT="$(awk -F= '$1=="Environment" && $2=="PORT"{print $3}' /etc/systemd/system/pax-app.service | tail -n1)"
 fi
 # A plain --update stays on the branch this Pi was installed from.
 [[ -n "$PAX_BRANCH" ]] || PAX_BRANCH="${OLD_BRANCH:-main}"
 [[ -n "$AUTO_UPDATE" ]] || AUTO_UPDATE="${OLD_AUTO_UPDATE:-0}"
+
+# Web app port. Keep the one this Pi already uses (PAX itself holds it during
+# an update). A new install takes 80 unless another program already listens
+# there: a Klipper printer's Pi runs Mainsail or Fluidd on 80.
+port_in_use() { ss -Hltn "sport = :$1" 2>/dev/null | grep -q .; }
+PORT_MOVED=0
+if [[ -z "$APP_PORT" ]]; then
+  if [[ "$OLD_APP_PORT" =~ ^[0-9]+$ ]]; then
+    APP_PORT="$OLD_APP_PORT"
+  else
+    APP_PORT=80
+    if port_in_use 80; then
+      APP_PORT=8080
+      while port_in_use "$APP_PORT" && (( APP_PORT < 8099 )); do APP_PORT=$((APP_PORT + 1)); done
+      PORT_MOVED=1
+      say "Port 80 is already used by another program on this Pi - PAX will use port $APP_PORT"
+    fi
+  fi
+fi
 # Installs from before these questions existed: the agent's motor.json knows
 # what the app picked, so show and default to that.
 if [[ -f "$MOTOR_CONF" && -z "$OLD_PULSE_DRIVE$OLD_SERVO_DRIVER" ]]; then
@@ -506,7 +534,11 @@ if [[ "$ROLE" == "server" ]]; then
   if [[ "$ACTION" == "update" && -n "$OLD_HOSTNAME" ]]; then
     HOSTNAME_NEW="$OLD_HOSTNAME"
   else
-    HOSTNAME_NEW="$(ask "Hostname for this server (slaves find it as <name>.local)" "${OLD_HOSTNAME:-pax-master}")"
+    # Port 80 taken (a Klipper printer's Pi runs Mainsail/Fluidd there): this
+    # machine already has a job and a name people use, so offer to keep it.
+    SUGGEST_HOST="pax-master"
+    [[ $PORT_MOVED -eq 1 && -n "$CUR_HOST" ]] && SUGGEST_HOST="${CUR_HOST,,}"
+    HOSTNAME_NEW="$(ask "Hostname for this server (slaves find it as <name>.local)" "${OLD_HOSTNAME:-$SUGGEST_HOST}")"
   fi
   [[ "$HOSTNAME_NEW" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] \
     || die "hostname must be lowercase letters, digits and dashes (e.g. pax-master)"
@@ -929,6 +961,7 @@ app_dir=$APP_DIR
 data_dir=$DATA_DIR
 branch=$PAX_BRANCH
 auto_update=$AUTO_UPDATE
+app_port=$APP_PORT
 installed_at=$(date -Iseconds)
 EOF
 chmod 644 "$STATE_FILE"
@@ -944,7 +977,12 @@ if [[ $HAS_APP -eq 1 ]]; then
     URL="http://$HOSTNAME_NEW.local"; [[ "$APP_PORT" != "80" ]] && URL="$URL:$APP_PORT"
     printf '%s\n' "${GREEN}${BOLD}Done.${RESET} Open the app from any device on the same Wi-Fi:"
     printf '\n    %s\n' "${BOLD}$URL${RESET}"
-    [[ -n "$IP" ]] && printf '    %s\n' "${DIM}or http://$IP${APP_PORT/#80/}${RESET}"
+    PORT_SUFFIX=""; [[ "$APP_PORT" != "80" ]] && PORT_SUFFIX=":$APP_PORT"
+    [[ -n "$IP" ]] && printf '    %s\n' "${DIM}or http://$IP$PORT_SUFFIX${RESET}"
+    if [[ $PORT_MOVED -eq 1 ]]; then
+      printf '\n%s\n' "Port 80 was already used by another program on this Pi (on a Klipper printer:"
+      printf '%s\n' "Mainsail or Fluidd), so PAX uses port $APP_PORT. That program is left as it was."
+    fi
     if [[ "$ROLE" == "server" ]]; then
       printf '\n%s\n' "This is the MASTER (server). No carousel is driven from here and its network is untouched."
       printf '%s\n' "Install each carousel as a SLAVE: run this same command on it, answer 2, and give"
