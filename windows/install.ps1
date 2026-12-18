@@ -26,9 +26,15 @@ param(
   [switch]$Yes,
   [string]$Repo = 'https://github.com/Swede-maker/paternoster-filament-storage.git',
   [string]$Branch = 'main',
-  [string]$InstallDir = 'C:\PAX'
+  [string]$InstallDir = 'C:\PAX',
+  # Set when this run was started by an older copy of the installer that had
+  # just downloaded this one (see "run the newest installer" below).
+  [switch]$Relaunched
 )
 $ErrorActionPreference = 'Stop'
+# What this script looked like when it started: the download below may
+# replace the very file that is running.
+$SelfHash = if ($PSCommandPath) { (Get-FileHash -Algorithm SHA256 $PSCommandPath).Hash } else { '' }
 $RawUrl = 'https://raw.githubusercontent.com/Swede-maker/paternoster-filament-storage/main/windows/install.ps1'
 
 # ---------------------------------------------------------------- elevation
@@ -196,6 +202,21 @@ try {
     Run 'git' @('clone', '--depth', '1', '--branch', $Branch, $Repo, $AppDir)
   }
 } catch { Die "could not download PAX: $_" }
+
+# ---------------------------------------------------------------- run the newest installer
+# PowerShell keeps running the copy of this script it started with, even when
+# the download above replaced the file. Without this, a change to the
+# installer (new shortcuts, a fix) only took effect on the update after.
+$NewInstaller = Join-Path $AppDir 'windows\install.ps1'
+if (-not $Relaunched -and $SelfHash -and (Test-Path $NewInstaller) -and
+    (Get-FileHash -Algorithm SHA256 $NewInstaller).Hash -ne $SelfHash) {
+  Say 'The installer itself was updated - continuing with the new version'
+  $again = @{ Port = $Port; Repo = $Repo; Branch = $Branch; InstallDir = $InstallDir; Relaunched = $true }
+  if ($NetworkMode) { $again.NetworkMode = $NetworkMode }
+  if ($Yes) { $again.Yes = $true }
+  & $NewInstaller @again
+  exit $LASTEXITCODE
+}
 
 # ---------------------------------------------------------------- data (never overwritten)
 $Db = Join-Path $DataDir 'paternoster.db'
