@@ -62,6 +62,11 @@ Every [release](https://github.com/Swede-maker/paternoster-filament-storage/rele
 has two downloads:
 
 - **PAX-Windows-Installer-<version>.zip** — unzip and double-click `Install-PAX.cmd`.
+  It asks whether to rename the PC to `pax-master`. **Yes** changes only the PC's
+  network name (after a restart), so slaves and ESP32s find it with no changes.
+  **No** keeps the name: then set every slave and ESP32 to `<pc-name>.local` or the
+  PC's IP address instead of `pax-master.local` (on an ESP32: *Master Pi hostname*
+  on its setup page). Answer **No** if a master Pi already uses `pax-master`.
 - **PAX-Linux-Installer-<version>.tar.gz** — `tar xzf` it, then `sudo ./setup.sh`.
 
 They run the same installers as the commands above. To publish a new release, push a

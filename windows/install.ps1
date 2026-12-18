@@ -301,11 +301,47 @@ New-NetFirewallRule -DisplayName "PAX slave sign-in (TCP $AgentPort)" -Group 'PA
 New-NetFirewallRule -DisplayName 'PAX name lookup (mDNS, UDP 5353)' -Group 'PAX' -Direction Inbound -Protocol UDP -LocalPort 5353 -Action Allow -Profile Any | Out-Null
 
 # ---------------------------------------------------------------- PC name
+# Is pax-master.local already another device (typically a master Pi)? Then a
+# second pax-master would make the name point at either of them.
+function Find-OtherPaxMaster {
+  try {
+    $found = @(Resolve-DnsName 'pax-master.local' -Type A -QuickTimeout -ErrorAction Stop |
+      Where-Object { $_.IPAddress } | ForEach-Object { $_.IPAddress })
+  } catch { return $null }
+  $mine = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object { $_.IPAddress })
+  $others = @($found | Where-Object { $mine -notcontains $_ })
+  if ($others.Count) { return $others[0] }
+  return $null
+}
+
 $renamed = $false
 if (-not $isUpdate -and $env:COMPUTERNAME -ne 'PAX-MASTER') {
+  $current = $env:COMPUTERNAME
+  $lower = $current.ToLower()
+  $otherMaster = Find-OtherPaxMaster
   Write-Host ''
-  Write-Host "This PC is called $env:COMPUTERNAME. Slaves look for the master as pax-master.local."
-  if (Ask-YesNo 'Rename this PC to pax-master? (takes effect after a restart)' (-not $Yes)) {
+  Write-Host 'Network name of this PC' -ForegroundColor White
+  Write-Host "  This PC is called $current on the network. Slave Pis and ESP32 carousels"
+  Write-Host '  look for the master as pax-master.local unless you tell them otherwise.'
+  Write-Host ''
+  Write-Host '  Y = rename this PC to pax-master (after a restart). Slaves and ESP32s find'
+  Write-Host '      it without any changes. Only the network name changes: your user'
+  Write-Host '      account, files and programs stay as they are. Anything that reaches'
+  Write-Host "      this PC by the name $current (shared folders, Remote Desktop, some"
+  Write-Host '      licenses) has to use pax-master instead.'
+  Write-Host "  N = keep the name $current. The app is then at http://$lower.local, and"
+  Write-Host "      every slave Pi or ESP32 must be set to $lower.local (or this PC's IP"
+  Write-Host '      address) instead of pax-master.local. On an ESP32 that is the field'
+  Write-Host '      "Master Pi hostname" on its setup page (Wi-Fi PAX-ESP32-xxxx).'
+  $default = -not $Yes
+  if ($otherMaster) {
+    Write-Host ''
+    Warn "Another device already answers as pax-master.local ($otherMaster), probably a master Pi."
+    Warn 'Two devices with that name would make it point at either of them: answer N.'
+    $default = $false
+  }
+  Write-Host ''
+  if (Ask-YesNo 'Rename this PC to pax-master?' $default) {
     try { Rename-Computer -NewName 'pax-master' -Force -WarningAction SilentlyContinue; $renamed = $true }
     catch { Warn "Could not rename the PC: $_" }
   }
@@ -376,6 +412,12 @@ Write-Host "  Logs:           $LogDir"
 Write-Host ''
 Write-Host '  Install each carousel Pi as a SLAVE pointing at this PC:'
 Write-Host "    sudo ./setup.sh --role slave --master $MasterName.local --ap-ssid $ApSsid --ap-psk $ApPsk ..."
+if ($MasterName -ne 'pax-master') {
+  Write-Host ''
+  Warn "This PC is not called pax-master. Slaves and ESP32s look for pax-master.local by"
+  Warn "default: set them to $MasterName.local or $ip instead. On an ESP32 that is the field"
+  Warn '"Master Pi hostname" on its setup page (Wi-Fi PAX-ESP32-xxxx).'
+}
 Write-Host ''
 Write-Host '  Update:     run Install-PAX.cmd again (Start menu > PAX > Update PAX)'
 Write-Host '  Uninstall:  Start menu > PAX > Uninstall PAX, or Settings > Apps > PAX'
