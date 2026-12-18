@@ -366,7 +366,10 @@ foreach ($pair in @(@('PAX App', 'run-app.ps1'), @('PAX Agent', 'run-agent.ps1')
 $menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\PAX'
 New-Item -ItemType Directory -Force -Path $menu | Out-Null
 $urlPort = if ($Port -eq 80) { '' } else { ":$Port" }
-$urlShortcut = "[InternetShortcut]`r`nURL=http://localhost$urlPort/`r`n"
+# The app's own icon instead of the browser's (windows\pax.ico, made from
+# public\icon.svg by scripts\make-windows-icon.mjs).
+$icon = Join-Path $AppDir 'windows\pax.ico'
+$urlShortcut = "[InternetShortcut]`r`nURL=http://localhost$urlPort/`r`nIconFile=$icon`r`nIconIndex=0`r`n"
 $urlShortcut | Set-Content -Path (Join-Path $menu 'Open PAX.url') -Encoding ascii
 # Public desktop = visible on the desktop of every user on this PC.
 $publicDesktop = [Environment]::GetFolderPath('CommonDesktopDirectory')
@@ -376,6 +379,7 @@ foreach ($pair in @(@('Update PAX', 'Install-PAX.cmd'), @('Uninstall PAX', 'Unin
   $lnk = $wsh.CreateShortcut((Join-Path $menu "$($pair[0]).lnk"))
   $lnk.TargetPath = Join-Path $AppDir "windows\$($pair[1])"
   $lnk.WorkingDirectory = Join-Path $AppDir 'windows'
+  $lnk.IconLocation = "$icon,0"
   $lnk.Save()
 }
 $uninstKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PAX'
@@ -385,6 +389,7 @@ foreach ($kv in @(
     @('DisplayName', 'PAX Paternoster (master)'),
     @('DisplayVersion', "$version"),
     @('Publisher', 'PAX'),
+    @('DisplayIcon', $icon),
     @('InstallLocation', $InstallDir),
     @('UninstallString', "`"$(Join-Path $AppDir 'windows\Uninstall-PAX.cmd')`""))) {
   New-ItemProperty -Path $uninstKey -Name $kv[0] -Value $kv[1] -PropertyType String -Force | Out-Null
