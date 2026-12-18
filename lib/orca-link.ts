@@ -88,6 +88,51 @@ export function loadedSlots(data: PersistedState, printer: Printer): LoadedSlot[
   })
 }
 
+export interface InventorySpool extends OrcaSpool {
+  /** storage: on a shelf (can be picked) · loaded: on a printer · hand: neither */
+  where: "storage" | "loaded" | "hand"
+  location: string
+}
+
+/**
+ * Every filament spool PAX knows, for the plugin's "All filament" list:
+ * spools in storage first with their shelf and slot, then the ones loaded on a
+ * printer, then the ones that are in neither (in someone's hand).
+ */
+export function inventoryList(data: PersistedState): InventorySpool[] {
+  const spools = data.spools ?? {}
+  const out: InventorySpool[] = []
+  const seen = new Set<string>()
+  for (const s of apiSpoolList({ nodes: data.nodes ?? [], spools })) {
+    if (seen.has(s.spoolId)) continue
+    seen.add(s.spoolId)
+    out.push({
+      spoolId: s.spoolId,
+      material: String(s.material),
+      brand: s.brand,
+      color: s.color,
+      colorName: s.colorName,
+      gramsRemaining: s.gramsRemaining,
+      capacity: s.capacity,
+      where: "storage",
+      location: s.location,
+    })
+  }
+  for (const printer of data.printers ?? []) {
+    for (const slot of loadedSlots(data, printer)) {
+      if (!slot.spool || seen.has(slot.spool.spoolId)) continue
+      seen.add(slot.spool.spoolId)
+      out.push({ ...slot.spool, where: "loaded", location: `Loaded · ${printer.name} ${slot.label}` })
+    }
+  }
+  for (const spool of Object.values(spools)) {
+    if (!spool || seen.has(spool.id)) continue
+    seen.add(spool.id)
+    out.push({ ...toOrcaSpool(spool), where: "hand", location: "Not in storage" })
+  }
+  return out
+}
+
 // ---------- Color science ----------
 
 function hexToRgb(hex: string): [number, number, number] | null {

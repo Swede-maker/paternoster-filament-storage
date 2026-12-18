@@ -10,7 +10,7 @@
  */
 
 export const ORCA_PLUGIN_FILENAME = "pax_filament.py"
-export const ORCA_PLUGIN_VERSION = "1.0.0"
+export const ORCA_PLUGIN_VERSION = "1.1.0"
 
 export function buildOrcaPlugin(baseUrl: string, token: string): string {
   const url = baseUrl.trim().replace(/\/+$/, "")
@@ -140,21 +140,33 @@ button:disabled{opacity:.5;cursor:default}
 .warn{color:#d97706;margin-top:4px}
 .err{color:#dc2626;margin:8px 0}
 .small{font-size:11px}
+input,select{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--orca-border);border-radius:6px;background:transparent;color:var(--orca-fg);font:inherit}
+select option{background:var(--orca-bg);color:var(--orca-fg)}
+.filters{display:none;flex-direction:column;gap:6px;margin-bottom:8px}
+.group{margin:10px 0 4px;font-weight:600}
+.item{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--orca-border)}
+.bar{height:4px;border-radius:2px;background:var(--orca-border);margin-top:3px}
+.bar i{display:block;height:100%;border-radius:2px;background:var(--orca-accent)}
 </style></head><body>
 <h2>PAX Filament</h2>
 <div class="muted small" id="who">Connecting...</div>
-<div class="tabs"><button id="t-loaded" class="on">Loaded</button><button id="t-match">Match colors</button></div>
+<div class="tabs"><button id="t-loaded" class="on">Loaded</button><button id="t-match">Match colors</button><button id="t-all">All filament</button></div>
+<div class="filters" id="filters"><input id="q" type="search" placeholder="Search color, brand, material, place..."><select id="mat"></select></div>
 <div id="out" class="muted">Loading...</div>
 <div id="actions" style="margin-top:8px;display:flex;gap:6px"></div>
 <script>
 var tab = "loaded", last = null, chosen = {};
+var all = [], allowPickAll = false, selected = {};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function hex(c){c=String(c||"");if(/^#[0-9a-f]{8}$/i.test(c))c=c.slice(0,7);return /^#[0-9a-f]{3,6}$/i.test(c)?c:"transparent";}
 function sw(c){return '<span class="sw" style="background:'+hex(c)+'"></span>';}
-function setTab(t){tab=t;document.getElementById("t-loaded").className=t==="loaded"?"on":"";document.getElementById("t-match").className=t==="match"?"on":"";refresh();}
+function setTab(t){tab=t;["loaded","match","all"].forEach(function(k){document.getElementById("t-"+k).className=t===k?"on":"";});document.getElementById("filters").style.display=t==="all"?"flex":"none";refresh();}
 function refresh(){document.getElementById("out").innerHTML='<span class="muted">Loading...</span>';document.getElementById("actions").innerHTML="";orca.postMessage({type:tab});}
 document.getElementById("t-loaded").onclick=function(){setTab("loaded");};
 document.getElementById("t-match").onclick=function(){setTab("match");};
+document.getElementById("t-all").onclick=function(){setTab("all");};
+document.getElementById("q").oninput=function(){drawAll();};
+document.getElementById("mat").onchange=function(){drawAll();};
 function head(m){var w=document.getElementById("who");if(m.pax&&m.pax.printer){w.textContent="Orca: "+(m.orcaPrinter||"-")+"  ->  PAX: "+m.pax.printer.name;}else{w.textContent="Orca: "+(m.orcaPrinter||"-");}}
 function renderError(m){document.getElementById("out").innerHTML='<div class="err">'+esc(m.pax&&m.pax.error||m.error||"Something went wrong.")+'</div>';var a=document.getElementById("actions");a.innerHTML='<button id="retry">Try again</button>';document.getElementById("retry").onclick=refresh;}
 function renderLoaded(m){
@@ -185,6 +197,48 @@ function renderMatch(m){
   document.getElementById("re").onclick=refresh;
   var b=document.getElementById("pick"); if(b){b.disabled=Object.keys(chosen).length===0;b.onclick=function(){var picks=Object.keys(chosen).map(function(k){return chosen[k];});b.disabled=true;b.textContent="Sending...";orca.postMessage({type:"pick",picks:picks});};}
 }
+function renderAll(m){
+  all=m.pax.spools||[]; allowPickAll=!!m.pax.allowPick;
+  var keep={}; all.forEach(function(s){if(selected[s.spoolId])keep[s.spoolId]=true;}); selected=keep;
+  var counts={}; all.forEach(function(s){var k=s.material||"Other";counts[k]=(counts[k]||0)+1;});
+  var sel=document.getElementById("mat"), was=sel.value;
+  var opts='<option value="">All materials ('+all.length+')</option>';
+  Object.keys(counts).sort().forEach(function(k){opts+='<option value="'+esc(k)+'">'+esc(k)+' ('+counts[k]+')</option>';});
+  sel.innerHTML=opts; if(was&&counts[was])sel.value=was;
+  drawAll();
+}
+function drawAll(){
+  var words=document.getElementById("q").value.toLowerCase().split(" ").filter(function(w){return w;});
+  var mat=document.getElementById("mat").value;
+  var list=all.filter(function(s){
+    if(mat&&(s.material||"Other")!==mat)return false;
+    var text=[s.colorName,s.color,s.material,s.brand,s.location].join(" ").toLowerCase();
+    return words.every(function(w){return text.indexOf(w)>=0;});
+  });
+  var groups={}; list.forEach(function(s){var k=s.material||"Other";(groups[k]=groups[k]||[]).push(s);});
+  var grams=list.reduce(function(t,s){return t+(s.gramsRemaining||0);},0);
+  var html='<div class="muted small">'+list.length+' spool'+(list.length===1?"":"s")+' &middot; '+(grams>=1000?(grams/1000).toFixed(1)+" kg":grams+" g")+'</div>';
+  Object.keys(groups).sort().forEach(function(k){
+    var g=groups[k].sort(function(a,b){return String(a.colorName||"").localeCompare(String(b.colorName||""));});
+    html+='<div class="group">'+esc(k)+' <span class="muted small">'+g.length+'</span></div>';
+    g.forEach(function(s){
+      var pick=allowPickAll&&s.where==="storage";
+      var full=s.capacity&&s.capacity>0?Math.max(0,Math.min(100,Math.round(100*s.gramsRemaining/s.capacity))):null;
+      html+='<label class="item">'+(pick?'<input type="checkbox" data-id="'+esc(s.spoolId)+'"'+(selected[s.spoolId]?" checked":"")+' style="width:auto">':"")+sw(s.color)+'<div class="grow"><div>'+esc(s.colorName||s.color)+(s.brand?' <span class="muted small">&middot; '+esc(s.brand)+'</span>':"")+'</div><div class="muted small">'+esc(s.location)+'</div>'+(full===null?"":'<div class="bar"><i style="width:'+full+'%"></i></div>')+'</div><div class="pct">'+s.gramsRemaining+' g</div></label>';
+    });
+  });
+  if(!all.length)html='<div class="muted">No filament in PAX yet.</div>';
+  else if(!list.length)html+='<div class="muted" style="margin-top:8px">Nothing matches.</div>';
+  var out=document.getElementById("out"); out.innerHTML=html;
+  out.querySelectorAll("input[type=checkbox]").forEach(function(c){c.onchange=function(){if(c.checked)selected[c.dataset.id]=true;else delete selected[c.dataset.id];drawActions();};});
+  drawActions();
+}
+function drawActions(){
+  var a=document.getElementById("actions"), n=Object.keys(selected).length;
+  a.innerHTML='<button id="re">Refresh</button>'+(allowPickAll?'<button class="primary" id="pickall"'+(n?"":" disabled")+'>Pick '+(n?n+" ":"")+'selected</button>':'<span class="muted small" style="align-self:center">Carousel picks are off in PAX.</span>');
+  document.getElementById("re").onclick=refresh;
+  var b=document.getElementById("pickall"); if(b){b.onclick=function(){var picks=Object.keys(selected).slice(0,16).map(function(id){return {spoolId:id,note:"From Orca"};});b.disabled=true;b.textContent="Sending...";selected={};orca.postMessage({type:"pick",picks:picks});};}
+}
 function renderPick(m){var a=document.getElementById("actions"); var r=m.pax; if(!r.ok){renderError(m);return;}
   var msg=r.queued+" spool"+(r.queued===1?"":"s")+" sent to PAX. Confirm the moves on the PAX screen.";
   if(r.skipped&&r.skipped.length){msg+=" "+r.skipped.length+" skipped: "+r.skipped.map(function(s){return s.reason;}).join(" ");}
@@ -192,7 +246,7 @@ function renderPick(m){var a=document.getElementById("actions"); var r=m.pax; if
 orca.onMessage(function(m){
   if(!m)return; head(m);
   if(m.error||(m.pax&&m.pax.ok===false)){renderError(m);return;}
-  if(m.type==="loaded")renderLoaded(m); else if(m.type==="match")renderMatch(m); else if(m.type==="pick")renderPick(m);
+  if(m.type==="loaded")renderLoaded(m); else if(m.type==="match")renderMatch(m); else if(m.type==="all")renderAll(m); else if(m.type==="pick")renderPick(m);
 });
 refresh();
 </script></body></html>"""
@@ -237,6 +291,8 @@ class PaxFilamentPanel(orca.script.ScriptPluginCapabilityBase):
         def work():
             if kind == "loaded":
                 res = _call("GET", "/api/orca/loaded?printer=" + urllib.parse.quote(printer_name))
+            elif kind == "all":
+                res = _call("GET", "/api/orca/inventory?printer=" + urllib.parse.quote(printer_name))
             elif kind == "match":
                 res = _call("POST", "/api/orca/match", {"printer": printer_name, "slots": slots})
             elif kind == "pick":
