@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Boxes, Check, Scale, Layers, Wrench, Cog } from "lucide-react"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -11,7 +11,29 @@ import { MotorDrivePicker } from "./motor-drive-picker"
 
 export function SetupWizard() {
   const { dispatch } = useStore()
-  const [draft, setDraft] = useState(() => makeDraft("paternoster"))
+  const [draft, setDraftState] = useState(() => makeDraft("paternoster"))
+  // Once the user has changed the layout, the platform default below must not
+  // overwrite it.
+  const touched = useRef(false)
+  const setDraft = (next: typeof draft) => {
+    touched.current = true
+    setDraftState(next)
+  }
+  // A Windows PC runs PAX without a carousel: start on Shelf storage there.
+  useEffect(() => {
+    let cancelled = false
+    fetch("/api/platform", { cache: "no-store" })
+      .then((r) => (r.ok ? (r.json() as Promise<{ platform?: string }>) : null))
+      .then((info) => {
+        if (!cancelled && !touched.current && info?.platform === "win32") setDraftState(makeDraft("shelf"))
+      })
+      .catch(() => {
+        // Unknown platform: keep the carousel default.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   // Which area this first unit belongs to. Filament is the classic flow;
   // hardware stores parts (bolts, nuts…) by count instead of spools.
   const [system, setSystem] = useState<SystemKind>("filament")
