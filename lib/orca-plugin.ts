@@ -1,7 +1,8 @@
 /**
  * Builds the single-file Orca Slicer plugin (`pax_filament.py`) with this PAX
- * install's LAN address and access key filled in. Generated in the browser so
- * the key is never served from a URL another device could fetch.
+ * install's LAN address and access key filled in. Generated in the browser for
+ * the first download; the installed plugin updates itself from
+ * /api/orca/plugin, which only answers callers that already have the key.
  *
  * The plugin follows Orca's Python plugin API: a script capability that opens
  * a docked HTML panel, reads the selected printer + filament slots through the
@@ -10,13 +11,13 @@
  */
 
 export const ORCA_PLUGIN_FILENAME = "pax_filament.py"
-export const ORCA_PLUGIN_VERSION = "1.2.0"
+export const ORCA_PLUGIN_VERSION = "1.3.0"
 
 export function buildOrcaPlugin(baseUrl: string, token: string): string {
   const url = baseUrl.trim().replace(/\/+$/, "")
   return PLUGIN_SOURCE.replace("__PAX_URL__", () => JSON.stringify(url))
     .replace("__PAX_TOKEN__", () => JSON.stringify(token))
-    .replace("__PAX_VERSION__", () => ORCA_PLUGIN_VERSION)
+    .replaceAll("__PAX_VERSION__", () => ORCA_PLUGIN_VERSION)
 }
 
 const PLUGIN_SOURCE = String.raw`# /// script
@@ -30,6 +31,7 @@ const PLUGIN_SOURCE = String.raw`# /// script
 # version = "__PAX_VERSION__"
 # ///
 import json
+import os
 import threading
 import urllib.error
 import urllib.parse
@@ -39,6 +41,7 @@ import orca
 
 PAX_URL = __PAX_URL__
 PAX_TOKEN = __PAX_TOKEN__
+PLUGIN_VERSION = "__PAX_VERSION__"
 
 
 def _call(method, path, body=None):
@@ -68,6 +71,54 @@ def _call(method, path, body=None):
             "ok": False,
             "error": "Can't reach PAX at " + PAX_URL + ". PAX only answers on your home network.",
         }
+
+
+def _plugin_file():
+    """Where this plugin is installed, so the Update button can replace it."""
+    candidates = []
+    try:
+        candidates.append(os.path.abspath(__file__))
+    except NameError:
+        pass
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        candidates.append(os.path.join(appdata, "OrcaSlicer", "orca_plugins", "pax_filament", "pax_filament.py"))
+    home = os.path.expanduser("~")
+    candidates.append(os.path.join(home, "Library", "Application Support", "OrcaSlicer", "orca_plugins", "pax_filament", "pax_filament.py"))
+    candidates.append(os.path.join(home, ".config", "OrcaSlicer", "orca_plugins", "pax_filament", "pax_filament.py"))
+    for path in candidates:
+        if path.endswith(".py") and os.path.isfile(path):
+            return path
+    return None
+
+
+def _self_update():
+    """Download the newest plugin from PAX and replace this file with it."""
+    res = _call("GET", "/api/orca/plugin?url=" + urllib.parse.quote(PAX_URL, safe=""))
+    if not res.get("ok"):
+        return res
+    source = res.get("source") or ""
+    version = res.get("version") or "?"
+    if "PAX Filament" not in source or "PAX_TOKEN" not in source:
+        return {"ok": False, "error": "PAX sent something that isn't the plugin. Nothing was changed."}
+    path = _plugin_file()
+    if not path:
+        return {"ok": False, "error": "Couldn't find where the plugin is installed. Download it from PAX instead."}
+    try:
+        compile(source, path, "exec")
+        tmp = path + ".new"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(source)
+        try:
+            if os.path.isfile(path + ".bak"):
+                os.remove(path + ".bak")
+            os.replace(path, path + ".bak")
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except Exception as err:
+        return {"ok": False, "error": "Couldn't save the update: %s" % err}
+    return {"ok": True, "version": version, "path": path}
 
 
 def _first(value):
@@ -153,9 +204,11 @@ select option{background:var(--orca-bg);color:var(--orca-fg)}
 .choose{cursor:pointer}
 .choose:hover{background:var(--orca-border)}
 .ordbar{position:sticky;bottom:0;background:var(--orca-bg);padding-top:8px}
+.upd{display:none;align-items:center;gap:8px;margin:8px 0;padding:8px;border:1px solid var(--orca-accent);border-radius:8px}
 </style></head><body>
 <h2>PAX Filament</h2>
 <div class="muted small" id="who">Connecting...</div>
+<div class="upd" id="upd"><div class="grow small" id="updtext"></div><button class="primary" id="updbtn">Update</button></div>
 <div class="tabs"><button id="t-loaded" class="on">Loaded</button><button id="t-match">Match colors</button><button id="t-all">All filament</button></div>
 <div class="filters" id="filters"><input id="q" type="search" placeholder="Search color, brand, material, place..."><select id="mat"></select></div>
 <div id="out" class="muted">Loading...</div>
@@ -163,7 +216,17 @@ select option{background:var(--orca-bg);color:var(--orca-fg)}
 <script>
 var tab = "loaded", last = null, chosen = {};
 var all = [], allowPickAll = false, selected = {};
-var order = {}, picking = null, lastLoaded = null;
+var order = {}, picking = null, lastLoaded = null, updated = false;
+function newer(a,b){a=String(a||"").split(".");b=String(b||"").split(".");for(var i=0;i<3;i++){var x=parseInt(a[i]||"0",10)||0,y=parseInt(b[i]||"0",10)||0;if(x!==y)return x>y;}return false;}
+function checkUpdate(m){if(updated||!m.pax||!m.pax.pluginVersion||!newer(m.pax.pluginVersion,m.pluginVersion))return;
+  document.getElementById("updtext").textContent="Plugin "+m.pax.pluginVersion+" is available (you have "+m.pluginVersion+").";
+  var b=document.getElementById("updbtn"); b.style.display=""; b.disabled=false; b.textContent="Update";
+  document.getElementById("upd").style.display="flex";}
+function renderUpdate(m){var r=m.pax||{}, b=document.getElementById("updbtn"), t=document.getElementById("updtext");
+  document.getElementById("upd").style.display="flex";
+  if(!r.ok){t.innerHTML='<span class="err">'+esc(r.error||"Update failed.")+'</span>';b.disabled=false;b.textContent="Try again";return;}
+  updated=true; b.style.display="none"; t.textContent="Updated to "+r.version+". Restart Orca to use the new version.";}
+document.getElementById("updbtn").onclick=function(){var b=this;b.disabled=true;b.textContent="Updating...";orca.postMessage({type:"update"});};
 function orderCount(){return Object.keys(order).length;}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function hex(c){c=String(c||"");if(/^#[0-9a-f]{8}$/i.test(c))c=c.slice(0,7);return /^#[0-9a-f]{3,6}$/i.test(c)?c:"transparent";}
@@ -282,7 +345,9 @@ function renderPick(m){var a=document.getElementById("actions"); var r=m.pax; if
   if(r.skipped&&r.skipped.length){msg+=" "+r.skipped.length+" skipped: "+r.skipped.map(function(s){return s.reason;}).join(" ");}
   a.innerHTML='<div class="muted grow">'+esc(msg)+'</div><button id="re">Refresh</button>';document.getElementById("re").onclick=refresh;}
 orca.onMessage(function(m){
-  if(!m)return; head(m);
+  if(!m)return;
+  if(m.type==="update"){renderUpdate(m);return;}
+  head(m); checkUpdate(m);
   if(m.error||(m.pax&&m.pax.ok===false)){renderError(m);return;}
   if(m.type==="loaded")renderLoaded(m); else if(m.type==="match")renderMatch(m); else if(m.type==="all")renderAll(m); else if(m.type==="pick"||m.type==="order")renderPick(m);
 });
@@ -335,11 +400,14 @@ class PaxFilamentPanel(orca.script.ScriptPluginCapabilityBase):
                 res = _call("POST", "/api/orca/match", {"printer": printer_name, "slots": slots})
             elif kind == "order":
                 res = _call("POST", "/api/orca/order", {"printer": printer_name, "items": msg.get("items") or []})
+            elif kind == "update":
+                self._post({"type": "update", "pax": _self_update()})
+                return
             elif kind == "pick":
                 res = _call("POST", "/api/orca/pick", {"printer": printer_name, "picks": msg.get("picks") or []})
             else:
                 return
-            self._post({"type": kind, "orcaPrinter": printer_name, "orca": slots, "pax": res})
+            self._post({"type": kind, "orcaPrinter": printer_name, "orca": slots, "pax": res, "pluginVersion": PLUGIN_VERSION})
 
         threading.Thread(target=work, daemon=True).start()
 

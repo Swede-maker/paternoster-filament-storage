@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server"
 import { loadSystemState } from "@/app/actions/system-state"
 import { inventoryList, loadedSlots, printerSummaries, resolvePrinter } from "@/lib/orca-link"
 import { authorizeOrca } from "@/lib/server/orca-auth"
+import { ORCA_PLUGIN_VERSION } from "@/lib/orca-plugin"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -23,6 +24,7 @@ export async function GET(req: NextRequest) {
   if (!printer) {
     return Response.json({
       ok: true,
+      pluginVersion: ORCA_PLUGIN_VERSION,
       printer: null,
       printers: printerSummaries(auth.data, auth.addon),
       message: name
@@ -32,6 +34,7 @@ export async function GET(req: NextRequest) {
   }
   return Response.json({
     ok: true,
+    pluginVersion: ORCA_PLUGIN_VERSION,
     printer: { id: printer.id, name: printer.name },
     allowPick: auth.addon.allowPick,
     slots: loadedSlots(auth.data, printer),
