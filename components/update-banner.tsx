@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useServerInfo } from "@/lib/use-server-info"
 import { CheckCircle2, Loader2, TriangleAlert, X } from "lucide-react"
 import { BUILD_ID } from "@/lib/build-id"
 import { cn } from "@/lib/utils"
@@ -80,6 +81,7 @@ export function UpdateBanner() {
   const [phase, setPhase] = useState<UpdateStatus["phase"] | null>(null)
   const [offline, setOffline] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const machine = useServerInfo()?.platform === "win32" ? "PC" : "Pi"
 
   useEffect(() => {
     let cancelled = false
@@ -176,7 +178,7 @@ export function UpdateBanner() {
             ? `You can use the app again.${marker.installed ? ` Installed: ${marker.installed}` : ""}`
             : marker.outcome === "failed"
               ? "Open Settings → Update to see what went wrong and try again."
-              : "It has been running for over an hour. Check that the Pi is on, then look in Settings → Update."}
+              : `It has been running for over an hour. Check that the ${machine} is on, then look in Settings → Update.`}
         </p>
         <button
           type="button"
@@ -211,7 +213,7 @@ export function UpdateBanner() {
       <Loader2 className="mt-0.5 h-6 w-6 shrink-0 animate-spin text-warning" aria-hidden />
       <div className="min-w-0 flex-1 text-sm leading-relaxed">
         <p className="text-base font-bold text-warning">
-          Updating — do not use the app or turn off the Pi
+          Updating — do not use the app or turn off the {machine}
           {/* Not announced every second by screen readers. */}
           <span className="ml-2 font-mono text-sm font-medium" aria-hidden>
             {clock}

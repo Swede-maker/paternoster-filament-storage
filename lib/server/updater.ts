@@ -13,13 +13,19 @@ const exec = promisify(execFile)
  * (a) asks git what the remote has, and (b) writes `update.request` into the
  * data directory. `pax-update.path` (installed by setup.sh) starts a root
  * service that pulls, rebuilds, restarts the app and logs to `update.log`.
+ *
+ * On a Windows PC (windows/install.ps1) the app also writes `update.request`
+ * and then starts the "PAX Update" scheduled task, which runs
+ * windows/update.ps1: same log and result files, same phases.
  */
 
 export type UpdateCommit = { hash: string; subject: string; date: string }
 
 export type UpdateStatus = {
-  /** False when not running from the Pi installer (dev, Vercel, zip). */
+  /** False when not running from the Pi or Windows installer (dev, Vercel, zip). */
   available: boolean
+  /** Installed on a Windows PC (wording in the UI: "PC" instead of "Pi"). */
+  windows?: boolean
   reason?: string
   /** Build the server is RUNNING; `current` is only what is checked out. */
   build: string
@@ -38,6 +44,9 @@ export type UpdateStatus = {
 }
 
 const APP_DIR = process.cwd()
+const IS_WINDOWS = process.platform === "win32"
+/** Scheduled task installed by windows/install.ps1 (overridable for tests). */
+const WINDOWS_TASK = process.env.PAX_UPDATE_TASK || "PAX Update"
 const UPDATER_BIN = "/usr/local/sbin/pax-update"
 /** Written by setup.sh; the fallback when the service env has no PAX_* vars. */
 const INSTALL_STATE = "/etc/pax-install.conf"
@@ -85,7 +94,10 @@ const LOG_FILE = () => path.join(DATA_DIR, "update.log")
 const RESULT_FILE = () => path.join(DATA_DIR, "update.result")
 
 async function git(args: string[], timeout = 15_000): Promise<string> {
-  const { stdout } = await exec("git", ["-C", APP_DIR, ...args], { timeout, encoding: "utf8" })
+  // On Windows the app runs as SYSTEM and the checkout belongs to
+  // Administrators: without this git stops with "dubious ownership".
+  const safe = IS_WINDOWS ? ["-c", "safe.directory=*"] : []
+  const { stdout } = await exec("git", [...safe, "-C", APP_DIR, ...args], { timeout, encoding: "utf8" })
   return stdout.trim()
 }
 
@@ -106,9 +118,27 @@ async function exists(p: string): Promise<boolean> {
   }
 }
 
+/** Exit code 0 = the task exists (the text output is in the PC's language). */
+async function windowsTaskExists(): Promise<boolean> {
+  try {
+    await exec("schtasks.exe", ["/Query", "/TN", WINDOWS_TASK], { timeout: 10_000, windowsHide: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function installedOnPi(): Promise<string | undefined> {
-  if (process.platform === "win32") {
-    return "On Windows, update by double-clicking Install-PAX.cmd again (or Start menu: PAX > Update). Your data is backed up first."
+  if (IS_WINDOWS) {
+    await resolveInstall()
+    if (!DATA_DIR) {
+      return "This copy of the app was not installed by the Windows installer, so it can't update itself. Run Install-PAX.cmd to install it."
+    }
+    if (!(await windowsTaskExists())) {
+      return "Updating from here needs the PAX updater, which this PC doesn't have yet. Run Start menu > PAX > Update PAX once; it adds the updater and from then on updates start from here."
+    }
+    if (!(await exists(path.join(APP_DIR, ".git")))) return "The app directory is not a git checkout."
+    return undefined
   }
   await resolveInstall()
   if (!DATA_DIR) {
@@ -212,10 +242,15 @@ async function readProgress(): Promise<Pick<UpdateStatus, "phase" | "startedAt" 
     // A run cut short by a crash or power loss never writes update.result, so
     // without this check the panel would show "Updating" forever.
     if (await updaterStillRunning()) return { phase: "running", startedAt, log }
+    // The updater may have finished between reading the files above and
+    // asking whether it still runs (that check takes a moment on Windows).
+    const [lateLog, late] = await Promise.all([readTail(LOG_FILE()), readTail(RESULT_FILE(), 200)])
+    if (late.startsWith("ok")) return { phase: "done", startedAt, finishedAt: late.split(" ")[1]?.trim(), log: lateLog }
+    if (late.startsWith("failed")) return { phase: "failed", startedAt, finishedAt: late.split(" ")[2]?.trim(), log: lateLog }
     return {
       phase: "failed",
       startedAt,
-      log: log + "\n==> This update was interrupted (the Pi restarted or the updater stopped). Start it again with Check for updates.\n",
+      log: log + "\n==> This update was interrupted (the Pi or PC restarted, or the updater stopped). Start it again with Check for updates.\n",
     }
   }
   return { phase: "idle", log }
@@ -223,7 +258,30 @@ async function readProgress(): Promise<Pick<UpdateStatus, "phase" | "startedAt" 
 
 const STALE_LOG_MS = 30 * 60_000
 
+async function windowsTaskRunning(): Promise<boolean | undefined> {
+  try {
+    const { stdout } = await exec(
+      "powershell.exe",
+      ["-NoProfile", "-Command", `(Get-ScheduledTask -TaskName '${WINDOWS_TASK}' -ErrorAction Stop).State`],
+      { timeout: 15_000, encoding: "utf8", windowsHide: true },
+    )
+    return stdout.trim() === "Running"
+  } catch {
+    return undefined
+  }
+}
+
 async function updaterStillRunning(): Promise<boolean> {
+  if (IS_WINDOWS) {
+    const running = await windowsTaskRunning()
+    if (running !== undefined) return running
+    try {
+      const { mtimeMs } = await fs.stat(LOG_FILE())
+      return Date.now() - mtimeMs < STALE_LOG_MS
+    } catch {
+      return false
+    }
+  }
   try {
     const { stdout } = await exec("systemctl", ["is-active", "pax-update.service"], { timeout: 5_000, encoding: "utf8" })
     return /^(active|activating|reloading)/.test(stdout.trim())
@@ -245,7 +303,7 @@ export async function getUpdateStatus(opts: { check?: boolean; force?: boolean }
   const reason = await installedOnPi()
   const progress = await readProgress()
   if (reason) {
-    return { available: false, reason, build: BUILD_ID, behind: 0, newCommits: [], ...progress }
+    return { available: false, windows: IS_WINDOWS, reason, build: BUILD_ID, behind: 0, newCommits: [], ...progress }
   }
 
   let current: UpdateCommit | undefined
@@ -258,6 +316,7 @@ export async function getUpdateStatus(opts: { check?: boolean; force?: boolean }
   const check = opts.check ? await checkRemote(!!opts.force) : lastCheck
   return {
     available: true,
+    windows: IS_WINDOWS,
     build: BUILD_ID,
     current,
     remote: check?.remote ?? null,
@@ -282,6 +341,17 @@ export async function requestUpdate(): Promise<{ ok: true } | { ok: false; error
     await fs.rm(RESULT_FILE(), { force: true })
     await fs.writeFile(REQUEST_FILE(), new Date().toISOString() + "\n")
     lastCheck = undefined
+    if (IS_WINDOWS) {
+      // No file watcher on Windows: start the updater task directly. It runs
+      // on its own, so it survives the installer stopping this app.
+      try {
+        await exec("schtasks.exe", ["/Run", "/TN", WINDOWS_TASK], { timeout: 15_000, windowsHide: true })
+      } catch (err) {
+        await fs.rm(REQUEST_FILE(), { force: true })
+        const msg = err instanceof Error ? err.message.split("\n")[0] : ""
+        return { ok: false, error: `Could not start the PAX updater task. ${msg}`.trim() }
+      }
+    }
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not write the update request" }

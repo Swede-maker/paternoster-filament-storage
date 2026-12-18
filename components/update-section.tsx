@@ -91,7 +91,7 @@ export function UpdateSection() {
           {data.reason?.startsWith("The app is not running from a Pi") &&
             " Install on a Raspberry Pi with the one-line installer to update from here."}
         </p>
-        <SshUpdateCommand />
+        {!data.windows && <SshUpdateCommand />}
       </div>
     )
   }
@@ -169,8 +169,8 @@ export function UpdateSection() {
           </ul>
           <p className="text-xs text-muted-foreground text-pretty">
             Downloads the newest code, rebuilds the app and restarts it. Your filaments, shelves, storage units and
-            settings are kept, and a backup of the database is made first. Takes 5–15 minutes on a Pi 4; the app is
-            offline while it rebuilds.
+            settings are kept, and a backup of the database is made first. Takes{" "}
+            {data!.windows ? "a few minutes" : "5–15 minutes on a Pi 4"}; the app is offline while it rebuilds.
           </p>
         </div>
       )}
@@ -192,7 +192,7 @@ export function UpdateSection() {
         </p>
       )}
 
-      <SshUpdateCommand />
+      {!data?.windows && <SshUpdateCommand />}
     </div>
   )
 }
@@ -270,13 +270,15 @@ function UpdateProgress({ status, busy, offline }: { status?: UpdateStatus; busy
   const offlineFor = offlineSince ? Math.max(0, Math.floor((now - offlineSince) / 1000)) : 0
   const offlineClock = `${Math.floor(offlineFor / 60)}:${String(offlineFor % 60).padStart(2, "0")}`
 
+  const windows = status?.windows === true
+  const machine = windows ? "PC" : "Pi"
   let headline: string
   let icon: React.ReactNode
   if (offline && busy) {
-    headline = `Rebuilding on the Pi — the app is offline (${offlineClock}). This page reconnects by itself.`
+    headline = `Rebuilding on the ${machine} — the app is offline (${offlineClock}). This page reconnects by itself.`
     icon = <Loader2 className="h-4 w-4 animate-spin text-primary" />
   } else if (busy) {
-    headline = phase === "requested" ? "Starting the updater…" : "Updating — please keep the Pi powered."
+    headline = phase === "requested" ? "Starting the updater…" : `Updating — please keep the ${machine} powered.`
     icon = <Loader2 className="h-4 w-4 animate-spin text-primary" />
   } else if (phase === "done") {
     headline = `Updated ${relative(status?.finishedAt)}.`
@@ -293,15 +295,25 @@ function UpdateProgress({ status, busy, offline }: { status?: UpdateStatus; busy
       </p>
       {offline && busy && (
         <p className="text-xs text-muted-foreground text-pretty">
-          The updater stops the app while it builds, so there is no progress to show here. That usually takes 5–15
-          minutes on a Pi 4. To follow it live, run{" "}
-          <code className="rounded bg-muted px-1 font-mono">tail -f /var/lib/pax/update.log</code> over SSH.
+          The updater stops the app while it builds, so there is no progress to show here.{" "}
+          {windows ? (
+            <>
+              That usually takes a few minutes. To follow it live, open{" "}
+              <code className="rounded bg-muted px-1 font-mono">C:\ProgramData\PAX\data\update.log</code> on the PC.
+            </>
+          ) : (
+            <>
+              That usually takes 5–15 minutes on a Pi 4. To follow it live, run{" "}
+              <code className="rounded bg-muted px-1 font-mono">tail -f /var/lib/pax/update.log</code> over SSH.
+            </>
+          )}
         </p>
       )}
       {stuck && (
         <p className="text-xs text-muted-foreground text-pretty">
-          Nothing has started yet. The updater service may be missing on this Pi — run the one-line installer over SSH
-          once; it adds the updater and future updates work from here.
+          {windows
+            ? "Nothing has started yet. Run Start menu > PAX > Update PAX on the PC once; it repairs the updater and future updates work from here."
+            : "Nothing has started yet. The updater service may be missing on this Pi — run the one-line installer over SSH once; it adds the updater and future updates work from here."}
         </p>
       )}
       {status?.log && (

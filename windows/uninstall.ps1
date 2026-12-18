@@ -46,7 +46,7 @@ if (-not $RemoveData -and -not $Yes) {
 }
 
 Say 'Stopping PAX'
-foreach ($t in 'PAX App', 'PAX Agent') {
+foreach ($t in 'PAX App', 'PAX Agent', 'PAX Update') {
   if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
     Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $t -Confirm:$false

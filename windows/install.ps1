@@ -5,7 +5,8 @@
 #   irm https://raw.githubusercontent.com/Swede-maker/paternoster-filament-storage/main/windows/install.ps1 | iex
 #
 # Running it again on an installed PC updates it (code + build) and keeps your
-# data. Your database lives in %ProgramData%\PAX\data and a copy is put in
+# data. The app can do the same by itself: Settings > Update runs this through
+# the "PAX Update" task (windows\update.ps1). Your database lives in %ProgramData%\PAX\data and a copy is put in
 # %ProgramData%\PAX\data\backups before every update (the five newest are kept).
 #
 # Network behaviour is chosen automatically every 15 s (see run-agent.ps1):
@@ -66,6 +67,10 @@ $ToolsDir = Join-Path $InstallDir 'tools'
 $VenvDir = Join-Path $InstallDir 'venv'
 $AgentPort = 8765
 $TaskNames = @('PAX App', 'PAX Agent')
+$PnpmStore = Join-Path $ToolsDir 'pnpm-store'
+# git refuses a repository owned by another account ("dubious ownership"). The
+# app folder belongs to Administrators, and updates from the app run as SYSTEM.
+$GitSafe = @('-c', 'safe.directory=*')
 
 function Say($m) { Write-Host "==> $m" -ForegroundColor Cyan }
 function Warn($m) { Write-Host "!!  $m" -ForegroundColor Yellow }
@@ -114,11 +119,16 @@ if ($isUpdate) {
 if (-not $NetworkMode) { $NetworkMode = 'auto' }
 
 # ---------------------------------------------------------------- prerequisites
-if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
-  Die 'winget is missing. Install "App Installer" from the Microsoft Store, then run this again.'
+# winget is only needed to install something that is missing. It is not there
+# at all for SYSTEM, which runs the updates started from the app.
+function Need-Winget {
+  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+    Die 'winget is missing. Install "App Installer" from the Microsoft Store, then run this again.'
+  }
 }
 function Ensure-Package($id, $testCmd) {
   if (Get-Command $testCmd -ErrorAction SilentlyContinue) { return }
+  Need-Winget
   Say "Installing $id"
   Run 'winget' @('install', '-e', '--id', $id, '--silent', '--scope', 'machine', '--accept-package-agreements', '--accept-source-agreements')
   Refresh-Path
@@ -129,6 +139,7 @@ Ensure-Package 'OpenJS.NodeJS.LTS' 'node'
 $nodeVer = (& node -v) -replace '^v', ''
 if ([version]$nodeVer -lt [version]'20.9.0') {
   Say "Node.js $nodeVer is too old - upgrading to the current LTS"
+  Need-Winget
   Run 'winget' @('upgrade', '-e', '--id', 'OpenJS.NodeJS.LTS', '--silent', '--accept-package-agreements', '--accept-source-agreements')
   Refresh-Path
 }
@@ -149,8 +160,10 @@ function Find-Python {
   }
   return $null
 }
-$BasePython = Find-Python
-if (-not $BasePython) {
+# Only needed to create the agent's venv; an existing one is reused.
+$BasePython = if (Test-Path (Join-Path $VenvDir 'Scripts\python.exe')) { $null } else { Find-Python }
+if (-not $BasePython -and -not (Test-Path (Join-Path $VenvDir 'Scripts\python.exe'))) {
+  Need-Winget
   Say 'Installing Python 3.12'
   Run 'winget' @('install', '-e', '--id', 'Python.Python.3.12', '--silent', '--scope', 'machine', '--accept-package-agreements', '--accept-source-agreements')
   Refresh-Path
@@ -194,8 +207,8 @@ if (-not $Port) {
 try {
   if (Test-Path (Join-Path $AppDir '.git')) {
     Say "Downloading the latest version ($Branch)"
-    Run 'git' @('-C', $AppDir, 'fetch', '--depth', '1', 'origin', $Branch)
-    Run 'git' @('-C', $AppDir, 'reset', '--hard', 'FETCH_HEAD')
+    Run 'git' ($GitSafe + @('-C', $AppDir, 'fetch', '--depth', '1', 'origin', $Branch))
+    Run 'git' ($GitSafe + @('-C', $AppDir, 'reset', '--hard', 'FETCH_HEAD'))
   } else {
     if (Test-Path $AppDir) { Move-Item $AppDir "$AppDir.old-$(Get-Date -Format yyyyMMdd-HHmmss)" }
     Say "Downloading PAX into $AppDir"
@@ -241,7 +254,9 @@ if (Test-Path $Db) {
 try {
   Say 'Installing app dependencies (a few minutes the first time)'
   $env:CI = 'true'
-  Run $Pnpm @('install', '--frozen-lockfile', '--config.confirmModulesPurge=false', '--reporter=append-only') $AppDir
+  # A fixed store: the default one is per account, and updates from the app run
+  # as SYSTEM. Switching store relinks node_modules once (no questions asked).
+  Run $Pnpm @('install', '--frozen-lockfile', '--store-dir', $PnpmStore, '--config.confirmModulesPurge=false', '--reporter=append-only') $AppDir
 
   Say 'Building the app'
   $nextDir = Join-Path $AppDir '.next'
@@ -382,6 +397,15 @@ foreach ($pair in @(@('PAX App', 'run-app.ps1'), @('PAX Agent', 'run-agent.ps1')
   Register-ScheduledTask -TaskName $pair[0] -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
   Start-ScheduledTask -TaskName $pair[0]
 }
+# "Update now" in the app starts this task (no trigger of its own). Not
+# registered again while it is the one running this installer.
+if (-not $env:PAX_UPDATE_RUNNING -or -not (Get-ScheduledTask -TaskName 'PAX Update' -ErrorAction SilentlyContinue)) {
+  $updScript = Join-Path $AppDir 'windows\update.ps1'
+  $updAction = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$updScript`""
+  $updSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
+  Register-ScheduledTask -TaskName 'PAX Update' -Action $updAction -Principal $principal -Settings $updSettings -Force | Out-Null
+}
 
 # ---------------------------------------------------------------- Start menu + Apps list
 $menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\PAX'
@@ -405,7 +429,7 @@ foreach ($pair in @(@('Update PAX', 'Install-PAX.cmd'), @('Uninstall PAX', 'Unin
 }
 $uninstKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PAX'
 New-Item -Path $uninstKey -Force | Out-Null
-$version = try { (& git -C $AppDir rev-parse --short HEAD 2>$null) } catch { 'latest' }
+$version = try { (& git @GitSafe -C $AppDir rev-parse --short HEAD 2>$null) } catch { 'latest' }
 foreach ($kv in @(
     @('DisplayName', 'PAX Paternoster (master)'),
     @('DisplayVersion', "$version"),
@@ -445,7 +469,7 @@ if ($MasterName -ne 'pax-master') {
   Warn '"Master Pi hostname" on its setup page (Wi-Fi PAX-ESP32-xxxx).'
 }
 Write-Host ''
-Write-Host '  Update:     run Install-PAX.cmd again (Start menu > PAX > Update PAX)'
+Write-Host '  Update:     Settings > Update in the app, or Start menu > PAX > Update PAX'
 Write-Host '  Uninstall:  Start menu > PAX > Uninstall PAX, or Settings > Apps > PAX'
 if ($renamed) { Write-Host ''; Warn 'Restart the PC so the new name pax-master takes effect.' }
 Write-Host ''
