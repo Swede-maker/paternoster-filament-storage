@@ -21,6 +21,7 @@ import type { TopArea } from "@/lib/types"
 import { getDryers, timerStatus } from "@/lib/dryers"
 import { useEffect, useState } from "react"
 import { useUpdateAvailable } from "@/lib/use-update-available"
+import { useServerInfo } from "@/lib/use-server-info"
 
 type NavBadge = { count: number; tone: "warning" | "info" | "primary" }
 type NavItem = { id: NavTab; label: string; icon: typeof Home; badges?: NavBadge[] }
@@ -179,8 +180,34 @@ export function BottomNav({
         })}
       </nav>
 
-      {/* Version footnote — desktop only; it just wastes width on a phone. */}
-      <div className="hidden shrink-0 text-xs text-muted-foreground lg:block">PAX Storage System</div>
+      {/* Where other devices open the app — desktop only; it just wastes width on a phone. */}
+      <AppAddress />
     </footer>
+  )
+}
+
+/**
+ * The address to type on a phone or another computer: this server's network
+ * IP plus the port the browser is using now. Falls back to the product name
+ * when the server can't tell its address.
+ */
+function AppAddress() {
+  const address = useServerInfo()?.address
+  const [port, setPort] = useState("")
+  useEffect(() => setPort(window.location.port), [])
+  const url = address ? `http://${address}${port && port !== "80" ? `:${port}` : ""}` : null
+  return (
+    <div
+      className="hidden shrink-0 text-xs text-muted-foreground lg:block"
+      title={url ? "Open PAX on a phone or another computer at this address" : undefined}
+    >
+      {url ? (
+        <>
+          PAX at <span className="select-all font-mono text-foreground">{url.replace(/^http:\/\//, "")}</span>
+        </>
+      ) : (
+        "PAX Storage System"
+      )}
+    </div>
   )
 }
