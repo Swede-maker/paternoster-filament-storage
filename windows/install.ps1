@@ -133,7 +133,10 @@ function Find-Python {
   foreach ($c in @(@('py', '-3'), @('python'))) {
     if (-not (Get-Command $c[0] -ErrorAction SilentlyContinue)) { continue }
     try {
-      $argv = @($c | Select-Object -Skip 1) + @('-c', 'import sys;print(sys.executable);print("%d.%d"%sys.version_info[:2])')
+      # No quote characters in the code: Windows PowerShell 5.1 drops embedded
+      # double quotes when it passes arguments to a native program, which
+      # turned this into a syntax error and made every Python look missing.
+      $argv = @($c | Select-Object -Skip 1) + @('-c', 'import sys;print(sys.executable);print(*sys.version_info[:2],sep=chr(46))')
       $out = & $c[0] @argv 2>$null
       if ($LASTEXITCODE -eq 0 -and $out.Count -ge 2 -and $out[0] -notmatch 'WindowsApps' -and [version]$out[1] -ge [version]'3.9') { return $out[0] }
     } catch { }
