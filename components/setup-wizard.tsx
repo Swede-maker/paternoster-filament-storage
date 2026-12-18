@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { Boxes, Check, Scale, Layers, Wrench, Cog } from "lucide-react"
+import { Boxes, Check, Scale, Layers, Wrench, Cog, Info } from "lucide-react"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import type { MotorMode, PulseDrive, SystemKind } from "@/lib/types"
@@ -15,6 +15,8 @@ export function SetupWizard() {
   // Once the user has changed the layout, the platform default below must not
   // overwrite it.
   const touched = useRef(false)
+  // "win32", "linux", ... or null until the server has answered.
+  const [platform, setPlatform] = useState<string | null>(null)
   const setDraft = (next: typeof draft) => {
     touched.current = true
     setDraftState(next)
@@ -25,7 +27,9 @@ export function SetupWizard() {
     fetch("/api/platform", { cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<{ platform?: string }>) : null))
       .then((info) => {
-        if (!cancelled && !touched.current && info?.platform === "win32") setDraftState(makeDraft("shelf"))
+        if (cancelled) return
+        setPlatform(info?.platform ?? null)
+        if (!touched.current && info?.platform === "win32") setDraftState(makeDraft("shelf"))
       })
       .catch(() => {
         // Unknown platform: keep the carousel default.
@@ -129,7 +133,25 @@ export function SetupWizard() {
           </div>
         </div>
 
-        <StorageLayoutEditor draft={draft} onChange={setDraft} />
+        <StorageLayoutEditor
+          draft={draft}
+          onChange={setDraft}
+          typeNotice={
+            platform === "win32" && draft.nodeType === "paternoster" ? (
+              <div role="note" className="flex items-start gap-3 rounded-xl border border-warning/50 bg-warning/10 p-3">
+                <Info className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden />
+                <div className="text-sm leading-relaxed">
+                  <p className="font-semibold text-foreground">A carousel needs GPIO pins</p>
+                  <p className="text-muted-foreground text-pretty">
+                    The motors and shelf sensors are wired to GPIO pins, like the ones on a Raspberry Pi. Most Windows
+                    PCs don&apos;t have them, so this PC can&apos;t drive a carousel itself. Choose Shelf storage or
+                    Library here, and add carousels later with a Raspberry Pi or ESP32 as a slave.
+                  </p>
+                </div>
+              </div>
+            ) : undefined
+          }
+        />
 
         {/* Motor drive (carousel only): what the Pi agent should initialise. */}
         {!isManual && (

@@ -193,10 +193,13 @@ export function StorageLayoutEditor({
   draft,
   onChange,
   allowTypeChange = true,
+  typeNotice,
 }: {
   draft: StorageDraft
   onChange: (d: StorageDraft) => void
   allowTypeChange?: boolean
+  /** Shown right under the storage type choices, e.g. a platform warning. */
+  typeNotice?: React.ReactNode
 }) {
   const limit = LIMITS[draft.nodeType]
   const isShelf = draft.nodeType === "shelf"
@@ -267,6 +270,8 @@ export function StorageLayoutEditor({
           })}
         </div>
       )}
+
+      {allowTypeChange && typeNotice}
 
       {allowTypeChange && draft.nodeType === "paternoster" && (
         <div>
