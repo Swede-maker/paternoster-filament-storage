@@ -28,7 +28,11 @@ while ($true) {
   Rotate-Log
   Write-Log "starting web app on port $($cfg.appPort)"
   # cmd does the redirection so node's output lands in the log as plain bytes.
-  & cmd.exe /s /c "`"`"$($cfg.node)`" `"$next`" start -p $($cfg.appPort) >> `"$log`" 2>&1`""
-  Write-Log "web app exited (code $LASTEXITCODE), restarting in 3 s"
+  # Start-Process passes this line to cmd as it is. `& cmd.exe` does not:
+  # Windows PowerShell 5.1 mangles the embedded quotes, cmd then tried to run
+  # '""C:\Program' and the app never started.
+  $cmdLine = "/s /c `"`"$($cfg.node)`" `"$next`" start -p $($cfg.appPort) >> `"$log`" 2>&1`""
+  $p = Start-Process -FilePath cmd.exe -ArgumentList $cmdLine -WorkingDirectory $cfg.appDir -WindowStyle Hidden -PassThru -Wait
+  Write-Log "web app exited (code $($p.ExitCode)), restarting in 3 s"
   Start-Sleep -Seconds 3
 }
