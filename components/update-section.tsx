@@ -118,9 +118,12 @@ export function UpdateSection() {
             )}
           </div>
           <div className="text-xs text-muted-foreground">
-            Branch <span className="font-mono">{data?.branch}</span>
-            {data?.current?.date && <> · committed {relative(data.current.date)}</>}
-            {data?.checkedAt && <> · checked {relative(data.checkedAt)}</>}
+            {[
+              data?.current?.date && `Released ${relative(data.current.date)}`,
+              data?.checkedAt && `checked ${relative(data.checkedAt)}`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={check} disabled={checking || busy}>

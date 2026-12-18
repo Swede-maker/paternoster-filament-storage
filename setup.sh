@@ -57,14 +57,9 @@
 #   --esp32-host <host[:port]>      the ESP32's address when --esp32-link wifi
 #   sudo ./setup.sh -y            # re-run with the saved answers (update only)
 #
-#   --branch <name>                 follow another branch, e.g. dev (remembered;
-#                                   later updates stay on it until --branch main)
 #   --auto-update / --no-auto-update
-#                                   check the branch every 5 minutes and install
-#                                   new commits by themselves (remembered)
-#
-# Test Pi that follows the dev branch and updates itself:
-#   curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/dev/setup.sh | sudo bash -s -- --branch dev --auto-update
+#                                   check GitHub every 5 minutes and install new
+#                                   versions by themselves (remembered)
 #
 # One-line update over SSH (never asks anything, never installs from scratch):
 #   curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/main/setup.sh | sudo bash -s -- --update
@@ -259,7 +254,7 @@ if [[ -f "$STATE_FILE" ]]; then
   OLD_BRANCH="$(awk -F= '$1=="branch"{print $2}' "$STATE_FILE")"
   OLD_AUTO_UPDATE="$(awk -F= '$1=="auto_update"{print $2}' "$STATE_FILE")"
 fi
-# A plain --update stays on the branch this Pi was installed from (e.g. dev).
+# A plain --update stays on the branch this Pi was installed from.
 [[ -n "$PAX_BRANCH" ]] || PAX_BRANCH="${OLD_BRANCH:-main}"
 [[ -n "$AUTO_UPDATE" ]] || AUTO_UPDATE="${OLD_AUTO_UPDATE:-0}"
 # Installs from before these questions existed: the agent's motor.json knows
@@ -576,7 +571,7 @@ else
   if [[ -d "$APP_DIR/.git" ]]; then
     say "Updating $APP_DIR"
     # Explicit refspec: a --depth 1 -b main clone only tracks main, so a plain
-    # "fetch origin dev" would never create origin/dev when switching branch.
+    # A plain "fetch origin <branch>" would not create origin/<branch> when switching.
     sudo -u "$RUN_USER" git -C "$APP_DIR" fetch -q origin "+refs/heads/$PAX_BRANCH:refs/remotes/origin/$PAX_BRANCH"
     sudo -u "$RUN_USER" git -C "$APP_DIR" reset -q --hard "origin/$PAX_BRANCH"
   else

@@ -21,7 +21,6 @@ export type UpdateStatus = {
   /** False when not running from the Pi installer (dev, Vercel, zip). */
   available: boolean
   reason?: string
-  branch: string
   /** Build the server is RUNNING; `current` is only what is checked out. */
   build: string
   current?: UpdateCommit
@@ -130,7 +129,7 @@ async function checkRemote(force: boolean) {
   if (!force && lastCheck && Date.now() - lastCheck.at < CHECK_TTL_MS) return lastCheck
   try {
     // Explicit refspec: a single-branch (--depth 1 -b main) clone would not
-    // update origin/<branch> for any other branch, e.g. dev.
+    // update origin/<branch> for any other branch.
     await git(["fetch", "-q", "origin", `+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}`], 30_000)
     const remoteLine = await git(["log", "-1", LOG_FORMAT, `origin/${BRANCH}`])
     const behind = Number(await git(["rev-list", "--count", `HEAD..origin/${BRANCH}`])) || 0
@@ -161,7 +160,7 @@ const AUTO_CHECK_FIRST_DELAY_MS = 60_000
  * flag a new version without anyone pressing "Check for updates". The first
  * check waits a minute so it doesn't compete with startup on a Pi.
  */
-/** The git branch this install follows ("main" unless set to e.g. "dev"). */
+/** The git branch this install follows ("main" unless set otherwise). Server-side only. */
 export async function getInstallBranch(): Promise<string> {
   await resolveInstall()
   return BRANCH
@@ -246,7 +245,7 @@ export async function getUpdateStatus(opts: { check?: boolean; force?: boolean }
   const reason = await installedOnPi()
   const progress = await readProgress()
   if (reason) {
-    return { available: false, reason, branch: BRANCH, build: BUILD_ID, behind: 0, newCommits: [], ...progress }
+    return { available: false, reason, build: BUILD_ID, behind: 0, newCommits: [], ...progress }
   }
 
   let current: UpdateCommit | undefined
@@ -259,7 +258,6 @@ export async function getUpdateStatus(opts: { check?: boolean; force?: boolean }
   const check = opts.check ? await checkRemote(!!opts.force) : lastCheck
   return {
     available: true,
-    branch: BRANCH,
     build: BUILD_ID,
     current,
     remote: check?.remote ?? null,

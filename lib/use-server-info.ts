@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 
-export type ServerInfo = { platform: string; branch: string; devFeatures: boolean }
+export type ServerInfo = { platform: string; labs: boolean }
 
 /**
  * Runtime facts about the server from /api/platform, or null until it has

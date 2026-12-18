@@ -78,9 +78,9 @@ export function SettingsView() {
   const { state, dispatch } = useStore()
   const stats = getStats(state)
   const updateCount = useUpdateAvailable()
-  // Addons are still in development: only a dev install can open them.
-  // Locked until the server has answered, so they never flash open.
-  const devFeatures = useServerInfo()?.devFeatures === true
+  // Addons are not released yet: locked unless the server says otherwise,
+  // and until it has answered, so they never flash open.
+  const labs = useServerInfo()?.labs === true
 
   const [name, setName] = useState(state.settings.systemName)
   // Nullable so the field can be genuinely empty while editing (not a forced 0).
@@ -263,7 +263,7 @@ export function SettingsView() {
   icon={<Puzzle className="h-5 w-5 text-primary" />}
   title="Addons"
   badge="In development"
-  locked={devFeatures ? undefined : "Addons are still being developed and can't be opened yet. They will arrive in a later update."}
+  locked={labs ? undefined : "Addons are still being developed and can't be opened yet. They will arrive in a later update."}
  >
   <p className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm leading-relaxed text-muted-foreground">
   Addons are still in development and may have bugs. Features and settings here can change between updates.
