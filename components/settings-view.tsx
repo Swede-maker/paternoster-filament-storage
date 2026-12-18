@@ -3,6 +3,7 @@
 import { useState } from "react"
 import {
   ChevronDown,
+  Lock,
   ShieldCheck,
   Network,
   Server,
@@ -42,6 +43,7 @@ import { balanceWarningSetting } from "@/lib/rebalance"
 import { carouselOrientation, type CarouselOrientation } from "@/lib/orientation"
 import { cameraSetting, DEFAULT_CAMERA_PORT, type CameraSetting } from "@/lib/camera"
 import { useStore } from "@/lib/store"
+import { useServerInfo } from "@/lib/use-server-info"
 import { useTheme } from "@/lib/use-theme"
 import { cn } from "@/lib/utils"
 import { getStats, masterNode, nodeSlotCount, nodesForSystem, shelfLabel } from "@/lib/selectors"
@@ -76,6 +78,9 @@ export function SettingsView() {
   const { state, dispatch } = useStore()
   const stats = getStats(state)
   const updateCount = useUpdateAvailable()
+  // Addons are still in development: only a dev install can open them.
+  // Locked until the server has answered, so they never flash open.
+  const devFeatures = useServerInfo()?.devFeatures === true
 
   const [name, setName] = useState(state.settings.systemName)
   // Nullable so the field can be genuinely empty while editing (not a forced 0).
@@ -254,7 +259,12 @@ export function SettingsView() {
       )}
 
       {/* Addons — optional features, off until installed */}
- <Section icon={<Puzzle className="h-5 w-5 text-primary" />} title="Addons" badge="In development">
+ <Section
+  icon={<Puzzle className="h-5 w-5 text-primary" />}
+  title="Addons"
+  badge="In development"
+  locked={devFeatures ? undefined : "Addons are still being developed and can't be opened yet. They will arrive in a later update."}
+ >
   <p className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm leading-relaxed text-muted-foreground">
   Addons are still in development and may have bugs. Features and settings here can change between updates.
   </p>
@@ -1436,6 +1446,7 @@ function Section({
   danger,
   badge,
   badgeTone = "primary",
+  locked,
   }: {
   icon: React.ReactNode
   title: string
@@ -1443,7 +1454,28 @@ function Section({
   danger?: boolean
   badge?: string
   badgeTone?: "primary" | "warning"
+  /** Shown instead of the content: the section is visible but can't be opened. */
+  locked?: string
   }) {
+  if (locked) {
+    return (
+      <div className="rounded-2xl border border-border bg-card opacity-70" aria-disabled="true">
+        <div className="flex items-center gap-2 p-4">
+          {icon}
+          <h2 className="flex flex-1 items-center gap-2 text-base font-semibold">
+            {title}
+            {badge && (
+              <span className="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                {badge}
+              </span>
+            )}
+          </h2>
+          <Lock className="h-5 w-5 text-muted-foreground" aria-label="Locked" />
+        </div>
+        <p className="px-4 pb-4 -mt-2 text-sm text-muted-foreground text-pretty">{locked}</p>
+      </div>
+    )
+  }
   return (
     <details
       className={

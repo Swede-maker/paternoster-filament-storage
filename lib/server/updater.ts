@@ -161,6 +161,12 @@ const AUTO_CHECK_FIRST_DELAY_MS = 60_000
  * flag a new version without anyone pressing "Check for updates". The first
  * check waits a minute so it doesn't compete with startup on a Pi.
  */
+/** The git branch this install follows ("main" unless set to e.g. "dev"). */
+export async function getInstallBranch(): Promise<string> {
+  await resolveInstall()
+  return BRANCH
+}
+
 export function startUpdateChecker(): void {
   const g = globalThis as { __paxUpdateChecker?: boolean }
   if (g.__paxUpdateChecker) return
