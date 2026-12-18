@@ -126,6 +126,11 @@ interface FlowContextValue {
    * from the queue. Leaves the remaining queued spools waiting. */
   assignItemToSlot: (spoolId: string, nodeId: string, shelf: number, slot: number) => void
   cancel: () => void
+  /**
+   * Start a guided pick for a confirmed order right away, routed like a normal
+   * queue run. Returns false (and does nothing) while another operation runs.
+   */
+  runPickOrder: (items: PendingItem[]) => boolean
   /** commit both assembled queues to the machine (take-out first, then place-in) */
   run: () => void
   /**
@@ -573,6 +578,26 @@ export function FlowProvider({ children }: { children: ReactNode }) {
         }
         dispatch({ type: "SET_STORAGE_SLOT", nodeId, shelf, slot, spoolId: item.spool.id })
         setDraft((prev) => ({ ...prev, inItems: prev.inItems.filter((i) => i.spool.id !== spoolId) }))
+      },
+
+      runPickOrder(items) {
+        if (state.job || items.length === 0) return false
+        const ordered = orderQueueItems(items, queueNodePositions(state))
+        const job: ActiveJob = {
+          mode: "pick",
+          currentIndex: 0,
+          items: ordered.map((i) => ({
+            spoolId: i.spool.id,
+            nodeId: i.nodeId,
+            shelf: i.shelf,
+            slot: i.slot,
+            printerId: i.printerId,
+            printerSlot: i.printerSlot,
+            done: false,
+          })),
+        }
+        dispatch({ type: "START_JOBS", jobs: [job] })
+        return true
       },
 
       cancel() {

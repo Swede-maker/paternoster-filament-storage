@@ -279,7 +279,11 @@ export type SpoolPlacement =
 export type PrinterKind = "single" | "ams" | "toolchanger"
 
 /** Lifecycle of an external dispense/load request queued via the printer API. */
-export type DispenseStatus = "pending" | "running" | "done" | "error" | "canceled"
+/**
+ * "awaiting": part of a pick order from Orca that someone has to confirm in
+ * PAX first; nothing moves and the dispense runner skips it until then.
+ */
+export type DispenseStatus = "awaiting" | "pending" | "running" | "done" | "error" | "canceled"
 
 /**
  * A filament-dispense request submitted by an external printer UI through the
@@ -310,6 +314,10 @@ export interface DispenseRequest {
   error?: string
   /** How the request arrived, for display. Defaults to "api". */
   source?: "api" | "manual" | "orca"
+  /** Requests sent together from Orca as one pick order share this id. */
+  orderId?: string
+  /** Printer slot (tool / AMS slot, 0-based) the spool is for; absent = to hand. */
+  printerSlot?: number | null
 }
 
 /**

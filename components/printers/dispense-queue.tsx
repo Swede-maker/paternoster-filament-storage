@@ -8,6 +8,7 @@ import type { DispenseRequest, DispenseStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const STATUS_META: Record<DispenseStatus, { label: string; Icon: typeof Clock; color: string }> = {
+  awaiting: { label: "Needs confirm", Icon: Clock, color: "text-warning" },
   pending: { label: "Queued", Icon: Clock, color: "text-warning" },
   running: { label: "Running", Icon: Loader2, color: "text-primary" },
   done: { label: "Done", Icon: CheckCircle2, color: "text-success" },
@@ -59,7 +60,7 @@ export function DispenseQueue({ open, onToggle }: { open: boolean; onToggle: () 
   const { state, dispatch } = useStore()
   const requests = [...state.dispenseRequests].sort((a, b) => b.createdAt - a.createdAt)
   const hasFinished = requests.some((r) => r.status === "done" || r.status === "error" || r.status === "canceled")
-  const active = requests.filter((r) => r.status === "pending" || r.status === "running").length
+  const active = requests.filter((r) => r.status === "awaiting" || r.status === "pending" || r.status === "running").length
 
   return (
     <section className="rounded-xl border border-border bg-card/60 p-4">

@@ -234,9 +234,10 @@ function InstalledOrca({
         </h4>
         <FeatureRow title="Show what's loaded" detail="Color, material, brand and grams left per slot." always />
         <FeatureRow title="Match colors from inventory" detail="Closest spools for the colors set in Orca." always />
+        <FeatureRow title="Browse all filament" detail="Search the whole inventory by color, brand, material or place." always />
         <FeatureRow
-          title="Allow carousel picks"
-          detail="Lets Orca send “Pick these spools”. You still confirm each move on the PAX screen."
+          title="Allow pick orders"
+          detail="Choose a spool for each tool or AMS slot in Orca and send it as an order. Nothing moves until someone presses Confirm order on a PAX screen."
           checked={addon.allowPick}
           onChange={(v) => save({ allowPick: v })}
         />

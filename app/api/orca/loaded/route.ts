@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server"
 import { loadSystemState } from "@/app/actions/system-state"
-import { loadedSlots, printerSummaries, resolvePrinter } from "@/lib/orca-link"
+import { inventoryList, loadedSlots, printerSummaries, resolvePrinter } from "@/lib/orca-link"
 import { authorizeOrca } from "@/lib/server/orca-auth"
 
 export const runtime = "nodejs"
@@ -35,5 +35,7 @@ export async function GET(req: NextRequest) {
     printer: { id: printer.id, name: printer.name },
     allowPick: auth.addon.allowPick,
     slots: loadedSlots(auth.data, printer),
+    // What "Pick from PAX" can choose from: spools on a shelf.
+    spools: inventoryList(auth.data).filter((s) => s.where === "storage"),
   })
 }

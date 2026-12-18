@@ -2216,7 +2216,9 @@ function coreReducer(state: AppState, action: Action): AppState {
     case "CLEAR_DISPENSE_DONE":
       return {
         ...state,
-        dispenseRequests: state.dispenseRequests.filter((r) => r.status === "pending" || r.status === "running"),
+        dispenseRequests: state.dispenseRequests.filter(
+          (r) => r.status === "awaiting" || r.status === "pending" || r.status === "running",
+        ),
       }
 
     case "SET_API_TOKEN":

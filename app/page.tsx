@@ -30,6 +30,7 @@ import { HardwareOrdersView } from "@/features/hardware/hardware-orders-view"
 import { HardwareSettingsView } from "@/features/hardware/hardware-settings-view"
 import { NodeConnection } from "@/components/node-connection"
 import { UpdateBanner } from "@/components/update-banner"
+import { OrcaOrderPrompt } from "@/components/orca-order-prompt"
 import { PrintersView } from "@/components/printers/printers-view"
 import type { TopArea } from "@/lib/types"
 
@@ -210,6 +211,7 @@ function AppShell() {
         <div aria-hidden />
       </header>
       <UpdateBanner />
+      <OrcaOrderPrompt />
       {saveError && (
         <div
           role="alert"
