@@ -17,11 +17,22 @@ when no phone or computer has the app open. See [Background filament tracking](#
 ## 1. Install
 
 On a fresh Raspberry Pi OS (Bookworm or newer, Wi-Fi already set up by the imager) or
-an always-on Debian/Ubuntu PC, run:
+an always-on Linux PC, run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Swede-maker/paternoster-filament-storage/main/setup.sh | sudo bash
 ```
+
+The installer detects the distribution and uses its own package manager:
+
+| System | What can be installed |
+|---|---|
+| Raspberry Pi OS, Debian, Ubuntu, Mint | Everything below |
+| Arch, Manjaro, EndeavourOS, CachyOS, Fedora, openSUSE Tumbleweed | **Master → PC**. Carousels are driven by a Raspberry Pi linked to it. |
+
+On the systems in the second row PAX gets a Node.js of its own in `/opt/pax`, so your
+own Node.js and system upgrades don't affect it. If a firewall (ufw or firewalld) is
+on, the installer asks before it opens the ports PAX needs.
 
 It asks **what this device should be**. You need exactly one master; every
 carousel beyond that is a slave.

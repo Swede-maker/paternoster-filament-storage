@@ -48,7 +48,12 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUN_USER="${SUDO_USER:-$(logname 2>/dev/null || echo root)}"
 
 echo "[camera] installing ffmpeg + v4l-utils"
-apt-get install -y -qq ffmpeg v4l-utils >/dev/null
+if command -v apt-get >/dev/null 2>&1; then
+  apt-get install -y -qq ffmpeg v4l-utils >/dev/null
+elif ! command -v ffmpeg >/dev/null 2>&1; then
+  echo "error: install ffmpeg with your package manager first, then run this again" >&2
+  exit 1
+fi
 usermod -aG video "$RUN_USER"
 
 sed -e "s|__USER__|$RUN_USER|" -e "s|__DIR__|$DIR|" -e "s|__DEVICE__|$DEVICE|" \
@@ -61,7 +66,7 @@ systemctl restart pax-camera
 sleep 2
 
 if systemctl is-active --quiet pax-camera; then
-  echo "[camera] running on http://$(hostname).local:$PORT/stream"
+  echo "[camera] running on http://$(uname -n).local:$PORT/stream"
   if [[ ! -e "$DEVICE" ]]; then
     echo "[camera] note: no webcam at $DEVICE yet — plug it in; the stream starts when the app opens it."
   fi
