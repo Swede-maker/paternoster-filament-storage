@@ -21,6 +21,7 @@ import { EmergencyStopBar } from "@/components/emergency-stop-bar"
 import { BottomNav, type NavTab } from "@/components/bottom-nav"
 import { AreaSwitcher } from "@/components/area-switcher"
 import { InHandTab } from "@/components/in-hand-tab"
+import { ErrorSpools } from "@/components/error-spools"
 import { HardwareHomeView } from "@/features/hardware/hardware-home-view"
 import { HardwareInventoryView } from "@/features/hardware/hardware-inventory-view"
 import { HardwareLockedView } from "@/features/hardware/hardware-locked-view"
@@ -207,7 +208,7 @@ function AppShell() {
           )}
         </div>
         <AreaSwitcher area={area} onChange={changeArea} />
-        <div aria-hidden />
+        <div className="flex min-w-0 justify-end">{area !== "hardware" && <ErrorSpools />}</div>
       </header>
       <UpdateBanner />
       {saveError && (

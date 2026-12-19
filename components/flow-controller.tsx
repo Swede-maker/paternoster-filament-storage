@@ -296,7 +296,10 @@ export function FlowProvider({ children }: { children: ReactNode }) {
     const commitPlacements = (created: PendingItem[]) => {
       if (created.length === 0) return
       pendingInRef.current = [...pendingInRef.current, ...created]
-      for (const it of created) dispatch({ type: "UPSERT_SPOOL", spool: it.spool })
+      // The queue lives in this page only. Until a spool is confirmed in its slot
+      // it counts as in the hand, so a reload can't leave it without a place.
+      const inHandSince = Date.now()
+      for (const it of created) dispatch({ type: "UPSERT_SPOOL", spool: { ...it.spool, inHandSince } })
       setDraft((prev) => ({ ...prev, view: "in", inItems: [...prev.inItems, ...created] }))
     }
 

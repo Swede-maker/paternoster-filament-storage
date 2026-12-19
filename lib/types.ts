@@ -93,6 +93,11 @@ export interface Spool {
    */
   inHandSince?: number
   /**
+   * Set when the spool's place was cleared without it getting a new one, and
+   * removed once it has a place again. Explains it under "Error spools".
+   */
+  lostFrom?: { at: number; place: string; action: string }
+  /**
    * Optional "dry this filament" reminder. When set, an alert surfaces once
    * `setAt + days` has passed. The user can reset it (restart the countdown from
    * now) or clear it entirely. Absent = no reminder.
