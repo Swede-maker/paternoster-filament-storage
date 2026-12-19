@@ -18,6 +18,7 @@ import {
   stripSpoolsFromDryers,
   withDryers,
 } from "./dryers"
+import { trackLostSpools } from "./lost-spools"
 import type {
   ActiveJob,
   AppState,
@@ -3646,9 +3647,10 @@ function historyFor(prev: AppState, next: AppState, action: Action): HistoryEven
 function machineReducer(state: AppState, action: Action): AppState {
   const core = coreReducer(state, action)
   if (core === state) return core
-  const next = reconcileDryers(core)
+  const settled = reconcileDryers(core)
   // HYDRATE/RESET replace the whole state (history included); never log around them.
-  if (action.type === "HYDRATE" || action.type === "ADOPT_SAVED" || action.type === "RESET_ALL") return next
+  if (action.type === "HYDRATE" || action.type === "ADOPT_SAVED" || action.type === "RESET_ALL") return settled
+  const next = trackLostSpools(state, settled, action.type)
   const events = historyFor(state, next, action)
   if (events.length === 0) return next
   const history = [...events, ...(next.history ?? [])].slice(0, HISTORY_CAP)
