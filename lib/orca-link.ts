@@ -89,15 +89,16 @@ export function loadedSlots(data: PersistedState, printer: Printer): LoadedSlot[
 }
 
 export interface InventorySpool extends OrcaSpool {
-  /** storage: on a shelf (can be picked) · loaded: on a printer · hand: neither */
-  where: "storage" | "loaded" | "hand"
+  /** storage: on a shelf (can be picked) · loaded: on a printer · dryer · hand */
+  where: "storage" | "loaded" | "dryer" | "hand"
   location: string
 }
 
 /**
- * Every filament spool PAX knows, for the plugin's "All filament" list:
- * spools in storage first with their shelf and slot, then the ones loaded on a
- * printer, then the ones that are in neither (in someone's hand).
+ * Every filament spool the user has, for the plugin's "All filament" list: in
+ * storage, loaded on a printer, in a dryer, or in hand. Leftover records with
+ * no place at all are skipped, by the same rule as the app's in-hand list
+ * (getSpoolsInHand), since PAX doesn't show those anywhere either.
  */
 export function inventoryList(data: PersistedState): InventorySpool[] {
   const spools = data.spools ?? {}
@@ -125,10 +126,21 @@ export function inventoryList(data: PersistedState): InventorySpool[] {
       out.push({ ...slot.spool, where: "loaded", location: `Loaded · ${printer.name} ${slot.label}` })
     }
   }
+  const dryers = data.settings?.dryers ?? []
+  for (const dryer of dryers) {
+    for (const id of dryer.chambers.flatMap((c) => c.spoolIds)) {
+      const spool = spools[id]
+      if (!spool || seen.has(id)) continue
+      seen.add(id)
+      out.push({ ...toOrcaSpool(spool), where: "dryer", location: `In dryer · ${dryer.name}` })
+    }
+  }
+  const awaitingDryer = new Set(dryers.flatMap((d) => d.awaitingLoad ?? []))
   for (const spool of Object.values(spools)) {
     if (!spool || seen.has(spool.id)) continue
+    if (!spool.inHandSince && !awaitingDryer.has(spool.id)) continue
     seen.add(spool.id)
-    out.push({ ...toOrcaSpool(spool), where: "hand", location: "Not in storage" })
+    out.push({ ...toOrcaSpool(spool), where: "hand", location: "In your hand" })
   }
   return out
 }
