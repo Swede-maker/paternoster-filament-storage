@@ -50,7 +50,8 @@ cp "$ROOT/setup.sh" "$ROOT/uninstall.sh" "$LIN/"
 chmod 755 "$LIN/setup.sh" "$LIN/uninstall.sh"
 cat > "$LIN/README.txt" <<TXT
 PAX - Paternoster Filament Manager $TAG
-Linux installer (Raspberry Pi OS Bookworm+, Debian, Ubuntu)
+Linux installer (Raspberry Pi OS Bookworm+, Debian, Ubuntu, Mint,
+Arch, Manjaro, EndeavourOS, CachyOS, Fedora, openSUSE Tumbleweed)
 
   tar xzf PAX-Linux-Installer-$TAG.tar.gz
   cd PAX-Linux-Installer-$TAG

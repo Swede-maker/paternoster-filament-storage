@@ -12,7 +12,9 @@
 #   services   pax-app, pax-update (.path/.service), paternoster-agent,
 #              paternoster-agent-<instance>, pax-camera
 #   files      /usr/local/sbin/pax-update, /etc/sudoers.d/paxnet,
-#              /etc/pax-install.conf, the app checkout (default ~/pax)
+#              /etc/pax-install.conf, the app checkout (default ~/pax),
+#              /opt/pax (the Node.js only PAX uses, on some distributions)
+#   firewall   the ports setup.sh opened, if it did
 #   Wi-Fi      the PAX hotspot profiles (pax-ap, pax-master-ap). Your own
 #              router Wi-Fi (pax-router) is KEPT and renamed back to its SSID,
 #              so the device stays on the network and SSH keeps working.
@@ -42,7 +44,7 @@ while [[ $# -gt 0 ]]; do
     --purge) PURGE=1; shift ;;
     --keep-code) KEEP_CODE=1; shift ;;
     -y|--yes) ASSUME_YES=1; shift ;;
-    -h|--help) sed -n '2,34p' "$0" 2>/dev/null || echo "see the header of uninstall.sh"; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0" 2>/dev/null || echo "see the header of uninstall.sh"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -61,17 +63,19 @@ DATA_DIR=/var/lib/pax
 AGENT_DATA=/var/lib/pax-agent
 NET_CONF=/etc/paxnet.conf
 
-RUN_USER="${SUDO_USER:-}"
+RUN_USER="${SUDO_USER:-${DOAS_USER:-}}"
 if [[ -z "$RUN_USER" || "$RUN_USER" == "root" ]]; then
   RUN_USER="$(awk -F: '$3>=1000 && $3<65534 {print $1; exit}' /etc/passwd)"
 fi
 RUN_HOME="$(getent passwd "$RUN_USER" 2>/dev/null | cut -d: -f6)"
 
-ROLE=""; APP_DIR=""
+ROLE=""; APP_DIR=""; FIREWALL=""; APP_PORT=""
 if [[ -f "$STATE_FILE" ]]; then
   ROLE="$(awk -F= '$1=="role"{print $2}' "$STATE_FILE")"
   APP_DIR="$(awk -F= '$1=="app_dir"{print $2}' "$STATE_FILE")"
   DATA_DIR_SAVED="$(awk -F= '$1=="data_dir"{print $2}' "$STATE_FILE")"
+  FIREWALL="$(awk -F= '$1=="firewall"{print $2}' "$STATE_FILE")"
+  APP_PORT="$(awk -F= '$1=="app_port"{print $2}' "$STATE_FILE")"
   [[ -n "$DATA_DIR_SAVED" ]] && DATA_DIR="$DATA_DIR_SAVED"
 fi
 # Older installs without app_dir in the state file: the app unit knows.
@@ -130,6 +134,8 @@ for u in "${UNITS[@]}"; do printf '    service  %s\n' "$u"; done
 [[ -f /usr/local/sbin/pax-update ]] && printf '    file     %s\n' /usr/local/sbin/pax-update
 [[ -f /etc/sudoers.d/paxnet ]] && printf '    file     %s\n' /etc/sudoers.d/paxnet
 [[ -f "$STATE_FILE" ]] && printf '    file     %s\n' "$STATE_FILE"
+[[ -d /opt/pax/node ]] && printf '    code     %s\n' "/opt/pax/node  (Node.js, used by PAX only)"
+[[ -n "$FIREWALL" ]] && printf '    ports    %s\n' "$APP_PORT and 8765 closed again ($FIREWALL)"
 if [[ $CODE_OK -eq 1 && $KEEP_CODE -eq 0 ]]; then printf '    code     %s\n' "$APP_DIR"; fi
 for p in "${NM_PROFILES[@]}"; do
   if [[ "$p" == "pax-router" ]]; then printf '    Wi-Fi    %s  (kept, renamed back to its network name)\n' "$p"
@@ -179,6 +185,14 @@ say "Removing PAX files"
 rm -f /usr/local/sbin/pax-update /usr/local/sbin/pax-update.new /usr/local/sbin/pax-autoupdate /usr/local/sbin/pax-agent-prestart
 rm -f /etc/sudoers.d/paxnet /etc/udev/rules.d/99-pax-pwm.rules
 rm -f "$STATE_FILE"
+rm -rf /opt/pax/node /opt/pax/node.new
+rmdir /opt/pax 2>/dev/null || true
+if [[ "$APP_PORT" =~ ^[0-9]+$ ]]; then
+  case "$FIREWALL" in
+    firewalld) firewall-cmd --permanent --remove-port="$APP_PORT/tcp" --remove-port=8765/tcp >/dev/null 2>&1 && firewall-cmd --reload >/dev/null 2>&1 ;;
+    ufw) for p in "$APP_PORT/tcp" 8765/tcp 5353/udp; do ufw delete allow "$p" >/dev/null 2>&1; done ;;
+  esac
+fi
 rm -f "$DATA_DIR/update.request" "$DATA_DIR/update.result" "$DATA_DIR/update.log"
 
 if [[ $CODE_OK -eq 1 && $KEEP_CODE -eq 0 ]]; then
@@ -215,7 +229,7 @@ printf '\n%s\n' "${GREEN}${BOLD}PAX has been removed.${RESET}"
 if [[ $PURGE -eq 0 ]]; then
   note "Your data is still in $DATA_DIR — reinstalling picks it up again."
 fi
-note "Node.js, pnpm, avahi, the hostname ($(hostname)) and swap size were left as they are."
+note "The system's Node.js, pnpm, avahi, the hostname ($(uname -n)) and swap size were left as they are."
 if [[ $ON_HOTSPOT -eq 1 ]]; then
   warn "this device is on the PAX hotspot right now; removing it will drop this SSH session."
   note "Reconnect over the router afterwards (or a cable) if you still need it."

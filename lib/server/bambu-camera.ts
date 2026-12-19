@@ -1,4 +1,5 @@
 import "server-only"
+import { ffmpegInstallCommand } from "./ffmpeg-install"
 import net from "node:net"
 import tls from "node:tls"
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process"
@@ -27,7 +28,7 @@ export type CameraTarget = { ip: string; code: string; kind: "auto" | CameraKind
 
 export type CameraProbe =
   | { ok: true; kind: CameraKind; ffmpeg: boolean }
-  | { ok: false; reason: "not-configured" | "not-allowed" | "unreachable" | "ffmpeg-missing"; error: string; kind?: CameraKind }
+  | { ok: false; reason: "not-configured" | "not-allowed" | "unreachable" | "ffmpeg-missing"; error: string; kind?: CameraKind; installCommand?: string }
 
 const RTSPS_PORT = 322
 const JPEG_PORT = 6000
@@ -114,6 +115,7 @@ export async function probeCamera(target: CameraTarget | null): Promise<CameraPr
       kind,
       reason: "ffmpeg-missing",
       error: "This printer streams RTSPS video, which needs ffmpeg on the server.",
+      installCommand: ffmpegInstallCommand(),
     }
   }
   const hub = hubs.get(hubKey(target, kind))

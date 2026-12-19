@@ -207,8 +207,16 @@ echo "[install] user=$RUN_USER dir=$DIR name='$NAME' shelves=$SHELVES port=$PORT
 
 # --- dependencies -----------------------------------------------------------
 echo "[install] installing python dependencies"
-apt-get update -qq
-if [[ $NO_CAROUSEL -eq 1 ]]; then
+# setup.sh installs the packages itself on distributions without apt.
+PACKAGES_READY="${PAX_PACKAGES_READY:-0}"
+if [[ "$PACKAGES_READY" != "1" ]] && ! command -v apt-get >/dev/null 2>&1; then
+  echo "error: this script needs a Debian-based system. On other Linux distributions run ../setup.sh instead." >&2
+  exit 1
+fi
+[[ "$PACKAGES_READY" == "1" ]] || apt-get update -qq
+if [[ "$PACKAGES_READY" == "1" ]]; then
+  :
+elif [[ $NO_CAROUSEL -eq 1 ]]; then
   # No motors here, so no GPIO stack.
   apt-get install -y -qq python3-websockets >/dev/null
 else
@@ -221,7 +229,7 @@ fi
 # has to be taken away from the login console and switched on; on the Pi 3/4/
 # Zero W the full UART is also moved back to GPIO14/15 (Bluetooth gets the
 # mini-UART). All of that is config.txt/cmdline.txt work and needs a reboot.
-if getent group dialout >/dev/null 2>&1; then
+if [[ $SERVER -eq 0 ]] && getent group dialout >/dev/null 2>&1; then
   usermod -aG dialout "$RUN_USER"
   echo "[install] added $RUN_USER to the dialout group (serial ports)"
 fi
@@ -337,7 +345,7 @@ with open(tmp, "w", encoding="utf-8") as fh:
     json.dump(conf, fh)
 os.replace(tmp, path)
 PY
-  chown -R "$RUN_USER:$RUN_USER" "$(dirname "$MOTOR_CONF")"
+  chown -R "$RUN_USER:" "$(dirname "$MOTOR_CONF")"
   echo "[install] motor drive → ${MOTOR:-unchanged}, PUL/DIR drive → ${PULSE_DRIVE:-unchanged}, controller → ${SERVO_DRIVER:-unchanged}, ESP32 link → ${ESP32_LINK:-unchanged}${ESP32_HOST:+ @ $ESP32_HOST} ($MOTOR_CONF)"
 fi
 
@@ -375,7 +383,7 @@ if [[ $SERVER -eq 1 && $NET -eq 1 ]]; then
   # The server's own network is the user's business: no nmcli, no hotspot,
   # no sudoers. Only a .local name so slaves can find it as --master.
   echo "[install] installing avahi (mDNS) so slaves can reach this server by name"
-  apt-get install -y -qq avahi-daemon >/dev/null || echo "[install] warning: avahi-daemon unavailable — give slaves this server's IP as --master"
+  [[ "$PACKAGES_READY" == "1" ]] || apt-get install -y -qq avahi-daemon >/dev/null || echo "[install] warning: avahi-daemon unavailable — give slaves this server's IP as --master"
   systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
   if [[ -n "$HOSTNAME_NEW" ]]; then
     if [[ ! "$HOSTNAME_NEW" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
@@ -390,7 +398,7 @@ if [[ $SERVER -eq 1 && $NET -eq 1 ]]; then
       printf '127.0.1.1\t%s\n' "$HOSTNAME_NEW" >> /etc/hosts
     fi
   else
-    echo "[install] keeping hostname $(hostname) — slaves use --master $(hostname).local"
+    echo "[install] keeping hostname $(uname -n) — slaves use --master $(uname -n).local"
   fi
   umask 077
   cat > "$CONF" <<EOF
@@ -424,7 +432,7 @@ elif [[ $NET -eq 1 ]]; then
 
   # Hostname: default to the role if none given and the current one is generic.
   if [[ -z "$HOSTNAME_NEW" ]]; then
-    CUR="$(hostname)"
+    CUR="$(uname -n)"
     if [[ "$CUR" == "raspberrypi" || -z "$CUR" ]]; then
       HOSTNAME_NEW="pax-$ROLE"
     fi
@@ -626,7 +634,7 @@ if systemctl is-active --quiet "$SERVICE"; then
     echo "================================================================"
     echo " Standalone Wi-Fi ESP32 carousel"
     echo "   board      : $ESP32_HOST"
-    echo "   agent      : $SERVICE on ws://$(hostname).local:$PORT  <-- add this as the"
+    echo "   agent      : $SERVICE on ws://$(uname -n).local:$PORT  <-- add this as the"
     echo "                carousel's address in the app (Settings → Carousels)"
     echo
     echo " First time only, on the board's USB console (pio device monitor):"
@@ -649,18 +657,18 @@ if systemctl is-active --quiet "$SERVICE"; then
     echo "================================================================"
     echo " Networking"
     echo "   role       : $ROLE"
-    echo "   hostname   : $(hostname).local"
+    echo "   hostname   : $(uname -n).local"
     if [[ "$ROLE" == "master" ]]; then
       echo "   hotspot    : $AP_SSID"
       echo "   password   : $AP_PSK        <-- write this down"
-      echo "   app (AP)   : http://$(hostname).local  or  http://10.42.0.1"
+      echo "   app (AP)   : http://$(uname -n).local  or  http://10.42.0.1"
       echo
       echo " If the router is unreachable for 45 s after boot, the master"
       echo " starts this hotspot. Join it on a phone and open the app to pick"
       echo " a new router — slaves are re-provisioned automatically."
       echo
       echo " Install slaves with:"
-      echo "   sudo ./install.sh --role slave --hostname pax-slave-1 --master $(hostname).local \\"
+      echo "   sudo ./install.sh --role slave --hostname pax-slave-1 --master $(uname -n).local \\"
       echo "        --ap-ssid '$AP_SSID' --ap-psk '$AP_PSK'"
     else
       echo "   master     : $MASTER_HOST"

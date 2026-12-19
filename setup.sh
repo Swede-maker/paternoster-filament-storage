@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 #
-# PAX one-command installer for Raspberry Pi.
+# PAX one-command installer for Raspberry Pi and Linux PCs.
+#
+# It detects the distribution and uses its own package manager:
+#   Raspberry Pi OS, Debian, Ubuntu, Mint          every setup below
+#   Arch (Manjaro, EndeavourOS, CachyOS), Fedora,  MASTER on a PC (server); a
+#   openSUSE                                       carousel needs a Debian-based Pi
 #
 #   curl -fsSL https://raw.githubusercontent.com/OWNER/REPO/main/setup.sh | sudo bash
 #
@@ -71,6 +76,7 @@
 #   (same as: setup.sh --uninstall [--purge] [--keep-code] [-y])
 #
 set -euo pipefail
+umask 022
 
 # --------------------------------------------------------------------------
 # Edit this ONE line when you publish the project. Everything else derives.
@@ -219,20 +225,130 @@ motor_label() {
 }
 
 [[ $EUID -eq 0 ]] || die "run with sudo:  curl -fsSL .../setup.sh | sudo bash"
-command -v apt-get >/dev/null || die "this installer needs a Debian-based system (Raspberry Pi OS, Debian, Ubuntu, Mint)"
+
+# --------------------------------------------------------------------------
+# Which Linux is this? The distribution decides, not the commands found: Arch
+# for one offers an "apt" package that is of no use here.
+# --------------------------------------------------------------------------
+os_value() { (. /etc/os-release 2>/dev/null; printf '%s' "${!1:-}"); }
+OS_NAME="$(os_value PRETTY_NAME)"; OS_NAME="${OS_NAME:-this Linux}"
+PKG=""
+for id in $(os_value ID) $(os_value ID_LIKE); do
+  case "$id" in
+    debian|ubuntu|raspbian) PKG=apt ;;
+    arch|archarm|manjaro) PKG=pacman ;;
+    fedora|rhel|centos) PKG=dnf ;;
+    suse|opensuse*|sles) PKG=zypper ;;
+    nixos|alpine) break ;;
+  esac
+  [[ -n "$PKG" ]] && break
+done
+if [[ -z "$PKG" ]] && command -v apt-get >/dev/null 2>&1; then PKG=apt; fi
+PKG_CMD="${PKG/#apt/apt-get}"
+if [[ -z "$PKG" ]] || ! command -v "$PKG_CMD" >/dev/null 2>&1; then
+  die "$OS_NAME is not supported. PAX installs on Debian, Ubuntu, Mint, Raspberry Pi OS, Arch, Manjaro, EndeavourOS, CachyOS, Fedora and openSUSE."
+fi
+if [[ -e /run/ostree-booted || "$(os_value ID)" == "steamos" ]]; then
+  die "$OS_NAME has a read-only system, so PAX cannot install its services there. Use an ordinary Linux PC or a Raspberry Pi."
+fi
+[[ -d /run/systemd/system ]] || die "PAX runs as systemd services, and this system was not started with systemd."
+
+# need_packages <name…>: install whatever is missing. Distributions other than
+# Debian only get asked for packages that are not there yet, so an update works
+# without touching the system.
+need_packages() {
+  local missing=() p
+  case "$PKG" in
+    apt)
+      apt-get update -qq
+      apt-get install -y -qq "$@" >/dev/null || die "could not install: $*"
+      return
+      ;;
+    pacman) mapfile -t missing < <(pacman -T "$@" || true) ;;
+    *) for p in "$@"; do rpm -q --whatprovides "$p" >/dev/null 2>&1 || missing+=("$p"); done ;;
+  esac
+  [[ ${#missing[@]} -gt 0 ]] || return 0
+  note "installing ${missing[*]}"
+  case "$PKG" in
+    dnf) dnf install -y -q "${missing[@]}" </dev/null >/dev/null || die "could not install: ${missing[*]} (see above)" ;;
+    zypper) zypper --non-interactive --quiet install "${missing[@]}" </dev/null >/dev/null || die "could not install: ${missing[*]} (see above)" ;;
+    pacman)
+      # Arch does not support "refresh the list, then install one package"
+      # (a partial upgrade), so use the list as it is. A system that has not
+      # been upgraded for a while asks for versions the mirrors have dropped;
+      # only a full upgrade fixes that, and that is the owner's decision.
+      local out
+      if ! compgen -G '/var/lib/pacman/sync/*.db' >/dev/null; then pacman -Sy --noconfirm >/dev/null || die "could not download the package lists"; fi
+      if ! out="$(pacman -S --needed --noconfirm "${missing[@]}" </dev/null 2>&1)"; then
+        printf '%s\n' "$out" | tail -n 8 >&2
+        tty_say ""
+        tty_say "The packages could not be installed. Usually the system needs a full upgrade first."
+        case "$(ask "Run a full system upgrade now (pacman -Syu)? y/n" "n")" in
+          y|Y|yes) pacman -Syu --needed --noconfirm "${missing[@]}" </dev/null || die "the upgrade failed (see above)" ;;
+          *) die "run 'sudo pacman -Syu', restart if it asks, and then run this installer again" ;;
+        esac
+      fi
+      ;;
+  esac
+}
+
+# Node.js of PAX's own, from nodejs.org. Used where the distribution has no
+# Node 22: a rolling release replaces its Node with new major versions, and
+# each one would break the compiled database module. Nothing else uses it.
+NODE_HOME=/opt/pax/node
+install_private_node() {
+  if [[ -x "$NODE_HOME/bin/npm" && "$("$NODE_HOME/bin/node" -p 'process.versions.node.split(".")[0]' 2>/dev/null)" == "22" ]]; then return 0; fi
+  local arch base tmp file
+  case "$(uname -m)" in
+    x86_64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    armv7l) arch=armv7l ;;
+    *) die "Node.js has no build for this processor ($(uname -m))" ;;
+  esac
+  say "Installing Node.js 22 for PAX in $NODE_HOME"
+  base=https://nodejs.org/dist/latest-v22.x
+  tmp="$(mktemp -d)"
+  curl -fsSL "$base/SHASUMS256.txt" -o "$tmp/sums" || die "could not reach nodejs.org. Check the internet connection and run this again"
+  file="$(awk -v end="-linux-$arch.tar.gz" 'substr($2, length($2) - length(end) + 1) == end {print $2; exit}' "$tmp/sums")"
+  [[ -n "$file" ]] || die "nodejs.org has no Node.js 22 for linux-$arch"
+  curl -fsSL "$base/$file" -o "$tmp/$file" || die "could not download $file"
+  (cd "$tmp" && grep -F "  $file" sums | sha256sum -c --quiet -) || die "the Node.js download is damaged. Run this again"
+  rm -rf "$NODE_HOME.new"
+  mkdir -p "$NODE_HOME.new"
+  tar -xzf "$tmp/$file" -C "$NODE_HOME.new" --strip-components=1 --no-same-owner || die "could not unpack Node.js"
+  rm -rf "$NODE_HOME" "$tmp"
+  mv "$NODE_HOME.new" "$NODE_HOME"
+}
+
+# The firewall that is on and may keep other devices out, if any.
+active_firewall() {
+  local ufw_state=""
+  if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then printf 'firewalld'
+  elif command -v ufw >/dev/null 2>&1; then
+    ufw_state="$(LC_ALL=C ufw status 2>/dev/null || true)"
+    if [[ "$ufw_state" == "Status: active"* ]]; then printf 'ufw'; fi
+  fi
+}
+
+# The address other devices reach this computer on ("hostname -I" is Debian's).
+lan_ip() {
+  { ip -4 route get 1.1.1.1 2>/dev/null || true; } | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}'
+}
 
 # The human behind sudo owns the checkout and runs the services.
-RUN_USER="${SUDO_USER:-}"
+RUN_USER="${SUDO_USER:-${DOAS_USER:-}}"
 if [[ -z "$RUN_USER" || "$RUN_USER" == "root" ]]; then
   RUN_USER="$(awk -F: '$3>=1000 && $3<65534 {print $1; exit}' /etc/passwd)"
   [[ -n "$RUN_USER" ]] || die "could not find a normal user account; run as  sudo ./setup.sh  from your own login"
 fi
 RUN_HOME="$(getent passwd "$RUN_USER" | cut -d: -f6)"
+command -v sudo >/dev/null 2>&1 || need_packages sudo
 
-MODEL="$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || echo "unknown board")"
+if [[ -r /proc/device-tree/model ]]; then MODEL="$(tr -d '\0' < /proc/device-tree/model)"; else MODEL="unknown board"; fi
 MEM_MB=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 ))
 
 printf '\n%s\n' "${BOLD}PAX Paternoster installer${RESET}"
+note "system: $OS_NAME"
 note "board: $MODEL, ${MEM_MB} MB RAM, user: $RUN_USER"
 printf '\n'
 
@@ -241,7 +357,7 @@ printf '\n'
 # --------------------------------------------------------------------------
 OLD_ROLE=""; OLD_MOTOR=""; OLD_SHELVES=""; OLD_NUMBER=""; OLD_MASTER=""; OLD_APP_DIR=""; OLD_HOSTNAME=""
 OLD_PULSE_DRIVE=""; OLD_SERVO_DRIVER=""; OLD_ESP32_LINK=""; OLD_ESP32_HOST=""
-OLD_BRANCH=""; OLD_AUTO_UPDATE=""; OLD_APP_PORT=""
+OLD_BRANCH=""; OLD_AUTO_UPDATE=""; OLD_APP_PORT=""; FIREWALL=""
 if [[ -f "$STATE_FILE" ]]; then
   # shellcheck disable=SC1090
   OLD_ROLE="$(awk -F= '$1=="role"{print $2}' "$STATE_FILE")"
@@ -258,6 +374,7 @@ if [[ -f "$STATE_FILE" ]]; then
   OLD_BRANCH="$(awk -F= '$1=="branch"{print $2}' "$STATE_FILE")"
   OLD_AUTO_UPDATE="$(awk -F= '$1=="auto_update"{print $2}' "$STATE_FILE")"
   OLD_APP_PORT="$(awk -F= '$1=="app_port"{print $2}' "$STATE_FILE")"
+  FIREWALL="$(awk -F= '$1=="firewall"{print $2}' "$STATE_FILE")"
 fi
 # Installs from before app_port was saved: the service unit has the port.
 if [[ -z "$OLD_APP_PORT" && -f /etc/systemd/system/pax-app.service ]]; then
@@ -390,6 +507,11 @@ esac
 # --------------------------------------------------------------------------
 # Question 1: what is this Pi?
 # --------------------------------------------------------------------------
+if [[ -z "$ROLE" && "$PKG" != "apt" ]]; then
+  say "On $OS_NAME, PAX is installed as the MASTER server: web app and database."
+  note "Carousels are driven by a Raspberry Pi with Raspberry Pi OS, linked to this server."
+  ROLE=server
+fi
 if [[ -z "$ROLE" ]]; then
   tty_say "What should this device be?"
   tty_say "  ${BOLD}1${RESET}) MASTER – the host for the whole system: web app and database."
@@ -441,6 +563,8 @@ if [[ "$ROLE" == "pi-ask" ]]; then
 fi
 [[ "$ROLE" == "app" || "$ROLE" == "server" || "$ROLE" == "pi-server" || "$ROLE" == "master" || "$ROLE" == "slave" ]] \
   || die "--role must be server, pi-server, master or slave"
+[[ "$PKG" == "apt" || "$ROLE" == "server" || "$ROLE" == "app" ]] \
+  || die "on $OS_NAME only the server can be installed. Driving a carousel or the hotspot needs Raspberry Pi OS"
 
 if [[ "$ROLE" != "slave" && "$MODEL" == *"Zero"* ]]; then
   warn "a Pi Zero cannot build or comfortably serve the web app; the web app belongs on a Pi 4/5 or a PC"
@@ -527,7 +651,7 @@ if [[ $HAS_CAROUSEL -eq 1 ]]; then
   [[ "$SHELVES" =~ ^[0-9]+$ && "$SHELVES" -ge 2 ]] || die "shelves/sections must be a number (2 or more)"
 fi
 
-CUR_HOST="$(hostname 2>/dev/null || cat /etc/hostname 2>/dev/null || echo raspberrypi)"
+CUR_HOST="$(uname -n 2>/dev/null || cat /etc/hostname 2>/dev/null || echo raspberrypi)"
 if [[ "$ROLE" == "server" ]]; then
   # Slaves default to looking for pax-master.local, so offer that name. A PC
   # being renamed is a real change, hence the question; updates keep it.
@@ -579,6 +703,22 @@ else
   fi
 fi
 
+# A firewall that is on would keep phones and slaves out. Never changed without
+# asking, and never during an update.
+OPEN_FIREWALL=""
+if [[ $HAS_APP -eq 1 && "$ACTION" != "update" ]]; then
+  OPEN_FIREWALL="$(active_firewall)"
+  if [[ -n "$OPEN_FIREWALL" ]]; then
+    tty_say ""
+    tty_say "The firewall ($OPEN_FIREWALL) on this computer is on. Phones and other devices can only"
+    tty_say "open PAX if it lets them in (port $APP_PORT for the app, $AGENT_PORT for carousels)."
+    case "$(ask "Open these ports in the firewall? y/n" "y")" in
+      y|Y|yes) ;;
+      *) OPEN_FIREWALL=""; note "firewall left as it is; PAX will only open on this computer" ;;
+    esac
+  fi
+fi
+
 printf '\n'
 SUMMARY="$(role_label "$ROLE")"
 MOTOR_TEXT="$(motor_label "$MOTOR" "$PULSE_DRIVE" "$SERVO_DRIVER" "$ESP32_LINK")"
@@ -598,8 +738,7 @@ if [[ -n "$SELF_DIR" && -f "$SELF_DIR/pi-agent/install.sh" && -f "$SELF_DIR/pack
 else
   APP_DIR="${OLD_APP_DIR:-$RUN_HOME/pax}"
   say "Installing git"
-  apt-get update -qq
-  apt-get install -y -qq git >/dev/null
+  need_packages git
   if [[ -d "$APP_DIR/.git" ]]; then
     say "Updating $APP_DIR"
     # Explicit refspec: a --depth 1 -b main clone only tracks main, so a plain
@@ -611,7 +750,8 @@ else
     sudo -u "$RUN_USER" git clone -q --depth 1 -b "$PAX_BRANCH" "$PAX_REPO" "$APP_DIR"
   fi
 fi
-chown -R "$RUN_USER:$RUN_USER" "$APP_DIR"
+# "user:" = the user and their login group, which is not always named after them.
+chown -R "$RUN_USER:" "$APP_DIR"
 
 # --------------------------------------------------------------------------
 # Data: keep it, back it up
@@ -637,22 +777,38 @@ if [[ -f "$DATA_DIR/paternoster.db" ]]; then
   ls -1 "$DATA_DIR/backups"/paternoster-*.db 2>/dev/null | sort -r | tail -n +6 | while read -r old; do rm -f "$old" "$old-wal"; done
   say "Backed up your data to $DATA_DIR/backups/paternoster-$STAMP.db"
 fi
-chown -R "$RUN_USER:$RUN_USER" "$DATA_DIR"
+chown -R "$RUN_USER:" "$DATA_DIR"
 
 # --------------------------------------------------------------------------
 # Web app (filament-only and master)
 # --------------------------------------------------------------------------
 if [[ $HAS_APP -eq 1 ]]; then
   say "Installing build tools"
-  apt-get update -qq
-  apt-get install -y -qq build-essential python3 ca-certificates curl avahi-daemon >/dev/null
+  case "$PKG" in
+    apt) need_packages build-essential python3 ca-certificates curl avahi-daemon ;;
+    # The agent's Python package too, since pi-agent/install.sh only knows apt.
+    pacman) need_packages base-devel python python-websockets ca-certificates avahi nss-mdns ;;
+    dnf) need_packages gcc gcc-c++ make tar python3 python3-websockets ca-certificates avahi nss-mdns ;;
+    zypper) need_packages gcc gcc-c++ make tar gzip curl python3 python3-websockets ca-certificates avahi nss-mdns ;;
+  esac
+  # Arch installs nss-mdns without switching it on, and without it this server
+  # cannot find slaves by their .local names.
+  if [[ "$PKG" == "pacman" ]] && grep -q '^hosts:' /etc/nsswitch.conf && ! grep -q '^hosts:.*mdns' /etc/nsswitch.conf; then
+    cp -p /etc/nsswitch.conf /etc/nsswitch.conf.before-pax
+    sed -i -E '/^hosts:/{s/ (resolve|dns)/ mdns_minimal [NOTFOUND=return] \1/}' /etc/nsswitch.conf
+    note "turned on .local names in /etc/nsswitch.conf"
+  fi
   systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
 
   # Node 22 LTS from NodeSource; the Debian package is too old for Next 16.
   # Raspberry Pi OS ships its own nodejs package without npm, so a Node that
   # is new enough but has no npm still gets replaced by NodeSource (npm bundled).
   NEED_NODE=1
-  if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+  if [[ "$PKG" != "apt" || -x "$NODE_HOME/bin/node" ]]; then
+    install_private_node
+    export PATH="$NODE_HOME/bin:$PATH"
+    NEED_NODE=0
+  elif command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
     NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
     [[ "$NODE_MAJOR" -ge 20 ]] && NEED_NODE=0
   fi
@@ -667,15 +823,30 @@ if [[ $HAS_APP -eq 1 ]]; then
       apt-get install -y -qq nodejs npm >/dev/null || true
       hash -r
     fi
+    # Too old for the app, or not available for this release of the system.
+    if ! command -v npm >/dev/null 2>&1 || [[ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -lt 20 ]]; then
+      install_private_node
+      export PATH="$NODE_HOME/bin:$PATH"
+      hash -r
+    fi
   fi
   command -v node >/dev/null 2>&1 || die "Node.js could not be installed. Check the internet connection and re-run setup.sh"
-  command -v npm >/dev/null 2>&1 || die "npm could not be installed. Run 'sudo apt-get install npm' and re-run setup.sh"
+  command -v npm >/dev/null 2>&1 || die "npm could not be installed. Check the internet connection and re-run setup.sh"
   note "node $(node -v), npm $(npm -v)"
-  if ! command -v pnpm >/dev/null 2>&1; then
+  # With a Node of its own, PAX also needs pnpm beside it, not the system's.
+  NPM_ARGS=(); UNIT_PATH=""; PNPM_READY=0
+  if [[ "$(command -v node)" == "$NODE_HOME/bin/node" ]]; then
+    NPM_ARGS=(--prefix "$NODE_HOME")
+    UNIT_PATH="Environment=PATH=$NODE_HOME/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    [[ -x "$NODE_HOME/bin/pnpm" ]] && PNPM_READY=1
+  elif command -v pnpm >/dev/null 2>&1; then
+    PNPM_READY=1
+  fi
+  if [[ $PNPM_READY -eq 0 ]]; then
     # Pinned to 10.x: newer pnpm majors drop Node 20, and an unpinned install
     # fails on Pis that already have Node 20.
     say "Installing pnpm"
-    if ! PNPM_LOG="$(npm install -g pnpm@10 2>&1)"; then
+    if ! PNPM_LOG="$(npm install -g "${NPM_ARGS[@]}" pnpm@10 2>&1)"; then
       printf '%s\n' "$PNPM_LOG" | tail -n 15 >&2
       die "could not install pnpm (see the npm output above). Check the internet connection and re-run setup.sh"
     fi
@@ -702,7 +873,7 @@ if [[ $HAS_APP -eq 1 ]]; then
   # pnpm can stop and ask "Proceed? (Y/n)" before rebuilding node_modules; with
   # its output piped the question is invisible and the install looks frozen.
   # CI=true + confirmModulesPurge=false + </dev/null makes it never ask.
-  sudo -u "$RUN_USER" -H env CI=true bash -c "cd '$APP_DIR' && pnpm install --frozen-lockfile --prod=false --config.confirmModulesPurge=false --reporter=append-only </dev/null 2>&1 | grep -vE '^Progress:' | tail -n 15"
+  sudo -u "$RUN_USER" -H env CI=true PATH="$PATH" bash -c "cd '$APP_DIR' && pnpm install --frozen-lockfile --prod=false --config.confirmModulesPurge=false --reporter=append-only </dev/null 2>&1 | grep -vE '^Progress:' | tail -n 15"
 
   # Skip the expensive build when a build copied over from a PC is present and
   # newer than the source (README §4b).
@@ -719,7 +890,7 @@ if [[ $HAS_APP -eq 1 ]]; then
     BUILD_OK=1
     # pipefail inside the inner shell: without it the pipeline reports tail's
     # status and a failed build looked like a success.
-    sudo -u "$RUN_USER" -H bash -c "set -o pipefail; cd '$APP_DIR' && pnpm build:pi 2>&1 | tail -n 25" || BUILD_OK=0
+    sudo -u "$RUN_USER" -H env PATH="$PATH" bash -c "set -o pipefail; cd '$APP_DIR' && pnpm build:pi 2>&1 | tail -n 25" || BUILD_OK=0
     [[ -f "$APP_DIR/.next/BUILD_ID" ]] || BUILD_OK=0
     if [[ $BUILD_OK -eq 0 ]]; then
       if [[ -d "$APP_DIR/.next.prev" ]]; then
@@ -750,6 +921,7 @@ Environment=PORT=$APP_PORT
 Environment=PATERNOSTER_DB_PATH=$DATA_DIR/paternoster.db
 Environment=PAX_DATA_DIR=$DATA_DIR
 Environment=PAX_BRANCH=$PAX_BRANCH
+$UNIT_PATH
 ExecStart=$(command -v pnpm) start
 Restart=always
 RestartSec=3
@@ -771,6 +943,7 @@ EOF
   # code and re-runs this installer non-interactively. Progress goes to
   # DATA_DIR/update.log, which the app tails for the user.
   say "Installing the in-app updater"
+  mkdir -p /usr/local/sbin
   # This file is rewritten by the very update it runs. Write it to a temp file
   # and rename it over the old one (new inode, so the running copy is never
   # touched), and wrap the body in { ... } so bash parses it fully up front.
@@ -787,14 +960,14 @@ LOG="\$DATA_DIR/update.log"
 RESULT="\$DATA_DIR/update.result"
 rm -f "\$DATA_DIR/update.request" "\$RESULT"
 : > "\$LOG"
-chown "\$RUN_USER:\$RUN_USER" "\$LOG"
+chown "\$RUN_USER:" "\$LOG"
 exec >>"\$LOG" 2>&1
 echo "==> Update started \$(date -Iseconds)"
 finish() {
   local code=\$1
   if [[ \$code -eq 0 ]]; then echo "==> Update finished \$(date -Iseconds)"; echo "ok \$(date -Iseconds)" > "\$RESULT"
   else echo "==> Update FAILED (exit \$code) \$(date -Iseconds)"; echo "failed \$code \$(date -Iseconds)" > "\$RESULT"; fi
-  chown "\$RUN_USER:\$RUN_USER" "\$RESULT"
+  chown "\$RUN_USER:" "\$RESULT"
   # The installer stops the app while building; make sure it is back either way.
   systemctl start pax-app >/dev/null 2>&1 || true
 }
@@ -914,6 +1087,8 @@ fi
 # --------------------------------------------------------------------------
 # Carousel agent + networking (master and slave; delegates to pi-agent/install.sh)
 # --------------------------------------------------------------------------
+# The packages above already cover the agent where apt is not available.
+if [[ "$PKG" != "apt" ]]; then export PAX_PACKAGES_READY=1; fi
 if [[ "$ROLE" == "server" ]]; then
   say "Installing the master service (slave sign-in + Wi-Fi provisioning, no carousel)"
   chmod +x "$APP_DIR/pi-agent/install.sh"
@@ -943,6 +1118,22 @@ elif [[ $HAS_AGENT -eq 1 ]]; then
 fi
 
 # --------------------------------------------------------------------------
+# Firewall, when the user said yes above
+# --------------------------------------------------------------------------
+if [[ -n "$OPEN_FIREWALL" ]]; then
+  say "Opening ports $APP_PORT and $AGENT_PORT in the firewall ($OPEN_FIREWALL)"
+  FW_OK=1
+  if [[ "$OPEN_FIREWALL" == "firewalld" ]]; then
+    { firewall-cmd --permanent --add-port="$APP_PORT/tcp" --add-port="$AGENT_PORT/tcp" --add-service=mdns \
+      && firewall-cmd --reload; } >/dev/null || FW_OK=0
+  else
+    { ufw allow "$APP_PORT/tcp" comment "PAX app" && ufw allow "$AGENT_PORT/tcp" comment "PAX carousels" \
+      && ufw allow 5353/udp comment "PAX .local names"; } >/dev/null || FW_OK=0
+  fi
+  if [[ $FW_OK -eq 1 ]]; then FIREWALL="$OPEN_FIREWALL"; else warn "could not change the firewall; open the ports yourself if other devices can't reach PAX"; fi
+fi
+
+# --------------------------------------------------------------------------
 # Remember the answers for next time
 # --------------------------------------------------------------------------
 cat > "$STATE_FILE" <<EOF
@@ -962,6 +1153,7 @@ data_dir=$DATA_DIR
 branch=$PAX_BRANCH
 auto_update=$AUTO_UPDATE
 app_port=$APP_PORT
+firewall=$FIREWALL
 installed_at=$(date -Iseconds)
 EOF
 chmod 644 "$STATE_FILE"
@@ -970,7 +1162,7 @@ chmod 644 "$STATE_FILE"
 # Done
 # --------------------------------------------------------------------------
 printf '\n'
-IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+IP="$(lan_ip)"
 if [[ $HAS_APP -eq 1 ]]; then
   sleep 2
   if systemctl is-active --quiet pax-app; then

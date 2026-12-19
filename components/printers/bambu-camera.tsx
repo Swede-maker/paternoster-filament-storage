@@ -9,9 +9,7 @@ import type { Printer } from "@/lib/types"
 
 type Probe =
   | { ok: true; kind: "rtsps" | "jpeg"; ffmpeg: boolean }
-  | { ok: false; reason: "not-configured" | "not-allowed" | "unreachable" | "ffmpeg-missing"; error: string; kind?: "rtsps" | "jpeg" }
-
-const INSTALL_CMD = "sudo apt install -y ffmpeg"
+  | { ok: false; reason: "not-configured" | "not-allowed" | "unreachable" | "ffmpeg-missing"; error: string; kind?: "rtsps" | "jpeg"; installCommand?: string }
 
 async function fetchProbe(printerId: string): Promise<Probe> {
   const res = await fetch(`/api/bambu/camera?printerId=${encodeURIComponent(printerId)}&probe=1`, { cache: "no-store" })
@@ -75,7 +73,7 @@ export function BambuCamera({ printer }: { printer: Printer }) {
   }
 
   if (!data.ok) {
-    if (data.reason === "ffmpeg-missing") return <FfmpegMissing onRecheck={retry} />
+    if (data.reason === "ffmpeg-missing") return <FfmpegMissing command={data.installCommand ?? "sudo apt install -y ffmpeg"} onRecheck={retry} />
     return (
       <CameraFrame>
         <VideoOff className="h-7 w-7 text-muted-foreground" />
@@ -210,11 +208,11 @@ function CameraFrame({ children }: { children: React.ReactNode }) {
   )
 }
 
-function FfmpegMissing({ onRecheck }: { onRecheck: () => void }) {
+function FfmpegMissing({ command, onRecheck }: { command: string; onRecheck: () => void }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(INSTALL_CMD)
+      await navigator.clipboard.writeText(command)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     } catch {
@@ -225,15 +223,15 @@ function FfmpegMissing({ onRecheck }: { onRecheck: () => void }) {
     <CameraFrame>
       <Camera className="h-7 w-7 text-primary" />
       <div className="flex max-w-md flex-col gap-1">
-        <p className="text-sm font-medium text-foreground">One step left: install ffmpeg on the Pi</p>
+        <p className="text-sm font-medium text-foreground">One step left: install ffmpeg</p>
         <p className="text-sm text-muted-foreground text-pretty">
-          This printer streams RTSPS video, which the Pi converts with ffmpeg. Run this once on the Pi, then check
-          again. No restart needed.
+          This printer streams RTSPS video, which PAX converts with ffmpeg. Run this once on the computer PAX is
+          installed on, then check again. No restart needed.
         </p>
       </div>
       <div className="flex w-full max-w-md items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left">
         <TerminalSquare className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <code className="flex-1 select-all truncate font-mono text-sm text-foreground">{INSTALL_CMD}</code>
+        <code className="flex-1 select-all truncate font-mono text-sm text-foreground">{command}</code>
         <Button size="sm" variant="ghost" onClick={copy} aria-label="Copy install command">
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
         </Button>
