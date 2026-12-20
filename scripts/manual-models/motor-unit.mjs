@@ -153,8 +153,9 @@ const hubScrewAt = [SPROCKET.front, ...hubHoles[0]]
 /** Drawn pointing along x, with the head's underside at 0; the screw goes in towards the side panel. */
 const atHubScrew = (triangles) => triangles.map((t) => t.map(([x, y, z]) => [hubScrewAt[0] - x, hubScrewAt[1] - y, hubScrewAt[2] + z]))
 
-// The bolt through the middle, into the threaded hole in the end of the shaft (M6, 16 mm deep).
-const centreAt = [SPROCKET.front, AXIS[1], AXIS[2]]
+// The bolt through the middle, into the threaded hole in the end of the shaft (M6, 16 mm deep),
+// with a 1.6 mm washer under its head.
+const centreAt = [SPROCKET.front + 1.6, AXIS[1], AXIS[2]]
 const atCentre = (triangles) => triangles.map((t) => t.map(([x, y, z]) => [centreAt[0] - x, centreAt[1] - y, centreAt[2] + z]))
 
 const parts = [
@@ -208,6 +209,7 @@ const parts = [
   part("hub-screw-cross", [0.05, 0.05, 0.06], atHubScrew([...box([-3.75, -2.4, -0.45], [-3.5, 2.4, 0.45]), ...box([-3.76, -0.45, -2.4], [-3.5, 0.45, 2.4])]), hubScrewAt),
   part("hub-bolt", [0.85, 0.86, 0.88], atCentre([...turned([[-6, 0], [-6, 4.6], [-5.6, 5], [0, 5], [0, 0]], 28), ...turned([[-0.5, 0], [-0.5, 3], [39.4, 3], [40, 2.4], [40, 0]], 20)]), centreAt),
   part("hub-bolt-socket", [0.05, 0.05, 0.06], atCentre(turned([[-6.05, 0], [-6.05, 2.89], [-5.9, 2.89], [-5.9, 0]], 6)), centreAt),
+  part("hub-bolt-washer", steel, atCentre(collar(0, 1.6, 3.2, 6)), centreAt),
   part("hub-key", [0.94, 0.45, 0.1], atCentre([...turned([[-30, 0], [-30, 2.8], [-4, 2.8], [-4, 0]], 6), ...box([-30, -2.5, -75], [-25, 2.5, 2.5])]), centreAt),
   part("screwdriver", [0.94, 0.45, 0.1], atHubScrew(turned([[-165, 0], [-165, 10], [-160, 13], [-90, 13], [-84, 8], [-84, 0]], 10)), hubScrewAt),
   part("screwdriver-blade", steel, atHubScrew(turned([[-84, 0], [-84, 3], [-8, 3], [-3.6, 1], [-3.6, 0]], 20)), hubScrewAt),
