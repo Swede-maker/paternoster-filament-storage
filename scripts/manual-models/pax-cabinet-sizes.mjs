@@ -22,6 +22,8 @@ if (!outDir) {
 // Metres. Outer sizes are IKEA's: 74.8 or 99.8 cm wide, 201.2 or 236.4 cm high.
 const WIDER = 0.25
 const TALLER = 0.352
+// Measured on a real cabinet. The CAD file has 16.5 mm; the outside is right, so the inside moves.
+const PANEL = 0.018
 // The rows of holes in the side panels, as drawn in the CAD file. IKEA lists
 // 360 holes for the 201 cm frame and 420 for the 236 cm one: 60 and 70 rows.
 const HOLE = { radius: 0.00235, depth: 0.0138, columns: [0.024625, 0.248625, 0.548625], first: -0.91115, pitch: 0.0318, rows: 70 }
@@ -148,7 +150,18 @@ function motorUnits(wide, tall) {
   return [...left, ...bolts, ...right]
 }
 
-const parts = readGlb(input)
+/** Gives a side panel its real thickness by moving its inner surface. */
+function thickened(part) {
+  if (!part.name.startsWith("Side")) return part
+  const [min, max] = bounds(part.position)
+  const right = max[0] > 0
+  const inner = right ? min[0] : max[0]
+  const wanted = right ? max[0] - PANEL : min[0] + PANEL
+  const position = part.position.map((v, k) => (k % 3 === 0 && Math.abs(v - inner) < 0.0001 ? wanted : v))
+  return { ...part, position }
+}
+
+const parts = readGlb(input).map(thickened)
 mkdirSync(outDir, { recursive: true })
 for (const [size, wide, tall] of [["75x201", false, false], ["100x201", true, false], ["75x236", false, true], ["100x236", true, true]]) {
   const resized = resize(parts, wide, tall)
