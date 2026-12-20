@@ -4,7 +4,9 @@ import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, ListChecks, RotateCcw, TriangleAlert, Wrench } from "lucide-react"
 import { ASSEMBLY_MANUALS, type AssemblyManual, type ManualItem, type ManualSize } from "@/lib/assembly-manuals"
+import { DEFAULT_HOLE_SAW, HOLE_SAWS } from "@/lib/hole-guide"
 import { cn } from "@/lib/utils"
+import { HoleGuidePicker } from "./hole-guide-picker"
 import { Button } from "./ui/button"
 
 // The 3D library is big; it is only downloaded by the manual itself.
@@ -24,6 +26,9 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
   const [page, setPage] = useState(0)
   const shelvesKey = `pax-manual-shelves:${manual.id}:${size.id}`
   const [shelves, setShelves] = useState(size.maxShelves)
+  // The hole saw is the same whichever cabinet it is used on.
+  const sawKey = `pax-manual-hole-saw:${manual.id}`
+  const [saw, setSaw] = useState(DEFAULT_HOLE_SAW)
   const text = useRef<HTMLDivElement>(null)
   const total = manual.steps.length
   const step = page > 0 ? manual.steps[page - 1] : null
@@ -35,15 +40,26 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
       if (Number.isInteger(saved) && saved > 0) setPage(Math.min(saved, total))
       const count = Number(localStorage.getItem(shelvesKey))
       if (Number.isInteger(count) && count >= manual.minShelves && count <= size.maxShelves) setShelves(count)
+      const savedSaw = Number(localStorage.getItem(sawKey))
+      if (HOLE_SAWS.includes(savedSaw)) setSaw(savedSaw)
     } catch {
       /* storage blocked: the manual still works, it just starts over next time */
     }
-  }, [key, total, shelvesKey, manual.minShelves, size.maxShelves])
+  }, [key, total, shelvesKey, sawKey, manual.minShelves, size.maxShelves])
 
   function pickShelves(count: number) {
     setShelves(count)
     try {
       localStorage.setItem(shelvesKey, String(count))
+    } catch {
+      /* see above */
+    }
+  }
+
+  function pickSaw(mm: number) {
+    setSaw(mm)
+    try {
+      localStorage.setItem(sawKey, String(mm))
     } catch {
       /* see above */
     }
@@ -106,6 +122,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
                   {step.warning}
                 </p>
               )}
+              {step.holeGuide && <HoleGuidePicker value={saw} onPick={pickSaw} />}
               {step.parts && step.parts.length > 0 && <ItemList title="Parts for this step" items={step.parts} />}
               <ol className="flex list-decimal flex-col gap-2 pl-6 text-base leading-relaxed marker:font-semibold marker:text-primary">
                 {step.instructions.map((instruction, i) => (
@@ -123,13 +140,14 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
               <p className="text-base leading-relaxed text-pretty">{manual.description}</p>
               <p className="text-sm text-muted-foreground">Cabinet outside: {size.measures} (width x height x depth)</p>
               <ShelfPicker min={manual.minShelves} max={size.maxShelves} value={shelves} onPick={pickShelves} />
+              {manual.steps.some((s) => s.holeGuide) && <HoleGuidePicker value={saw} onPick={pickSaw} />}
               <ItemList
                 title={`Parts for ${shelves} shelves${manual.unfinished ? " so far" : ""}`}
                 items={manual.parts(size, shelves)}
               />
               {manual.unfinished && (
                 <p className="text-sm text-muted-foreground text-pretty">
-                  The list is not complete yet. Chain pins, motor mounts and the remaining screws will be added with their steps.
+                  The list is not complete yet. Chain pins and the remaining screws will be added with their steps.
                 </p>
               )}
               {manual.tools.length > 0 && (

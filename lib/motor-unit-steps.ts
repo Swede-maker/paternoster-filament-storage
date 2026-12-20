@@ -246,6 +246,70 @@ const BUILD_RIGHT: StepMotion = {
   reveals: [],
 }
 
+const WALL_SCREWS = Array.from({ length: 8 }, (_, i) => i + 1)
+const wallScrew = (number: number) => ["wall-screw", "wall-screw-socket"].map((part) => corner(part, number))
+/** With its tip against the side panel: 20 mm long, through the mount's 6 mm. */
+const AT_PANEL = -0.0141
+
+/** The finished unit is lifted to the hole from outside, screwed on, and the guide is pulled out from inside. */
+function mountUnit(side: Side): StepMotion {
+  const end = 19
+  const out = (x: number) => facing(side, [x, 0, 0])
+  // Far enough out for the shaft to be clear of the panel.
+  const away = -0.11
+  const panel = side === "left" ? ["SideL", "hole-left"] : ["SideR", "hole-right"]
+  const outside = { camera: facing(side, [-1, 0.35, 0.75]), focus: named(side, ["mount", "motor"]) }
+  return {
+    seconds: end,
+    views: [
+      // From the side of the shaft first, before the panel is there to hide it.
+      { at: 0, glide: 0, camera: facing(side, [0.8, 0.35, 0.9]), focus: named(side, ["mount"]), span: 0.2 },
+      { at: 4.4, glide: 1.6, ...outside, span: 0.24 },
+      { at: 6.6, glide: 1.2, camera: facing(side, [-1, 0.4, 0.5]), focus: named(side, ["mount"]), span: 0.13 },
+      { at: 13.6, glide: 2, camera: facing(side, [1, 0.25, 0.7]), focus: named(side, ["guide"]), span: 0.11 },
+      { at: end, glide: 1.8, ...outside, span: 0.24 },
+    ],
+    tracks: [
+      {
+        parts: named(side, UNIT),
+        keys: [
+          { at: 0, offset: out(away) },
+          { at: 4, offset: out(away) },
+          { at: 5.6, offset: [0, 0, 0] },
+          { at: end, offset: [0, 0, 0] },
+        ],
+      },
+      {
+        parts: named(side, ["guide"]),
+        keys: [
+          { at: 0.4, offset: out(away + 0.1) },
+          { at: 2.4, offset: out(away) },
+          { at: 4, offset: out(away) },
+          { at: 5.6, offset: [0, 0, 0] },
+          { at: 14, offset: [0, 0, 0] },
+          { at: 16, offset: out(0.13) },
+          { at: 16.6, offset: out(0.13) },
+        ],
+      },
+      ...WALL_SCREWS.map((n): Track => {
+        const start = 6.4 + n * 0.12
+        const spin = side === "left" ? 8 : -8
+        return {
+          parts: named(side, wallScrew(n)),
+          keys: [
+            { at: start, offset: out(-0.07) },
+            { at: start + 1, offset: out(AT_PANEL) },
+            { at: start + 1.3 + n * 0.3, offset: out(AT_PANEL) },
+            { at: start + 2.5 + n * 0.3, offset: [0, 0, 0], spin },
+            { at: end, offset: [0, 0, 0], spin },
+          ],
+        }
+      }),
+    ],
+    reveals: [...panel.map((part) => ({ part, from: 3.2 })), { part: named(side, ["shaft-in-hole"])[0], from: 5.6 }],
+  }
+}
+
 const perUnit = {
   shaft: { name: "Output shaft for the worm gearbox", quantity: 1, note: "RV40, 18 mm, for one side" },
   shortKeys: { name: "Key, 6 x 6 x 20 mm", quantity: 2, note: "inside the gearbox" },
@@ -266,9 +330,18 @@ const perUnit = {
 } satisfies Record<string, ManualItem>
 
 /** For the whole build: one unit on each side. */
-export const MOTOR_UNIT_PARTS: ManualItem[] = Object.values(perUnit).map((item) => ({ ...item, quantity: item.quantity * 2 }))
+const woodScrews: ManualItem = {
+  name: "Torx wood screw with a flat underside",
+  quantity: 8,
+  note: "for the 5 mm holes in the mount, at most 20 mm long",
+}
 
-export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Press, clamp or soft mallet for the gearbox shaft"]
+export const MOTOR_UNIT_PARTS: ManualItem[] = [...Object.values(perUnit), woodScrews].map((item) => ({
+  ...item,
+  quantity: item.quantity * 2,
+}))
+
+export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Torx bit for the wood screws", "Press, clamp or soft mallet for the gearbox shaft"]
 
 /** @param cabinet what stands in the way while this is done on a table */
 export function motorUnitSteps(cabinet: string[]): ManualStep[] {
@@ -402,4 +475,29 @@ export function motorUnitSteps(cabinet: string[]): ManualStep[] {
       ],
     },
   ]
+}
+
+/** Both units are screwed to the outside of the cabinet. */
+export function mountingSteps(): ManualStep[] {
+  const guide: ManualItem = { name: "Hole-Guide", quantity: 1, note: "3D printed for your hole saw, purple in the picture. Used on both sides." }
+  return (["left", "right"] as const).map((side) => ({
+    title: side === "left" ? "Screw the left motor to the cabinet" : "Screw the right motor to the cabinet",
+    adds: [...WALL_SCREWS.flatMap((n) => named(side, wallScrew(n))), ...named(side, ["shaft-in-hole"])],
+    hides: side === "left" ? ["SideR", "hole-right", ...right(UNIT)] : ["SideL", "hole-left", ...UNIT, ...WALL_SCREWS.flatMap(wallScrew)],
+    motion: mountUnit(side),
+    camera: facing(side, [-1, 0.35, 0.75]),
+    focus: named(side, ["mount", "motor"]),
+    holeGuide: true,
+    parts: [guide, woodScrews],
+    instructions: [
+      ...(side === "right" ? ["Do the same as on the left side, with the same Hole-Guide."] : []),
+      "Push the Hole-Guide onto the end of the shaft, with its slot around the key, until it stops.",
+      "Lift the motor unit to the hole from outside the cabinet, and slide the guide into the hole. It keeps the shaft in the middle.",
+      "Turn the unit so that the motor hangs straight down and the base of the mount lies flat against the side panel.",
+      "Fasten the mount with eight wood screws. Their flat underside presses the plastic down without splitting it.",
+      "Pull the guide out from inside the cabinet. The hub of the top sprocket will take its place.",
+      "Check that the shaft is still in the middle of the hole.",
+    ],
+    warning: "The unit is heavy. Have someone hold it until all the screws are in. Screws longer than 20 mm can come through on the inside.",
+  }))
 }

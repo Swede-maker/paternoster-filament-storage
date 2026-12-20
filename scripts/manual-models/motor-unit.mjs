@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { bounds, writeGlb } from "./glb.mjs"
+import { holeGuide } from "../../lib/hole-guide.ts"
 import { box, collar, keyedShaft, parallelKey, turned } from "./shapes.mjs"
 import { readStl, stlPart } from "./stl.mjs"
 
@@ -112,6 +113,15 @@ const footBolt = (prefix, y, into) => {
   ]
 }
 
+// The Hole-Guide stops against the end of the sprocket's key, with its slot around it.
+// The model's hole is 26 mm; the guide is drawn without the half millimetre extra.
+const GUIDE_END = -354.6
+const guide = holeGuide(25.5).map((t) => t.map(([x, y, z]) => [GUIDE_END - z, AXIS[1] - y, AXIS[2] - x]))
+
+// A wood screw through the base of the mount, into the side panel.
+const screwAt = [MOUNT[0] - 6, MOUNT[1] + 120.25, MOUNT[2] + 119.1]
+const atScrew = on(screwAt)
+
 const parts = [
   fromCad("motor", [0.2, 0.21, 0.24], biggest("34HS31-6004D-E1000 v1"), MOTOR),
   fromCad("gearbox", [0.6, 0.63, 0.67], biggest("NMRVS40-G50-D14 v1(Mirror)"), AXIS, toLeft, true),
@@ -153,6 +163,9 @@ const parts = [
   part("mount", [0.3, 0.62, 0.45], mount, AXIS),
   ...footBolt("mount", MOUNT[1] + 25, 1),
   ...footBolt("rear", MOUNT[1] + 156.2, -1),
+  part("guide", [0.62, 0.42, 0.82], guide, AXIS),
+  part("wall-screw", [0.88, 0.8, 0.5], atScrew([...turned([[-2.6, 0], [-2.6, 2.6], [-1.6, 4.4], [0, 4.4], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 2.1], [16, 2.1], [20, 0]], 16)]), screwAt),
+  part("wall-screw-socket", [0.05, 0.05, 0.06], atScrew(turned([[-2.65, 0], [-2.65, 1.9], [-2.5, 1.9], [-2.5, 0]], 6)), screwAt),
 ]
 for (const p of parts) {
   const [a, b] = bounds(p.position)
