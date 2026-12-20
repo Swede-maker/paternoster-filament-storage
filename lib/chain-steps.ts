@@ -17,7 +17,7 @@ const BUSHINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pin) => `chain-bushing-${p
 const BLUE_PLATES = plates(BLUE_LINKS, "shelf")
 const INSERT_PINS = BLUE_LINKS.flatMap((link) => [link, link + 1])
 const PLATE_INSERTS = INSERT_PINS.map((pin) => `chain-insert-${pin}`)
-const ARM_INSERTS = ["arm-insert-4", "arm-insert-5"]
+const ARM_INSERTS = ["arm-insert-4", "arm-insert-5", "arm-insert-shelf"]
 const ARMS = ["shelf-arm-upper", "shelf-arm-lower"]
 const ARM_PLATE = "chain-arm-plate"
 const screw = (name: string) => [name, `${name}-cross`]
@@ -49,13 +49,13 @@ const insertTrack = (part: string, start: number, end: number): Track => ({
   ],
 })
 
-/** The iron is drawn on the first insert; `along` takes it to the second. */
-const press = (start: number, along: number): MotionKey[] => [
-  { at: start, offset: [along, 0.03, 0] },
-  { at: start + 0.6, offset: [along, 0.004, 0] },
-  { at: start + 0.8, offset: [along, 0.004, 0] },
-  { at: start + 2, offset: [along, 0, 0] },
-  { at: start + 2.5, offset: [along, 0.03, 0] },
+/** The iron is drawn on the first insert; `along` and `across` take it to the others. */
+const press = (start: number, along: number, across = 0): MotionKey[] => [
+  { at: start, offset: [along, 0.03, across] },
+  { at: start + 0.6, offset: [along, 0.004, across] },
+  { at: start + 0.8, offset: [along, 0.004, across] },
+  { at: start + 2, offset: [along, 0, across] },
+  { at: start + 2.5, offset: [along, 0.03, across] },
 ]
 
 const PRESS_INSERTS: StepMotion = {
@@ -156,6 +156,52 @@ const BUILD_CHAIN: StepMotion = {
   reveals: [],
 }
 
+/** On the table: the bottom arm at A, the top arm 80 mm further at B, turned over for C at its far end. */
+const TABLE_ARMS = ["table-arm-bottom", "table-arm-top"]
+const TABLE_INSERTS = ["table-insert-a", "table-insert-b", "table-insert-c"]
+const TO_B: [number, number] = [0, 0.08]
+const TO_C: [number, number] = [-0.1557, 0.03]
+const TURNED = 9.4
+const ARM_INSERTS_END = 15
+/** The top arm is drawn turned over, as it ends up; until it is turned, it is half a turn back. */
+const BACK = -0.5
+const TURN_OVER: MotionKey[] = [
+  { at: 7.4, offset: [0, 0, 0], spin: BACK },
+  { at: 8, offset: [0, 0.045, 0], spin: BACK },
+  { at: 8.8, offset: [0, 0.045, 0] },
+  { at: TURNED, offset: [0, 0, 0] },
+  { at: ARM_INSERTS_END, offset: [0, 0, 0] },
+]
+const ARM_INSERTS_ON_TABLE: StepMotion = {
+  seconds: ARM_INSERTS_END,
+  views: [
+    { at: 0, glide: 0, camera: [0.3, 1, 0.6], focus: TABLE_ARMS },
+    { at: 1.4, glide: 1.2, camera: [0.3, 1, 0.6], focus: TABLE_INSERTS.slice(0, 2), span: 0.12 },
+    { at: 10.2, glide: 1.4, camera: [0.3, 1, 0.6], focus: ["table-insert-c"], span: 0.1 },
+    { at: ARM_INSERTS_END, glide: 1.4, camera: [0.3, 1, 0.6], focus: TABLE_ARMS },
+  ],
+  tracks: [
+    insertTrack(TABLE_INSERTS[0], 0.4, ARM_INSERTS_END),
+    { parts: ["table-arm-top"], keys: [{ at: 0, offset: [0, 0, 0], spin: BACK }, ...TURN_OVER] },
+    // B goes round with the arm it is in.
+    { parts: [TABLE_INSERTS[1]], keys: [...insertTrack(TABLE_INSERTS[1], 3.6, 7).keys.map((key) => ({ ...key, spin: BACK })), ...TURN_OVER] },
+    insertTrack(TABLE_INSERTS[2], 9.8, ARM_INSERTS_END),
+    {
+      parts: ["arm-iron"],
+      keys: [
+        { at: 1, offset: [0, 0.08, 0] },
+        ...press(1.6, 0),
+        ...press(4.8, ...TO_B),
+        { at: 7.4, offset: [0.07, 0.12, TO_B[1]] },
+        { at: 10.4, offset: [TO_C[0], 0.06, TO_C[1]] },
+        ...press(11, ...TO_C),
+        { at: 14.4, offset: [TO_C[0], 0.1, TO_C[1]] },
+      ],
+    },
+  ],
+  reveals: [],
+}
+
 const ARM_JOINT = [ARM_PLATE, ...ARMS, ...ARM_INSERTS]
 const FASTEN_ARMS: StepMotion = {
   seconds: 14,
@@ -182,21 +228,22 @@ export const chainParts = (shelves: number): ManualItem[] => [
   { name: "Chain plate with heat inserts", quantity: shelves * 8, note: "Cain-Link-Heatinsert, 3D printed" },
   { name: "Chain plate for the shelf arms", quantity: shelves * 2, note: "Cain-Link-Heatinsert-Arm-Mount, 3D printed" },
   { name: "Chain bushing", quantity: shelves * 20, note: "Cain-Link-Bushing, 3D printed" },
-  { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 20, note: "16 for each shelf in the chain plates, 4 in the shelf arms" },
+  { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 22, note: "16 for each shelf in the chain plates, 6 in the shelf arms" },
   { name: "Cross recess screw, M5 x 30 mm, DIN 7985", quantity: shelves * 16, note: "for the chain" },
   { name: "Cross recess screw, M5 x 40 mm, DIN 7985", quantity: shelves * 4, note: "for the shelf arms" },
 ]
 
 /** Listed with the shelves; here only for the step where they get their inserts. */
 const armParts = (shelves: number): ManualItem[] => [
-  { name: "Shelf arm, upper", quantity: shelves * 2 },
-  { name: "Shelf arm, lower", quantity: shelves * 2 },
+  { name: "Shelf arm, top", quantity: shelves * 2, note: "Shelf-Chain-Link-Arm-Top, reaches down to the shelf below" },
+  { name: "Shelf arm, bottom", quantity: shelves * 2, note: "Shelf-Chain-Link-Arm-Bottom, reaches up to the shelf above" },
 ]
 
 export const CHAIN_TOOLS = ["Soldering iron with a tip for heat inserts", "Threadlocker, medium strength"]
 
 /** @param earlier what the steps before have put in the model, which is not on the table */
 export function chainSteps(earlier: string[]): ManualStep[] {
+  const chainAdds = [...PIECE, ...PLATE_INSERTS, ...BUSHINGS, ...SCREWS.flatMap(screw)]
   const some = (names: string[], notes: Record<string, string>) => (shelves: number) =>
     [...chainParts(shelves), ...armParts(shelves)].filter((item) => names.includes(item.name)).map((item) => ({ ...item, note: notes[item.name] ?? item.note }))
   /** The counts are for the left and the right chain together. */
@@ -225,7 +272,7 @@ export function chainSteps(earlier: string[]): ManualStep[] {
     },
     {
       title: "Put the chain together",
-      adds: [...PIECE, ...PLATE_INSERTS, ...BUSHINGS, ...SCREWS.flatMap(screw)],
+      adds: chainAdds,
       hides: earlier,
       motion: BUILD_CHAIN,
       camera: [0.8, 0.35, 1],
@@ -249,23 +296,42 @@ export function chainSteps(earlier: string[]): ManualStep[] {
       ],
     },
     {
+      title: "Melt the heat inserts into the shelf arms",
+      shows: [...TABLE_ARMS, ...TABLE_INSERTS],
+      hides: [...earlier, ...chainAdds],
+      motion: ARM_INSERTS_ON_TABLE,
+      camera: [0.3, 1, 0.6],
+      focus: TABLE_ARMS,
+      parts: forBoth((shelves) => [
+        ...some(["Shelf arm, top", "Shelf arm, bottom"], {})(shelves),
+        { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 6, note: "two in each top arm, one in each bottom arm" },
+      ]),
+      instructions: [
+        "Lay the arms on the table with the side that will face the middle of the cabinet upwards.",
+        "Melt an insert into the hole at the chain end of each arm, from the top, until it is flush. It is pushed towards the side panel.",
+        "Turn the top arm over, so that the side that will face the side panel is up.",
+        "Melt an insert into the hole at its other end, the one that holds the shelf. This one goes in from the side panel's side.",
+        "The arms for the right chain are mirror images, Shelf-Chain-Link-Arm-TopR and BottomR. Their inserts go in the same way: at the chain end from the middle of the cabinet, at the shelf end of the top arm from the side panel's side.",
+        "Let them cool before you screw into them.",
+      ],
+      warning: "The iron and the inserts are hot. Do not touch them until they have cooled.",
+    },
+    {
       title: "Fasten the shelf arms to the chain",
       adds: [ARM_PLATE, ...ARMS, ...ARM_INSERTS, ...LONG_SCREWS.flatMap(screw)],
       hides: earlier,
       motion: FASTEN_ARMS,
       camera: [0.9, 0.3, 0.9],
       focus: ARM_JOINT,
-      parts: forBoth((shelves) => [
-        ...some(["Chain plate for the shelf arms", "Shelf arm, upper", "Shelf arm, lower", "Cross recess screw, M5 x 40 mm, DIN 7985"], {
-          "Chain plate for the shelf arms": "purple in the picture",
-        })(shelves),
-        { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 4, note: "one in each shelf arm" },
-      ]),
+      parts: forBoth(some(["Chain plate for the shelf arms", "Shelf arm, top", "Shelf arm, bottom", "Cross recess screw, M5 x 40 mm, DIN 7985"], {
+        "Chain plate for the shelf arms": "purple in the picture",
+        "Shelf arm, top": "with its inserts",
+        "Shelf arm, bottom": "with its insert",
+      })),
       instructions: [
-        "First melt a heat insert into each shelf arm, in the hole at the end that goes on the chain. Put it in from the arm's outer side, the side that will point away from the chain.",
         "Do this each time you reach a purple plate while you build the chain. The arms can not be fastened once the chain hangs in the cabinet.",
         "Put the purple plate on the link, where a blue one would have been.",
-        "On its lower hole, put the arm that reaches down to the shelf below. On its upper hole, the arm that reaches up to the shelf above. Their inserts point away from the chain.",
+        "On its lower hole, put the top arm, which reaches down to the shelf below. On its upper hole, the bottom arm, which reaches up to the shelf above. The inserts at their chain ends face away from the chain.",
         "Screw an M5 x 40 mm screw through each of the two joints, from the side panel side, through the chain and the purple plate into the insert in the arm.",
         "Tighten them in the same way as the other joints.",
       ],

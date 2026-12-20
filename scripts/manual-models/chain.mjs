@@ -74,6 +74,7 @@ const colors = {
   steel: [0.85, 0.86, 0.88],
   arm: [0.16, 0.17, 0.19],
 }
+const upright = (triangles, at) => triangles.map((t) => t.map(([x, y, z]) => [at[0] + y, at[1] + z, at[2] + x]))
 const centre = (low, x) => [x, FRONT, pinZ(low) + PITCH / 2]
 
 const parts = []
@@ -118,7 +119,8 @@ const insert = (name, p, face) => {
 }
 parts.push(...BLUE_LINKS.flatMap((link) => [link, link + 1]).map((p) => insert(`chain-insert-${p}`, p, X.plateEnd)), insert("arm-insert-4", 4, X.armEnd), insert("arm-insert-5", 5, X.armEnd))
 
-// The two arms from the CAD file: the upper arm of the shelf below at pin 4, the lower arm of the shelf above at pin 5.
+// The two arms from the CAD file. At pin 4 Shelf-Chain-Link-Arm-Top, which reaches down to the shelf below;
+// at pin 5 Shelf-Chain-Link-Arm-Bottom, which reaches up to the shelf above.
 const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
 const read = occt.ReadStepFile(new Uint8Array(readFileSync(driveChain)), { linearUnit: "millimeter", linearDeflectionType: "absolute_value", linearDeflection: 0.5, angularDeflection: 0.8 })
 if (!read.success) throw new Error(`could not read ${driveChain}`)
@@ -144,10 +146,39 @@ parts.push(
   part("shelf-arm-upper", colors.arm, arm(401.3), [X.armEnd - 5, FRONT, pinZ(4)]),
   part("shelf-arm-lower", colors.arm, arm(591.1), [X.armEnd - 5, FRONT, pinZ(5)]),
 )
+// The top arm holds its shelf with an insert at its far end, pressed in from the side panel's side.
+const SHELF_HOLE = [-445.2, 408.4]
+{
+  const at = [X.armEnd - 10 + 4, SHELF_HOLE[0], SHELF_HOLE[1]]
+  parts.push(part("arm-insert-shelf", colors.brass, collar(-4, 0, 2.5, 3.5, 16).map((t) => t.map(([x, y, z]) => [x + at[0], y + at[1], z + at[2]])), at))
+}
+
+// The arms on the table, with the side that faces the middle of the cabinet up: the bottom arm at A,
+// the top arm 80 mm further along y at B. The top arm is turned over round its long axis for its third insert, at C.
+const ARMS_AT = [-330, FRONT, 470]
+const TABLE_ARM_HOLE = { bottom: pinZ(5), top: pinZ(4) }
+const lane = (which) => (which === "top" ? -80 : 0)
+const onTable = (which) => ([x, y, z]) => [ARMS_AT[0] + z - TABLE_ARM_HOLE[which], ARMS_AT[1] + lane(which) + y - FRONT, ARMS_AT[2] + x - X.shelfOuter - 8]
+const armHole = (which, along = 0, across = 0) => [ARMS_AT[0] + along, ARMS_AT[1] + lane(which) + across, ARMS_AT[2] + 10]
+/** The top arm turns round this line. It is drawn turned over, as it ends up; the manual turns it back to begin with. */
+const topAxis = [ARMS_AT[0], ARMS_AT[1] - 80, ARMS_AT[2] + 5]
+const turnedOver = ([x, y, z]) => [x, 2 * topAxis[1] - y, 2 * topAxis[2] - z]
+parts.push(
+  part("table-arm-bottom", colors.arm, placed(arm(591.1), onTable("bottom"), true), armHole("bottom")),
+  part("table-arm-top", colors.arm, placed(arm(401.3), (p) => turnedOver(onTable("top")(p)), true), topAxis),
+  part("table-insert-a", colors.brass, upright(collar(-4, 0, 2.5, 3.5, 16), armHole("bottom")), armHole("bottom")),
+  part("table-insert-b", colors.brass, upright(collar(-4, 0, 2.5, 3.5, 16), armHole("top")).map((t) => t.map(turnedOver)), topAxis),
+)
+// After the turn the shelf hole is mirrored across the axis.
+const turnedShelfHole = armHole("top", SHELF_HOLE[1] - pinZ(4), -(SHELF_HOLE[0] - FRONT))
+parts.push(
+  part("table-insert-c", colors.brass, upright(collar(-4, 0, 2.5, 3.5, 16), turnedShelfHole), turnedShelfHole),
+  part("arm-iron", [0.85, 0.2, 0.18], upright(turned([[0, 0], [0, 2.2], [9, 3.6], [45, 3.6], [45, 6.5], [62, 6.5], [62, 11], [190, 11], [196, 0]], 24), armHole("bottom")), armHole("bottom")),
+)
+console.log("C from A", turnedShelfHole.map((v, k) => (v - armHole("bottom")[k]).toFixed(1)).join(" "))
 
 // On the table: a plate with its outer face up, its holes along x. Inserts and the iron stand on end.
 const BENCH = [-330, FRONT, 480]
-const upright = (triangles, at) => triangles.map((t) => t.map(([x, y, z]) => [at[0] + y, at[1] + z, at[2] + x]))
 const benchHole = (k) => [BENCH[0] + k * PITCH, BENCH[1], BENCH[2] + 6]
 parts.push(
   part("bench-plate", colors.insertPlate, placedPlate("Cain-Link-Heatinsert x72.stl", ...LINK, (a, b, t) => [BENCH[0] + a, BENCH[1] + b, BENCH[2] + 6 - t]), [BENCH[0] + PITCH / 2, BENCH[1], BENCH[2] + 3]),
