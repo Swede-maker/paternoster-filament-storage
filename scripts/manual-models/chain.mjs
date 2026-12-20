@@ -1,7 +1,7 @@
 /**
- * A short piece of the left chain, as it is put together: five links round a plate for the shelf arms,
- * with the two arms and their heat inserts; and a plate with heat inserts lying on the table, where
- * a soldering iron melts them in from above.
+ * One shelf's length of the left chain, as it is put together: ten links, the fourth with the plate
+ * for the shelf arms, with the two arms and their heat inserts; and a plate with heat inserts lying on the table, where
+ * a soldering iron melts them in from above; and a bottle of threadlocker, with a drop for each screw.
  *
  *   OCCT=<folder> node scripts/manual-models/chain.mjs <Chain folder> <Drive-Chain.step> <out.glb>
  *
@@ -77,23 +77,26 @@ const colors = {
 const centre = (low, x) => [x, FRONT, pinZ(low) + PITCH / 2]
 
 const parts = []
-// Inner links 1, 3 and 5, with the chamfer of each plate towards the bushings.
-for (const link of [1, 3, 5]) {
+// Inner links 1, 3, 5, 7 and 9, with the chamfer of each plate towards the bushings.
+for (const link of [1, 3, 5, 7, 9]) {
   parts.push(
     part(`chain-plate-${link}-wall`, colors.inner, plate("Cain-Link-Chamfer x180.stl", ...LINK, link, (t) => X.wallInner + t), centre(link, X.wallInner + 3)),
     part(`chain-plate-${link}-shelf`, colors.inner, plate("Cain-Link-Chamfer x180.stl", ...LINK, link, (t) => X.shelfOuter - t), centre(link, X.shelfOuter - 3)),
   )
 }
-// Outer links 2 and 4: a plain plate against the screw heads, and one with heat inserts, or the plate for the arms.
-for (const link of [2, 4]) {
+// Outer links: a plain plate against the screw heads, and one with heat inserts, or at link 4 the plate for the arms.
+const BLUE_LINKS = [2, 6, 8, 10]
+for (const link of [2, 4, 6, 8, 10]) {
   parts.push(part(`chain-plate-${link}-wall`, colors.outer, plate("Cain-Link x90.stl", ...LINK, link, (t) => X.head + t), centre(link, X.head + 3)))
 }
+for (const link of BLUE_LINKS) {
+  parts.push(part(`chain-plate-${link}-shelf`, colors.insertPlate, plate("Cain-Link-Heatinsert x72.stl", ...LINK, link, (t) => X.plateEnd - t), centre(link, X.plateEnd - 3)))
+}
 parts.push(
-  part("chain-plate-2-shelf", colors.insertPlate, plate("Cain-Link-Heatinsert x72.stl", ...LINK, 2, (t) => X.plateEnd - t), centre(2, X.plateEnd - 3)),
   part("chain-arm-plate", colors.armPlate, plate("Cain-Link-Heatinsert-Arm-Mount x18.stl", ...ARM_PLATE, 4, (t) => X.shelfOuter + t), centre(4, X.shelfOuter + 4)),
 )
-// One bushing at every pin; the screws only where both ends of the piece are, at pins 2 to 5.
-for (let p = 1; p <= 6; p++) {
+// A bushing in each end of the inner links, at pins 1 to 10. Pin 11, the top of link 10, is left open for the next length.
+for (let p = 1; p <= 10; p++) {
   const at = [X.bushing, FRONT, pinZ(p)]
   parts.push(part(`chain-bushing-${p}`, colors.bushing, collar(0, 7, 2.75, 3.75).map((t) => t.map(([x, y, z]) => [x + at[0], y + at[1], z + at[2]])), at))
 }
@@ -106,13 +109,14 @@ const screw = (name, p, length) => {
     part(`${name}-cross`, [0.05, 0.05, 0.06], move([...box([-3.76, -2.4, -0.45], [-3.5, 2.4, 0.45]), ...box([-3.77, -0.45, -2.4], [-3.5, 0.45, 2.4])]), at),
   ]
 }
-parts.push(...screw("chain-screw-2", 2, 30), ...screw("chain-screw-3", 3, 30), ...screw("chain-long-screw-4", 4, 40), ...screw("chain-long-screw-5", 5, 40))
+const SCREW_PINS = [2, 3, 6, 7, 8, 9, 10]
+parts.push(...SCREW_PINS.flatMap((p) => screw(`chain-screw-${p}`, p, 30)), ...screw("chain-long-screw-4", 4, 40), ...screw("chain-long-screw-5", 5, 40))
 /** M5 x 4 x 7, flush with the outer face it is pressed in from. */
 const insert = (name, p, face) => {
   const at = [face, FRONT, pinZ(p)]
   return part(name, colors.brass, collar(-4, 0, 2.5, 3.5, 16).map((t) => t.map(([x, y, z]) => [x + at[0], y + at[1], z + at[2]])), at)
 }
-parts.push(insert("chain-insert-2", 2, X.plateEnd), insert("chain-insert-3", 3, X.plateEnd), insert("arm-insert-4", 4, X.armEnd), insert("arm-insert-5", 5, X.armEnd))
+parts.push(...BLUE_LINKS.flatMap((link) => [link, link + 1]).map((p) => insert(`chain-insert-${p}`, p, X.plateEnd)), insert("arm-insert-4", 4, X.armEnd), insert("arm-insert-5", 5, X.armEnd))
 
 // The two arms from the CAD file: the upper arm of the shelf below at pin 4, the lower arm of the shelf above at pin 5.
 const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
@@ -151,6 +155,16 @@ parts.push(
   // A soldering iron with its tip on the first insert.
   part("insert-iron", [0.85, 0.2, 0.18], upright(turned([[0, 0], [0, 2.2], [9, 3.6], [45, 3.6], [45, 6.5], [62, 6.5], [62, 11], [190, 11], [196, 0]], 24), benchHole(0)), benchHole(0)),
 )
+
+// Threadlocker: a drop on the end of each M5 x 30 mm screw, and the bottle, its nozzle 6 mm off the first one.
+const TIP = X.head + 30
+const move = (triangles, at) => triangles.map((t) => t.map(([x, y, z]) => [x + at[0], y + at[1], z + at[2]]))
+for (const p of SCREW_PINS) {
+  const at = [TIP, FRONT, pinZ(p)]
+  parts.push(part(`threadlock-drop-${p}`, [0.12, 0.32, 0.86], move(turned([[0, 0], [0, 2.1], [0.9, 1.9], [1.6, 1.2], [2, 0]], 16), at), at))
+}
+const nozzle = [TIP + 6, FRONT, pinZ(2)]
+parts.push(part("threadlock-bottle", [0.78, 0.14, 0.14], move(turned([[0, 0], [0, 0.7], [7, 1.3], [10, 3.2], [13, 5.5], [16, 5.5], [17, 9], [52, 9], [52, 0]], 24), nozzle), nozzle))
 
 for (const p of parts) console.log(p.name.padEnd(22), `${p.index.length / 3} triangles`)
 console.log(writeGlb(output, parts).bytes, "bytes")
