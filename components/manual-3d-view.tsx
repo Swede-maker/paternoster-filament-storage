@@ -21,7 +21,8 @@ type Part = {
 type Scene = {
   parts: Map<string, Part>
   show: (stepIndex: number, seeThrough: boolean, animate: boolean) => void
-  look: (from: Direction) => void
+  /** From this direction, at these parts. The whole model without them. */
+  look: (from: Direction, at?: string[]) => void
   dispose: () => void
 }
 
@@ -48,7 +49,9 @@ export default function Manual3DView({
   const [override, setOverride] = useState<boolean | null>(null)
   const shell = manual.shell ?? []
   const addsShell = manual.steps[step].adds?.some((name) => shell.includes(name)) ?? false
-  const seeThrough = override ?? (shell.length > 0 && !addsShell)
+  // A step that hides part of the cabinet has made its own way to look in.
+  const opened = manual.steps[step].hides?.some((name) => shell.includes(name)) ?? false
+  const seeThrough = override ?? (shell.length > 0 && !addsShell && !opened)
   const slides = Boolean(manual.steps[step].from && manual.steps[step].adds?.length)
 
   useEffect(() => {
@@ -88,7 +91,7 @@ export default function Manual3DView({
     const newStep = shownStep.current !== step
     if (newStep) {
       const camera = manual.steps[step].camera ?? (shownStep.current === -1 ? DEFAULT_CAMERA : null)
-      if (camera) scene.current.look(camera)
+      if (camera) scene.current.look(camera, manual.steps[step].focus)
     }
     shownStep.current = step
     scene.current.show(step, seeThrough, newStep)
@@ -123,8 +126,8 @@ export default function Manual3DView({
             <ViewButton
               label="Reset the view"
               onClick={() => {
-                const camera = manual.steps.slice(0, step + 1).findLast((s) => s.camera)?.camera
-                scene.current?.look(camera ?? DEFAULT_CAMERA)
+                const last = manual.steps.slice(0, step + 1).findLast((s) => s.camera)
+                scene.current?.look(last?.camera ?? DEFAULT_CAMERA, last?.focus)
               }}
             >
               <Rotate3d className="h-5 w-5" />
@@ -238,7 +241,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         const at = mountedIn.get(name)
         const isNew = at === stepIndex
         const glass = seeThrough && shell.has(name)
-        part.mesh.visible = at !== undefined && at <= stepIndex
+        const here = (at !== undefined && at <= stepIndex) || current.shows?.includes(name) === true
+        part.mesh.visible = here && !current.hides?.includes(name)
         part.mesh.position.set(0, 0, 0)
         const m = part.mesh.material
         m.color.copy(part.color)
@@ -264,16 +268,24 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       }
       frame = requestAnimationFrame(tick)
     },
-    look(from) {
+    look(from, at) {
+      const aim = at ? new THREE.Box3() : box
+      at?.forEach((name) => {
+        const geometry = parts.get(name)?.mesh.geometry
+        if (!geometry) return
+        geometry.computeBoundingBox()
+        if (geometry.boundingBox) aim.union(geometry.boundingBox)
+      })
+      const { center, radius } = aim.isEmpty() ? sphere : aim.getBoundingSphere(new THREE.Sphere())
       // Far enough to fit the whole model, on narrow phones too.
       const vertical = THREE.MathUtils.degToRad(camera.fov) / 2
       const angle = Math.min(vertical, Math.atan(Math.tan(vertical) * camera.aspect))
-      controls.target.copy(sphere.center)
+      controls.target.copy(center)
       camera.position
         .set(...from)
         .normalize()
-        .multiplyScalar((sphere.radius / Math.sin(angle)) * 1.02)
-        .add(sphere.center)
+        .multiplyScalar((radius / Math.sin(angle)) * 1.02)
+        .add(center)
       controls.update()
       draw()
     },

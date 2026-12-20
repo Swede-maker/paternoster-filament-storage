@@ -25,4 +25,5 @@ dist/
 /manual-source/
 *.step
 *.stp
+*.stl
 *.glb
