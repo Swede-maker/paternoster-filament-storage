@@ -8,7 +8,7 @@
  * Make them with scripts/manual-models; part names used here are the names of
  * the bodies in the CAD file.
  */
-import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps } from "./motor-unit-steps"
+import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps, topSprocketStep } from "./motor-unit-steps"
 
 export type ManualItem = {
   name: string
@@ -221,7 +221,6 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       { name: "Chain plate, outer", quantity: shelves * (LINKS_PER_SHELF - 1) * 2 },
       { name: "Chain plate, inner", quantity: shelves * LINKS_PER_SHELF * 2 },
       { name: "Chain plate for the shelf arms", quantity: shelves * 2 },
-      { name: "Top sprocket with hub", quantity: 2, note: "19 teeth" },
       { name: "Idle sprocket", quantity: 2, note: "19 teeth, at the bottom" },
       { name: "Bearing 6001-2RS", quantity: 2, note: "12 x 28 x 8 mm, one in each idle sprocket" },
       ...MOTOR_UNIT_PARTS,
@@ -241,8 +240,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 3628060,
-        sha256: "db12cafe80d5d5df51a82be90d18c23d3c495af25d290f532ecd6f09985e426e",
+        bytes: 3821760,
+        sha256: "ba0643a27516256f97308f58de09198c01e55fbb1275e1620f8256e96925c432",
       },
       {
         id: "100x201",
@@ -250,8 +249,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 3628296,
-        sha256: "e382bfb9a5c37b08be02fcbe86057d12f4bf4c1f5fa6a8ab9eba8391888e6e88",
+        bytes: 3822012,
+        sha256: "1b818767970b11b3263968456b7437715200fae3721184997cbe7949553decc3",
       },
       {
         id: "75x236",
@@ -259,8 +258,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 4131876,
-        sha256: "8bde8af9bd3a7fbd9c8f39f142b78f07443483fd35f1167db3b8032f7ffc95ba",
+        bytes: 4325628,
+        sha256: "091e258124df496a8707f35154fcd23e83dfa5d313571225a0c66edb62e6494c",
       },
       {
         id: "100x236",
@@ -268,8 +267,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 4132112,
-        sha256: "5ba98886137b13876fddbe380828361da08665758965abcf8762f2bdd4567730",
+        bytes: 4325880,
+        sha256: "76f9aa6a0f410c4540aa35bda78187ef9fedd001552f65ce7e0934c6aedab465",
       },
     ],
     shell: CABINET,
@@ -324,6 +323,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       },
       ...motorUnitSteps([...CABINET, "hole-left", "hole-right"]),
       ...mountingSteps(),
+      topSprocketStep([...CABINET, "hole-left", "hole-right"]),
     ],
   },
 ]

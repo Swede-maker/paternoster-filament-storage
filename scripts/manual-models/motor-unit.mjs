@@ -1,7 +1,8 @@
 /**
- * The left motor unit: motor, worm gearbox, shaft, keys, washer, circlip and bolts.
+ * The left motor unit: motor, worm gearbox, shaft, keys, washer, circlip and bolts,
+ * and the top sprocket that goes on its shaft.
  *
- *   OCCT=<folder> node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <Motor-MountL.stl> <out.glb>
+ *   OCCT=<folder> node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <Motor-MountL.stl> <Sprocket-Motor-Side.step> <out.glb>
  *
  * OCCT is explained in step-to-glb.mjs. In the CAD file the left gearbox lies
  * beside the rest, so its place is taken from the mirrored, right unit. The keys
@@ -15,19 +16,23 @@ import { holeGuide } from "../../lib/hole-guide.ts"
 import { box, collar, keyedShaft, parallelKey, turned } from "./shapes.mjs"
 import { readStl, stlPart } from "./stl.mjs"
 
-const [input, coverFile, mountFile, output] = process.argv.slice(2)
+const [input, coverFile, mountFile, sprocketFile, output] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <Motor-MountL.stl> <out.glb>")
+  console.error("usage: node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <Motor-MountL.stl> <Sprocket-Motor-Side.step> <out.glb>")
   process.exit(2)
 }
 const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
-const result = occt.ReadStepFile(new Uint8Array(readFileSync(input)), {
-  linearUnit: "millimeter",
-  linearDeflectionType: "absolute_value",
-  linearDeflection: 0.8,
-  angularDeflection: 0.9,
-})
-if (!result.success) throw new Error(`could not read ${input}`)
+const readStep = (file) => {
+  const read = occt.ReadStepFile(new Uint8Array(readFileSync(file)), {
+    linearUnit: "millimeter",
+    linearDeflectionType: "absolute_value",
+    linearDeflection: 0.8,
+    angularDeflection: 0.9,
+  })
+  if (!read.success) throw new Error(`could not read ${file}`)
+  return read
+}
+const result = readStep(input)
 const groups = new Map()
 const walk = (node) => {
   if (node.meshes.length > 0) groups.set(node.name, node.meshes.map((i) => result.meshes[i]))
@@ -122,6 +127,32 @@ const guide = holeGuide(25.5).map((t) => t.map(([x, y, z]) => [GUIDE_END - z, AX
 const screwAt = [MOUNT[0] - 6, MOUNT[1] + 120.25, MOUNT[2] + 119.1]
 const atScrew = on(screwAt)
 
+// The top sprocket: a wheel and a hub with threads in it. In its own file the hub's keyway is at
+// the front, but the key is at the back, so it is turned half a turn.
+const [wheel, hub] = readStep(sprocketFile).meshes
+const halfTurn = ([x, y, z]) => [x, 2 * AXIS[1] - y, 2 * AXIS[2] - z]
+const SPROCKET = { back: -356.5, joint: -338.5, front: -332.5 }
+// Five screws, 17.93 mm from the axis. The first one is straight down after the half turn.
+const hubHoles = [0, 1, 2, 3, 4].map((k) => {
+  const a = -Math.PI / 2 + (k / 5) * 2 * Math.PI
+  return [AXIS[1] + 17.93 * Math.cos(a), AXIS[2] + 17.93 * Math.sin(a)]
+})
+const trianglesOf = (mesh) => {
+  const { position, index } = { position: mesh.attributes.position.array, index: mesh.index.array }
+  const at = (i) => halfTurn([position[i * 3], position[i * 3 + 1], position[i * 3 + 2]])
+  return Array.from({ length: index.length / 3 }, (_, k) => [at(index[k * 3]), at(index[k * 3 + 1]), at(index[k * 3 + 2])])
+}
+// The threads are most of the hub's triangles and can't be seen, so the holes are drawn smooth.
+const inThread = (t) => hubHoles.some(([y, z]) => t.every((p) => Math.hypot(p[1] - y, p[2] - z) < 2.75))
+const smoothHoles = hubHoles.flatMap(([y, z]) =>
+  turned([[SPROCKET.back, 0], [SPROCKET.back, 2.55], [SPROCKET.joint, 2.55], [SPROCKET.joint, 0]], 16)
+    .filter((t) => t.every((p) => Math.hypot(p[1], p[2]) > 1))
+    .map(([a, b, c]) => [a, c, b].map((p) => [p[0], p[1] + y, p[2] + z])),
+)
+const hubScrewAt = [SPROCKET.front, ...hubHoles[0]]
+/** Drawn pointing along x, with the head's underside at 0; the screw goes in towards the side panel. */
+const atHubScrew = (triangles) => triangles.map((t) => t.map(([x, y, z]) => [hubScrewAt[0] - x, hubScrewAt[1] - y, hubScrewAt[2] + z]))
+
 const parts = [
   fromCad("motor", [0.2, 0.21, 0.24], biggest("34HS31-6004D-E1000 v1"), MOTOR),
   fromCad("gearbox", [0.6, 0.63, 0.67], biggest("NMRVS40-G50-D14 v1(Mirror)"), AXIS, toLeft, true),
@@ -166,6 +197,13 @@ const parts = [
   part("guide", [0.62, 0.42, 0.82], guide, AXIS),
   part("wall-screw", [0.88, 0.8, 0.5], atScrew([...turned([[-2.6, 0], [-2.6, 2.6], [-1.6, 4.4], [0, 4.4], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 2], [20, 2], [25, 0]], 16)]), screwAt),
   part("wall-screw-socket", [0.05, 0.05, 0.06], atScrew(turned([[-2.65, 0], [-2.65, 1.9], [-2.5, 1.9], [-2.5, 0]], 6)), screwAt),
+  part("top-wheel", [0.95, 0.78, 0.2], trianglesOf(wheel), AXIS),
+  part("top-hub", [0.36, 0.39, 0.44], [...trianglesOf(hub).filter((t) => !inThread(t)), ...smoothHoles], AXIS),
+  // M5 x 30 DIN 7985: a rounded head, 10 x 3.7 mm, with a cross recess.
+  part("hub-screw", [0.85, 0.86, 0.88], atHubScrew([...turned([[-3.7, 0], [-3.7, 2.6], [-2.9, 4.2], [-1.6, 5], [0, 5], [0, 0]], 28), ...turned([[-0.5, 0], [-0.5, 2.5], [29.5, 2.5], [30, 2], [30, 0]], 20)]), hubScrewAt),
+  part("hub-screw-cross", [0.05, 0.05, 0.06], atHubScrew([...box([-3.75, -2.4, -0.45], [-3.5, 2.4, 0.45]), ...box([-3.76, -0.45, -2.4], [-3.5, 0.45, 2.4])]), hubScrewAt),
+  part("screwdriver", [0.94, 0.45, 0.1], atHubScrew(turned([[-165, 0], [-165, 10], [-160, 13], [-90, 13], [-84, 8], [-84, 0]], 10)), hubScrewAt),
+  part("screwdriver-blade", steel, atHubScrew(turned([[-84, 0], [-84, 3], [-8, 3], [-3.6, 1], [-3.6, 0]], 20)), hubScrewAt),
 ]
 for (const p of parts) {
   const [a, b] = bounds(p.position)

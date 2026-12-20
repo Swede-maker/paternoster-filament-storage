@@ -143,9 +143,15 @@ function motorUnits(wide, tall) {
       [0, 0, 0.0593],
       ...[0.04845, -0.10775].flatMap((z) => [-0.0446, -0.0653, -0.086].map((y) => [0, y, -z])),
     ]),
+    // Five round the hub, the first one straight down.
+    ...others("hub-screw", [1, 2, 3, 4].map((k) => {
+      const a = -Math.PI / 2 + (k / 5) * 2 * Math.PI
+      return [0, 0.01793 * (Math.sin(a) + 1), -0.01793 * Math.cos(a)]
+    })),
   ]
+  const tools = ["hex-key", "cover-key", "screwdriver", "screwdriver-blade"]
   const right = [...left, ...bolts]
-    .filter((part) => part.name !== "hex-key" && part.name !== "cover-key")
+    .filter((part) => !tools.includes(part.name))
     .map(({ name, copyOf, origin: [x, y, z] }) => ({ name: `right-${name}`, copyOf: copyOf ?? name, origin: [-x, y, z], mirror: true }))
   return [...left, ...bolts, ...right]
 }
