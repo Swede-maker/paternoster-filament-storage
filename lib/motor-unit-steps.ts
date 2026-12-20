@@ -621,7 +621,8 @@ export function sprocketOnShaftStep(): ManualStep {
   const rightSide = right([...UNIT, ...WALL_SCREWS.flatMap(wallScrew), "shaft-in-hole", ...TOP_SPROCKET, ...CENTRE_BOLT])
   return {
     title: "Put the top sprockets on the shafts",
-    adds: [...TOP_SPROCKET, ...CENTRE_BOLT, ...right(TOP_SPROCKET), ...right(CENTRE_BOLT)],
+    // The sprockets were put together in the step before; a part is mounted in one step only.
+    adds: [...CENTRE_BOLT, ...right(CENTRE_BOLT)],
     hides: ["SideR", "hole-right", ...rightSide],
     motion: SPROCKET_ON_SHAFT,
     camera: [1, 0.3, 0.7],
