@@ -49,8 +49,8 @@ export type StepMotion = {
 
 export type ManualStep = {
   title: string
-  /** One instruction per entry, in the order they are done. */
-  instructions: string[]
+  /** One instruction per entry, in the order they are done; or worked out for the number of shelves. */
+  instructions: string[] | ((shelves: number) => string[])
   /** Parts of the 3D model that are mounted in this step. */
   adds?: string[]
   /** Where those parts come from, in metres from their place. They stay put without it. */
@@ -242,8 +242,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 5680960,
-        sha256: "267a763528c831c706c172c04d324e8f7d831ad87447bdf400f7ac83850d3d48",
+        bytes: 5981864,
+        sha256: "c0955625913e60f0d830f7226d9ce8a909f8bc7faa53353d05e09ce893093f0a",
       },
       {
         id: "100x201",
@@ -251,8 +251,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 5681208,
-        sha256: "f19dce32dbccf020d6fe8e256b2b9c4cdda1ad6b2ce19dc5d6b1bf7965b8a017",
+        bytes: 5982112,
+        sha256: "f7ccbbd739c6b9c54e674049a510301bf5b0cb56b18548a9a4560842fccedbe9",
       },
       {
         id: "75x236",
@@ -260,8 +260,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 6184828,
-        sha256: "1f91d53b96a2724982aace0e6c7ba87cdde8295c28f254f90638664960786465",
+        bytes: 6485732,
+        sha256: "d81c2febc7ee93304ac50f98cf63f87f0e03ee3c4585a366dd50f76ac18ab364",
       },
       {
         id: "100x236",
@@ -269,8 +269,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 6185076,
-        sha256: "8a248917a76a90bdeab1c1660a0bb2b97245249154888c2759421a0bc5ecc94e",
+        bytes: 6485980,
+        sha256: "116d1b23408f53520d7334b5b16be450ecf0499500f705308ddb7fd00cdf1904",
       },
     ],
     shell: CABINET,

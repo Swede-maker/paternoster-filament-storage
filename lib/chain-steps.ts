@@ -295,6 +295,66 @@ const armParts = (shelves: number): ManualItem[] => [
 export const CHAIN_TOOLS = ["Soldering iron with a tip for heat inserts", "Threadlocker, medium strength"]
 
 /** @param earlier what the steps before have put in the model, which is not on the table */
+/** The first two links of the next section: inner link 11 goes into the open end of link 10, at pin 11. */
+const NEXT_LENGTH = [
+  ...plates([11], "wall"),
+  ...plates([11], "shelf"),
+  ...plates([12], "wall"),
+  ...plates([12], "shelf"),
+  "chain-bushing-11",
+  "chain-bushing-12",
+  "chain-insert-12",
+  "chain-insert-13",
+  ...screw("chain-screw-12"),
+]
+const JOINT_SCREW = "chain-screw-11"
+/** Where the joint screw waits for its threadlocker, clear of the chain. */
+const WAITING = -0.12
+const JOIN_END = 13
+const JOIN_LENGTHS: StepMotion = {
+  seconds: JOIN_END,
+  views: [
+    { at: 0, glide: 0, camera: [0.8, 0.35, 1], focus: ["chain-plate-9-wall", ...NEXT_LENGTH], span: 0.12 },
+    { at: 3.4, glide: 1.4, camera: [-0.6, 0.35, 1], focus: [...screw(JOINT_SCREW), "chain-plate-10-wall"], span: 0.1 },
+    { at: 10, glide: 1.4, camera: [0.8, 0.35, 1], focus: ["chain-plate-9-wall", ...NEXT_LENGTH], span: 0.12 },
+  ],
+  tracks: [
+    // Its inner link slides in between the plates of link 10.
+    arrives(NEXT_LENGTH, [0, 0.07, 0], 0.4, 2.4, JOIN_END),
+    {
+      parts: screw(JOINT_SCREW),
+      keys: [
+        { at: 2.8, offset: [WAITING, 0, 0] },
+        { at: 5.8, offset: [WAITING, 0, 0] },
+        { at: 6.8, offset: [-0.003, 0, 0] },
+        { at: 7.2, offset: [-0.003, 0, 0] },
+        { at: 8.8, offset: [0, 0, 0], spin: 3 },
+        { at: 9.6, offset: [0, 0, 0], spin: BACK_OFF },
+        { at: JOIN_END, offset: [0, 0, 0], spin: BACK_OFF },
+      ],
+    },
+    {
+      parts: [BOTTLE],
+      keys: [
+        { at: 3.2, offset: [WAITING, 9 * PITCH + 0.04, 0] },
+        { at: 3.9, offset: [WAITING, 9 * PITCH, 0] },
+        { at: 4.6, offset: [WAITING, 9 * PITCH, 0] },
+        { at: 5.3, offset: [WAITING, 9 * PITCH + 0.04, 0] },
+      ],
+    },
+    {
+      parts: [drop(11)],
+      keys: [
+        { at: 4, offset: [WAITING + 0.006, 0, 0] },
+        { at: 4.5, offset: [WAITING, 0, 0] },
+        { at: 5.8, offset: [WAITING, 0, 0] },
+        { at: 6.3, offset: [-0.025, 0, 0] },
+      ],
+    },
+  ],
+  reveals: [],
+}
+
 export function chainSteps(earlier: string[]): ManualStep[] {
   const chainAdds = [...PIECE, ...PLATE_INSERTS, ...BUSHINGS, ...SCREWS.flatMap(screw)]
   const some = (names: string[], notes: Record<string, string>) => (shelves: number) =>
@@ -337,14 +397,14 @@ export function chainSteps(earlier: string[]): ManualStep[] {
         "Cross recess screw, M5 x 30 mm, DIN 7985": "",
       })),
       instructions: [
-        "Build the chains on a table, one shelf's length at a time: 10 links on each chain. The picture shows one length.",
+        "Build the chains on a table, one section at a time: a section is 10 links, one for each shelf. The picture shows one section.",
         "Each joint is, from the side panel inwards: the screw head, a dark outer plate, a light inner plate, a bushing, a light inner plate and a blue plate with heat inserts.",
         "Lay out the dark plates, the light inner plates with their chamfer towards the bushings, the bushings and the other inner plates.",
         "Push an M5 x 30 mm screw through each joint from the side of the dark plate, so that its end comes out on the other side.",
         "Put a drop of threadlocker on the end of each screw.",
         "Put the blue plates on with their inserts facing out, and screw the screws into the inserts until you feel them get tight. Then turn each one back a little, so that the joint can still move freely.",
         "The fourth link has the purple plate for the shelf arms instead of a blue one. Leave its two joints for the next step, and fasten the arms there before you go on.",
-        "The top of the last link stays open. Join it to the first link of the next length in the same way.",
+        "The top of the last link stays open. The sections are joined together when all of them are built.",
         "Build the chain for the right side as a mirror image: with the arms pointing the same way, its screw heads are on the other side.",
       ],
     },
@@ -397,6 +457,24 @@ export function chainSteps(earlier: string[]): ManualStep[] {
         "Put a drop of threadlocker on the end of each screw.",
         "On the lower screw, put the top arm, which reaches down to the shelf below. On the upper screw, the bottom arm, which reaches up to the shelf above. The inserts at their chain ends face away from the chain.",
         "Screw the screws into the inserts in the arms until you feel them get tight. Then turn each one back a little, so that the arms can still move.",
+      ],
+    },
+    {
+      title: "Join the sections into a loop",
+      adds: [...NEXT_LENGTH, ...screw(JOINT_SCREW)],
+      hides: earlier,
+      motion: JOIN_LENGTHS,
+      camera: [0.8, 0.35, 1],
+      focus: ["chain-plate-9-wall", ...NEXT_LENGTH],
+      parts: (shelves) => [{ name: "Cross recess screw, M5 x 30 mm, DIN 7985", quantity: shelves * 2, note: "one for each joint, counted with the chain's screws" }],
+      instructions: (shelves) => [
+        `Build as many sections as the shelves you picked: ${shelves} for each chain, each with its 10 links and its two arms.`,
+        "Lay them out in a row, with the arms of all of them pointing the same way.",
+        "The top of each section ends in a dark outer plate and a blue plate with an open hole. Slide the first inner link of the next section in between them, with its bushing, until the holes line up.",
+        "Put a drop of threadlocker on the end of an M5 x 30 mm screw. Push it through from the side of the dark plate and screw it into the insert in the blue plate.",
+        "Tighten it until you feel it get tight, then turn it back a little, so that the joint can still move freely, the same as the others.",
+        `Join all ${shelves} sections like this. Last, join the top of the last section to the bottom of the first one, so that the chain becomes a closed loop of ${shelves * 10} links.`,
+        "Do the same with the chain for the right side.",
       ],
     },
   ]
