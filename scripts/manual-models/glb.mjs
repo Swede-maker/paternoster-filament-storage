@@ -71,7 +71,7 @@ export function writeGlb(file, all) {
   return { bytes: glb.length, sha256: createHash("sha256").update(glb).digest("hex") }
 }
 
-/** Reads a file written by writeGlb. @returns {Part[]} */
+/** Reads a file written by writeGlb. A part that shares the mesh of one before it comes back as a copy. @returns {(Part | Copy)[]} */
 export function readGlb(file) {
   const glb = readFileSync(file)
   const jsonLength = glb.readUInt32LE(12)
@@ -81,7 +81,12 @@ export function readGlb(file) {
     const start = glb.byteOffset + 28 + jsonLength + byteOffset
     return new Type(glb.buffer.slice(start, start + byteLength))
   }
+  const firstWith = new Map()
   return gltf.nodes.map((node) => {
+    if (firstWith.has(node.mesh)) {
+      return { name: node.name, copyOf: firstWith.get(node.mesh), origin: node.translation, ...(node.scale && { mirror: true }) }
+    }
+    firstWith.set(node.mesh, node.name)
     const p = gltf.meshes[node.mesh].primitives[0]
     return {
       name: node.name,

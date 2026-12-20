@@ -1,0 +1,177 @@
+/**
+ * The electrics box, as it is put together on a table in front of the cabinet: the printed frame,
+ * the power supplies, the two motor drives, and the rack with the ESP32, the Raspberry Pi and the
+ * opto module for the sensors.
+ *
+ *   OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <out.glb>
+ *
+ * The STEP file is the whole "Electric Rack" design exported from the CAD program, so every part
+ * is in its place. The opto module is a mesh in the CAD file, which STEP leaves out, so it is
+ * drawn here as a plain board.
+ */
+import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import path from "node:path"
+import { writeGlb } from "./glb.mjs"
+import { box } from "./shapes.mjs"
+import { stlPart } from "./stl.mjs"
+
+const [input, output] = process.argv.slice(2)
+if (!output) {
+  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <out.glb>")
+  process.exit(2)
+}
+
+const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
+const { success, root, meshes } = occt.ReadStepFile(new Uint8Array(readFileSync(input)), {
+  linearUnit: "millimeter",
+  linearDeflectionType: "absolute_value",
+  linearDeflection: 1.2,
+  angularDeflection: 1,
+})
+if (!success) throw new Error(`could not read ${input}`)
+
+/** CAD millimetres, Z up, to glTF metres, Y up: on the floor, in front of the cabinet. */
+const FLOOR = -1.006
+const BOTTOM = -18
+const IN_FRONT = 0.8
+const toModel = ([x, y, z]) => [x / 1000, FLOOR + (z - BOTTOM) / 1000, IN_FRONT - y / 1000]
+
+const colors = {
+  printed: [0.24, 0.26, 0.29],
+  rack: [0.42, 0.45, 0.5],
+  supply: [0.78, 0.79, 0.8],
+  drive: [0.78, 0.16, 0.14],
+  pi: [0.15, 0.5, 0.28],
+  esp32: [0.12, 0.12, 0.14],
+  opto: [0.1, 0.55, 0.32],
+  wago: [0.9, 0.55, 0.15],
+}
+
+const allMeshes = (node) => [...node.meshes, ...node.children.flatMap(allMeshes)]
+const centreX = (ids) => {
+  let lo = Infinity
+  let hi = -Infinity
+  for (const i of ids) {
+    const a = meshes[i].attributes.position.array
+    for (let k = 0; k < a.length; k += 3) {
+      lo = Math.min(lo, a[k])
+      hi = Math.max(hi, a[k])
+    }
+  }
+  return (lo + hi) / 2
+}
+const lowestZ = (i) => {
+  const a = meshes[i].attributes.position.array
+  let lo = Infinity
+  for (let k = 2; k < a.length; k += 3) lo = Math.min(lo, a[k])
+  return lo
+}
+
+/** The triangles of some meshes, in CAD millimetres, leaving out meshes smaller than `smallest` across. */
+function trianglesOf(ids, smallest = 0) {
+  const triangles = []
+  for (const i of ids) {
+    const p = meshes[i].attributes.position.array
+    const at = (v) => [p[3 * v], p[3 * v + 1], p[3 * v + 2]]
+    const lo = [Infinity, Infinity, Infinity]
+    const hi = [-Infinity, -Infinity, -Infinity]
+    for (let k = 0; k < p.length; k++) {
+      lo[k % 3] = Math.min(lo[k % 3], p[k])
+      hi[k % 3] = Math.max(hi[k % 3], p[k])
+    }
+    if (Math.hypot(...hi.map((v, k) => v - lo[k])) < smallest) continue
+    const index = meshes[i].index.array
+    for (let k = 0; k < index.length; k += 3) triangles.push([at(index[k]), at(index[k + 1]), at(index[k + 2])])
+  }
+  return triangles
+}
+
+/** Fewer triangles: corners closer than `cell` mm become one, and triangles that shrink away are dropped. */
+function simplified(triangles, cell) {
+  if (!cell) return triangles
+  const snap = (q) => q.map((v) => Math.round(v / cell) * cell)
+  const seen = new Set()
+  const kept = []
+  for (const t of triangles) {
+    const s = t.map(snap)
+    const keys = s.map((q) => q.join())
+    if (keys[0] === keys[1] || keys[1] === keys[2] || keys[0] === keys[2]) continue
+    const key = [...keys].sort().join("|")
+    if (seen.has(key)) continue
+    seen.add(key)
+    kept.push(s)
+  }
+  return kept
+}
+
+/** One part from some meshes, measured from the middle of its bounding box. */
+function part(name, color, ids, { cell = 0, smallest = 0 } = {}) {
+  const p = stlPart(name, color, simplified(trianglesOf(ids, smallest), cell), toModel)
+  const lo = [Infinity, Infinity, Infinity]
+  const hi = [-Infinity, -Infinity, -Infinity]
+  p.position.forEach((v, i) => {
+    lo[i % 3] = Math.min(lo[i % 3], v)
+    hi[i % 3] = Math.max(hi[i % 3], v)
+  })
+  const origin = lo.map((v, k) => (v + hi[k]) / 2)
+  return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
+}
+
+/** The second of a pair is the same part, turned the same way, in another place. */
+const copy = (name, of, ids) => ({ name, copyOf: of, origin: part(name, [0, 0, 0], ids).origin })
+
+const rack = root.children.find((c) => c.name === "Electric Rack") ?? root
+const byName = (start) => rack.children.filter((c) => c.name.startsWith(start))
+const one = (start) => {
+  const [node] = byName(start)
+  if (!node) throw new Error(`no ${start} in ${input}`)
+  return allMeshes(node)
+}
+/** Two of the same, the one at the smaller x first: that side is motor A's. */
+const pair = (start) => {
+  const nodes = byName(start).map(allMeshes)
+  if (nodes.length !== 2) throw new Error(`expected two of ${start}, found ${nodes.length}`)
+  return nodes.sort((a, b) => centreX(a) - centreX(b))
+}
+
+// The three small holders are bodies of the design itself, put together in one compound; told apart by height.
+const holders = allMeshes(rack.children.find((c) => c.name === "COMPOUND")).sort((a, b) => lowestZ(a) - lowestZ(b))
+if (holders.length !== 3) throw new Error(`expected the ESP32, Pi and opto holders, found ${holders.length} bodies`)
+const [esp32Holder, piHolder, optoHolder] = holders
+
+const [supplyA, supplyB] = pair("LE-350-60")
+const [driveA, driveB] = pair("CL86Y")
+const parts = [
+  part("elec-frame", colors.printed, one("Frame-Electronic")),
+  part("elec-supply-60-a", colors.supply, supplyA, { cell: 1 }),
+  copy("elec-supply-60-b", "elec-supply-60-a", supplyB),
+  part("elec-supply-24", colors.supply, one("PS MW LRS-100-24"), { cell: 1.2 }),
+  part("elec-supply-5", colors.supply, one("EA50-5V"), { cell: 0.6 }),
+  part("elec-drive-a", colors.drive, driveA, { cell: 1, smallest: 4 }),
+  copy("elec-drive-b", "elec-drive-a", driveB),
+  part("elec-pcb-rack", colors.rack, one("PCB-Rack")),
+  part("elec-esp32-holder", colors.printed, [esp32Holder]),
+  part("elec-pi-holder", colors.printed, [piHolder]),
+  part("elec-opto-holder", colors.printed, [optoHolder]),
+  part("elec-esp32", colors.esp32, one("esp32"), { cell: 0.5, smallest: 6 }),
+  part("elec-pi", colors.pi, one("Raspberry-Pi-5"), { cell: 0.8, smallest: 4 }),
+  part("elec-wago", colors.wago, one("WAGO")),
+]
+
+// The opto module: a 2-channel PC817 board, 45 x 32 mm, lying on its holder at the end towards -y.
+const OPTO = { x: [-14, 31], y: [-46, -14], z: 135 }
+const board = box([OPTO.x[0], OPTO.y[0], OPTO.z + 3], [OPTO.x[1], OPTO.y[1], OPTO.z + 4.6])
+const terminals = [OPTO.x[0] + 1, OPTO.x[1] - 9].map((x0) => box([x0, OPTO.y[0] + 3, OPTO.z + 4.6], [x0 + 8, OPTO.y[1] - 3, OPTO.z + 14]))
+const optoPart = (name, color, triangles) => {
+  const p = stlPart(name, color, triangles, toModel)
+  const lo = [0, 1, 2].map((k) => Math.min(...Array.from(p.position).filter((_, i) => i % 3 === k)))
+  const hi = [0, 1, 2].map((k) => Math.max(...Array.from(p.position).filter((_, i) => i % 3 === k)))
+  const origin = lo.map((v, k) => (v + hi[k]) / 2)
+  return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
+}
+parts.push(optoPart("elec-opto", colors.opto, board), optoPart("elec-opto-terminals", [0.2, 0.62, 0.36], terminals.flat()))
+
+for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
+const { bytes } = writeGlb(output, parts)
+console.log(`${output}: ${parts.length} parts, ${Math.round(bytes / 1024)} kB`)
