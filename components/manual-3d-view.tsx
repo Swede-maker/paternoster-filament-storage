@@ -30,7 +30,17 @@ type Scene = {
  * earlier steps in place, the step's own parts sliding in, later ones hidden.
  * Drag to rotate, scroll or pinch to zoom, right-drag or two fingers to move.
  */
-export default function Manual3DView({ manual, step }: { manual: AssemblyManual; step: number }) {
+export default function Manual3DView({
+  manual,
+  sizeId,
+  step,
+  className,
+}: {
+  manual: AssemblyManual
+  sizeId: string
+  step: number
+  className?: string
+}) {
   const holder = useRef<HTMLDivElement>(null)
   const scene = useRef<Scene | null>(null)
   const [status, setStatus] = useState<"loading" | "ready" | "missing" | "failed">("loading")
@@ -46,7 +56,7 @@ export default function Manual3DView({ manual, step }: { manual: AssemblyManual;
     if (!el) return
     let cancelled = false
     setStatus("loading")
-    fetch(`/api/manuals/${encodeURIComponent(manual.id)}`)
+    fetch(`/api/manuals/${manual.id}/${sizeId}`)
       .then(async (res) => {
         if (res.status === 404) return null
         if (!res.ok) throw new Error(`Server answered ${res.status}`)
@@ -67,7 +77,7 @@ export default function Manual3DView({ manual, step }: { manual: AssemblyManual;
       scene.current?.dispose()
       scene.current = null
     }
-  }, [manual])
+  }, [manual, sizeId])
 
   const shownStep = useRef(-1)
   useEffect(() => {
@@ -85,7 +95,7 @@ export default function Manual3DView({ manual, step }: { manual: AssemblyManual;
   }, [status, manual, step, seeThrough])
 
   return (
-    <div className="relative h-[50dvh] min-h-64 overflow-hidden rounded-xl border border-border bg-[#e9edf2] text-slate-700">
+    <div className={cn("relative overflow-hidden rounded-xl border border-border bg-[#e9edf2] text-slate-700", className)}>
       <div
         ref={holder}
         role="img"
@@ -125,8 +135,8 @@ export default function Manual3DView({ manual, step }: { manual: AssemblyManual;
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-sm" role="status">
           {status === "loading" ? <Loader2 className="h-6 w-6 animate-spin" /> : <Box className="h-6 w-6" />}
           {status === "loading" && "Loading the 3D model…"}
-          {status === "missing" && "The 3D model is not installed on this device yet. The instructions below still work."}
-          {status === "failed" && "The 3D model could not be shown in this browser. The instructions below still work."}
+          {status === "missing" && "This manual is not downloaded. Open Settings → Assembly Manual in PAX and download it, then reload this page."}
+          {status === "failed" && "The 3D model could not be shown in this browser. The instructions still work."}
         </div>
       )}
     </div>

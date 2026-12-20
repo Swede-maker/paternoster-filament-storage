@@ -22,6 +22,7 @@ dist/
 
 # 3D models for the assembly manuals and their CAD sources: kept out of the repo
 /manual-models/
+/manual-source/
 *.step
 *.stp
 *.glb

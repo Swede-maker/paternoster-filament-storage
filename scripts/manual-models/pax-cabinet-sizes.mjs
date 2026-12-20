@@ -1,0 +1,132 @@
+/**
+ * Makes the four PAX cabinet sizes from the 75 x 201 cm one.
+ *
+ *   node scripts/manual-models/pax-cabinet-sizes.mjs <75x201.glb> <out folder>
+ *
+ * Writes <manual id>-<size>-<start of the checksum>.glb and prints the lines
+ * for lib/assembly-manuals.ts. A changed model gets a new name, which is how
+ * the app knows that a downloaded one is outdated.
+ */
+import { mkdirSync, renameSync } from "node:fs"
+import path from "node:path"
+import { bounds, readGlb, writeGlb } from "./glb.mjs"
+
+const [input, outDir] = process.argv.slice(2)
+if (!input || !outDir) {
+  console.error("usage: node scripts/manual-models/pax-cabinet-sizes.mjs <75x201.glb> <out folder>")
+  process.exit(2)
+}
+
+// Metres. Outer sizes are IKEA's: 74.8 or 99.8 cm wide, 201.2 or 236.4 cm high.
+const WIDER = 0.25
+const TALLER = 0.352
+// The rows of holes in the side panels, as drawn in the CAD file. IKEA lists
+// 360 holes for the 201 cm frame and 420 for the 236 cm one: 60 and 70 rows.
+const HOLE = { radius: 0.00235, depth: 0.0138, columns: [0.024625, 0.248625, 0.548625], first: -0.91115, pitch: 0.0318, rows: 70 }
+
+/** A side panel with its holes on the inside. `inner` and `outer` are x. */
+function sidePanel({ name, color }, inner, outer, [y0, y1], [z0, z1]) {
+  const position = []
+  const normal = []
+  const index = []
+  // Adds a triangle, turned so that it faces along n.
+  const tri = (a, b, c, n, vertexNormals = [n, n, n]) => {
+    const u = b.map((v, k) => v - a[k])
+    const w = c.map((v, k) => v - a[k])
+    const facing = (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2]
+    const order = facing > 0 ? [0, 1, 2] : [0, 2, 1]
+    for (const i of order) {
+      index.push(position.length / 3)
+      position.push(...[a, b, c][i])
+      normal.push(...vertexNormals[i])
+    }
+  }
+  const quad = (a, b, c, d, n) => {
+    tri(a, b, c, n)
+    tri(a, c, d, n)
+  }
+  const into = Math.sign(outer - inner)
+  const front = [-into, 0, 0]
+  const at = (x, y, z) => [x, y, z]
+
+  quad(at(outer, y0, z0), at(outer, y1, z0), at(outer, y1, z1), at(outer, y0, z1), [into, 0, 0])
+
+  // The inside is cut in a grid with a hole in the middle of some cells. Every
+  // cell shares its corners with its neighbours, so no seam shows up as a line.
+  const half = HOLE.pitch / 2
+  const ys = [y0, ...Array.from({ length: HOLE.rows + 1 }, (_, i) => HOLE.first - half + i * HOLE.pitch), y1]
+  const zs = [z0, ...HOLE.columns.flatMap((c) => [c - 0.012, c + 0.012]), z1]
+  for (let r = 0; r < ys.length - 1; r++) {
+    for (let c = 0; c < zs.length - 1; c++) {
+      const [ya, yb, za, zb] = [ys[r], ys[r + 1], zs[c], zs[c + 1]]
+      const corners = [at(inner, yb, zb), at(inner, yb, za), at(inner, ya, za), at(inner, ya, zb)]
+      if (c % 2 === 0 || r === 0 || r === ys.length - 2) {
+        quad(...corners, front)
+        continue
+      }
+      const [cy, cz] = [(ya + yb) / 2, (za + zb) / 2]
+      const dir = (k) => [0, Math.sin((k * Math.PI) / 4), Math.cos((k * Math.PI) / 4)]
+      const rim = (k, x) => at(x, cy + dir(k)[1] * HOLE.radius, cz + dir(k)[2] * HOLE.radius)
+      const bottom = inner + into * HOLE.depth
+      for (let side = 0; side < 4; side++) {
+        // Corner `side` lies in direction 45° + side * 90°.
+        const [a, b] = [corners[side], corners[(side + 1) % 4]]
+        const k = side * 2 + 1
+        tri(a, b, rim(k + 1, inner), front)
+        tri(a, rim(k + 1, inner), rim(k, inner), front)
+        tri(b, rim(k + 2, inner), rim(k + 1, inner), front)
+      }
+      for (let k = 0; k < 8; k++) {
+        const inward = (j) => dir(j).map((v) => -v)
+        const facing = inward(k + 0.5)
+        tri(rim(k, inner), rim(k + 1, inner), rim(k + 1, bottom), facing, [inward(k), inward(k + 1), inward(k + 1)])
+        tri(rim(k, inner), rim(k + 1, bottom), rim(k, bottom), facing, [inward(k), inward(k + 1), inward(k)])
+        if (k > 0 && k < 7) tri(rim(0, bottom), rim(k, bottom), rim(k + 1, bottom), front)
+      }
+    }
+  }
+  // The four narrow sides, divided where the inside is.
+  for (const [z, n] of [[z0, [0, 0, -1]], [z1, [0, 0, 1]]])
+    for (let r = 0; r < ys.length - 1; r++) quad(at(inner, ys[r], z), at(inner, ys[r + 1], z), at(outer, ys[r + 1], z), at(outer, ys[r], z), n)
+  for (const [y, n] of [[y0, [0, -1, 0]], [y1, [0, 1, 0]]])
+    for (let c = 0; c < zs.length - 1; c++) quad(at(inner, y, zs[c]), at(inner, y, zs[c + 1]), at(outer, y, zs[c + 1]), at(outer, y, zs[c]), n)
+  return { name, color, position: new Float32Array(position), normal: new Float32Array(normal), index: new Uint32Array(index) }
+}
+
+/** Moves the points of a part: x away from the middle, y where `up` says so. */
+function moved(part, wider, up) {
+  const position = part.position.slice()
+  for (let k = 0; k < position.length; k += 3) {
+    position[k] += (Math.sign(position[k]) * wider) / 2
+    if (up(position[k + 1])) position[k + 1] += TALLER
+  }
+  return { ...part, position }
+}
+
+function resize(parts, wide, tall) {
+  return parts.map((part) => {
+    const wider = wide ? WIDER : 0
+    const [min, max] = bounds(part.position)
+    if (tall && part.name.startsWith("Side")) {
+      const right = max[0] > 0
+      const inner = (right ? min[0] : max[0]) + (Math.sign(max[0]) * wider) / 2
+      const outer = (right ? max[0] : min[0]) + (Math.sign(max[0]) * wider) / 2
+      return sidePanel(part, inner, outer, [min[1], max[1] + TALLER], [min[2], max[2]])
+    }
+    // The top is lifted, the back grows upwards and the rest stays on the floor.
+    return moved(part, wider, (y) => tall && y > 0.5)
+  })
+}
+
+const parts = readGlb(input)
+mkdirSync(outDir, { recursive: true })
+for (const [size, wide, tall] of [["75x201", false, false], ["100x201", true, false], ["75x236", false, true], ["100x236", true, true]]) {
+  const resized = resize(parts, wide, tall)
+  const temporary = path.join(outDir, `${size}.tmp`)
+  const { bytes, sha256 } = writeGlb(temporary, resized)
+  renameSync(temporary, path.join(outDir, `pax-cabinet-carousel-${size}-${sha256.slice(0, 8)}.glb`))
+  const all = resized.map((p) => bounds(p.position))
+  const outside = [0, 1, 2].map((k) => Math.round((Math.max(...all.map((b) => b[1][k])) - Math.min(...all.map((b) => b[0][k]))) * 10000) / 10)
+  console.log(`${size}: ${outside.join(" x ")} mm`)
+  console.log(`  bytes: ${bytes},\n  sha256: "${sha256}",`)
+}
