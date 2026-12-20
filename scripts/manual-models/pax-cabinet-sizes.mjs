@@ -124,13 +124,18 @@ function resize(parts, wide, tall) {
 function motorUnits(wide, tall) {
   const place = ([x, y, z]) => [x - (wide ? WIDER / 2 : 0), y + (tall ? TALLER : 0), z]
   const left = readGlb(motorUnit).map((part) => ({ ...part, origin: place(part.origin) }))
-  // The file has the bolt at the front, outermost; the others are 69.5 mm away.
-  const others = [[2, 0.0695, 0], [3, 0, -0.0695], [4, 0.0695, -0.0695]]
-  const bolts = left.filter((part) => part.name.startsWith("bolt")).flatMap(({ name, origin: [x, y, z] }) =>
-    others.map(([number, dx, dz]) => ({ name: `${name}-${number}`, copyOf: name, origin: [x + dx, y, z + dz] })),
-  )
+  // The file has one bolt of each kind. The motor's is at the front, outermost, with
+  // the others 69.5 mm away; the cover's is at the front, on top, with 53.2 mm between.
+  const others = (kind, places) =>
+    left.filter((part) => part.name.startsWith(kind)).flatMap(({ name, origin }) =>
+      places.map((move, i) => ({ name: `${name}-${i + 2}`, copyOf: name, origin: origin.map((v, k) => v + move[k]) })),
+    )
+  const bolts = [
+    ...others("bolt", [[0.0695, 0, 0], [0, 0, -0.0695], [0.0695, 0, -0.0695]]),
+    ...others("cover-bolt", [[0, -0.0532, 0], [0, 0, -0.0532], [0, -0.0532, -0.0532]]),
+  ]
   const right = [...left, ...bolts]
-    .filter((part) => part.name !== "hex-key")
+    .filter((part) => part.name !== "hex-key" && part.name !== "cover-key")
     .map(({ name, copyOf, origin: [x, y, z] }) => ({ name: `right-${name}`, copyOf: copyOf ?? name, origin: [-x, y, z], mirror: true }))
   return [...left, ...bolts, ...right]
 }
