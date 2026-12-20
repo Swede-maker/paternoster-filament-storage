@@ -1,7 +1,7 @@
 /**
  * The left motor unit: motor, worm gearbox, shaft, keys, washer, circlip and bolts.
  *
- *   OCCT=<folder> node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <out.glb>
+ *   OCCT=<folder> node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <out.glb>
  *
  * OCCT is explained in step-to-glb.mjs. In the CAD file the left gearbox lies
  * beside the rest, so its place is taken from the mirrored, right unit. The keys
@@ -12,11 +12,11 @@ import { createRequire } from "node:module"
 import path from "node:path"
 import { bounds, writeGlb } from "./glb.mjs"
 import { box, collar, keyedShaft, parallelKey, turned } from "./shapes.mjs"
-import { stlPart } from "./stl.mjs"
+import { readStl, stlPart } from "./stl.mjs"
 
-const [input, output] = process.argv.slice(2)
+const [input, coverFile, output] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <out.glb>")
+  console.error("usage: node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <out.glb>")
   process.exit(2)
 }
 const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
@@ -85,6 +85,16 @@ const bolt = MOTOR.slice(0, 2).map((v) => v - 34.75)
 const boltAt = [bolt[0], bolt[1], FLANGE.motor]
 const atBolt = (triangles) => triangles.map((t) => t.map(([x, y, z]) => [x + bolt[0], y + bolt[1], z]))
 
+// The cover's open side is against the gearbox; its 13 mm deep corners sit on the face with the four threaded holes.
+const cover = readStl(coverFile)
+const COVER_FACE = -476.5
+const coverTop = COVER_FACE - cover.size[2]
+const coverBoltAt = [coverTop, AXIS[1] - 26.6, AXIS[2] + 26.6]
+const onCover = on(coverBoltAt)
+const coverPlaced = cover.triangles.map((t) =>
+  t.map(([x, y, z]) => [coverTop + z, AXIS[1] + x - cover.size[0] / 2, AXIS[2] + y - cover.size[1] / 2]),
+)
+
 const parts = [
   fromCad("motor", [0.2, 0.21, 0.24], biggest("34HS31-6004D-E1000 v1"), MOTOR),
   fromCad("gearbox", [0.6, 0.63, 0.67], biggest("NMRVS40-G50-D14 v1(Mirror)"), AXIS, toLeft, true),
@@ -119,6 +129,10 @@ const parts = [
     ),
     boltAt,
   ),
+  part("cover", [0.16, 0.5, 0.78], coverPlaced, AXIS),
+  part("cover-bolt", [0.85, 0.86, 0.88], onCover([...turned([[-6, 0], [-6, 4.6], [-5.6, 5], [0, 5], [0, 0]], 28), ...turned([[-0.5, 0], [-0.5, 3], [19.4, 3], [20, 2.4], [20, 0]], 20)]), coverBoltAt),
+  part("cover-bolt-socket", [0.05, 0.05, 0.06], onCover(turned([[-6.05, 0], [-6.05, 2.89], [-5.9, 2.89], [-5.9, 0]], 6)), coverBoltAt),
+  part("cover-key", [0.94, 0.45, 0.1], onCover([...turned([[-30, 0], [-30, 2.8], [-4, 2.8], [-4, 0]], 6), ...box([-30, -75, -2.5], [-25, 2.5, 2.5])]), coverBoltAt),
 ]
 for (const p of parts) {
   const [a, b] = bounds(p.position)

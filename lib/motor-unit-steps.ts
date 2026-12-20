@@ -15,6 +15,7 @@ const corner = (part: string, number: number) => (number === 1 ? part : `${part}
 const CORNERS = [1, 2, 3, 4]
 const BOLTS = ["bolt", "bolt-socket", "bolt-washer", "bolt-nut"]
 const ALL_BOLTS = CORNERS.flatMap((n) => BOLTS.map((part) => corner(part, n)))
+const COVER_BOLTS = CORNERS.flatMap((n) => ["cover-bolt", "cover-bolt-socket"].map((part) => corner(part, n)))
 const UNIT = [...SHAFT, "gearbox", "shaft-washer", "circlip", "motor"]
 
 /** Comes from `offset`, and then stays in its place until the end. */
@@ -136,20 +137,60 @@ const BOLT_MOTOR: StepMotion = {
   reveals: [],
 }
 
+/** Against the threads in the gearbox, which start 13 mm into the cover. */
+const TOUCHING = -0.0075
+const coverBoltTrack = (side: Side, number: number, start: number, from: number, to: number, end: number): Track => ({
+  parts: named(side, ["cover-bolt", "cover-bolt-socket"].map((part) => corner(part, number))),
+  keys: [
+    { at: start, offset: facing(side, [-0.06, 0, 0]) },
+    { at: from - 0.2, offset: facing(side, [TOUCHING, 0, 0]) },
+    { at: from, offset: facing(side, [TOUCHING, 0, 0]) },
+    { at: to, offset: [0, 0, 0], spin: side === "left" ? 4 : -4 },
+    { at: end, offset: [0, 0, 0], spin: side === "left" ? 4 : -4 },
+  ],
+})
+
+const MOUNT_COVER: StepMotion = {
+  seconds: 12,
+  views: [
+    { at: 0, glide: 0, camera: [-1, 0.3, 0.55], focus: ["gearbox"], span: 0.11 },
+    { at: 3.4, glide: 1.2, camera: [-0.9, 0.35, 0.9], focus: ["cover"], span: 0.065 },
+    { at: 9.4, glide: 1.2, camera: [-1, 0.3, 0.55], focus: ["gearbox"], span: 0.11 },
+  ],
+  tracks: [
+    arrives(["cover"], [-0.09, 0, 0], 0.6, 2.6, 12),
+    coverBoltTrack("left", 1, 3, 5.2, 7.4, 12),
+    {
+      parts: ["cover-key"],
+      keys: [
+        { at: 4.2, offset: [-0.05, 0, 0] },
+        { at: 5, offset: [TOUCHING, 0, 0] },
+        { at: 5.2, offset: [TOUCHING, 0, 0] },
+        { at: 7.4, offset: [0, 0, 0], spin: 4 },
+        { at: 8.2, offset: [-0.06, 0, 0], spin: 4 },
+      ],
+    },
+    ...[2, 3, 4].map((n) => coverBoltTrack("left", n, 8.4, 9.6, 11, 12)),
+  ],
+  reveals: [],
+}
+
 const right = (names: string[]) => named("right", names)
 const BUILD_RIGHT: StepMotion = {
-  seconds: 16,
+  seconds: 20,
   views: [
     { at: 0, glide: 0, camera: [-0.9, 0.45, -0.8], focus: right(["gearbox", "shaft"]), span: 0.13 },
     { at: 4.2, glide: 1.4, camera: [1, 0.3, 0.55], focus: right(["gearbox"]) },
     { at: 8, glide: 1.4, camera: [0.8, 0.15, 1], focus: right(["motor", "gearbox"]), span: 0.22 },
   ],
   tracks: [
-    arrives(right(SHAFT), [-0.17, 0, 0], 0.5, 2.8, 16),
-    arrives(right(["shaft-washer"]), [0.07, 0, 0], 4, 5, 16),
-    arrives(right(["circlip"]), [0.07, 0, 0], 5.3, 6.3, 16),
-    arrives(right(["motor"]), [0, -0.11, 0], 7.6, 9.8, 16),
-    ...CORNERS.flatMap((n) => boltTracks("right", n, 10.4, tightenAtOnce(13, 14.4), 16)),
+    arrives(right(SHAFT), [-0.17, 0, 0], 0.5, 2.8, 20),
+    arrives(right(["shaft-washer"]), [0.07, 0, 0], 4, 5, 20),
+    arrives(right(["circlip"]), [0.07, 0, 0], 5.3, 6.3, 20),
+    arrives(right(["motor"]), [0, -0.11, 0], 7.6, 9.8, 20),
+    ...CORNERS.flatMap((n) => boltTracks("right", n, 10.4, tightenAtOnce(13, 14.4), 20)),
+    arrives(right(["cover"]), [0.09, 0, 0], 14.6, 16, 20),
+    ...CORNERS.map((n) => coverBoltTrack("right", n, 16.2, 17.4, 18.8, 20)),
   ],
   reveals: [],
 }
@@ -165,6 +206,8 @@ const perUnit = {
   bolts: { name: "Hex socket bolt, M6 x 30 mm", quantity: 4 },
   nuts: { name: "Nut, M6", quantity: 4 },
   boltWashers: { name: "Washer, M6", quantity: 4 },
+  cover: { name: "Motor-Backplate-Cover", quantity: 1, note: "3D printed, blue in the picture" },
+  coverBolts: { name: "Hex socket bolt, M6 x 20 mm", quantity: 4, note: "for the cover" },
 } satisfies Record<string, ManualItem>
 
 /** For the whole build: one unit on each side. */
@@ -252,10 +295,26 @@ export function motorUnitSteps(cabinet: string[]): ManualStep[] {
       ],
     },
     {
+      title: "Left motor: cover the end of the shaft",
+      adds: ["cover", ...COVER_BOLTS],
+      hides: cabinet,
+      motion: MOUNT_COVER,
+      camera: [-1, 0.3, 0.55],
+      focus: ["gearbox"],
+      parts: [perUnit.cover, perUnit.coverBolts],
+      instructions: [
+        "Turn to the side with the circlip.",
+        "Place the cover over the end of the shaft, with its open side against the gearbox.",
+        "Line up its four holes with the threaded holes in the gearbox.",
+        "Fasten it with four M6 x 20 mm bolts. They go straight into the gearbox, without nuts.",
+        "Tighten them corner to corner. Stop when the cover sits tight, so that the plastic does not crack.",
+      ],
+    },
+    {
       title: "Build the right motor, mirrored",
-      adds: right([...UNIT, ...ALL_BOLTS]),
+      adds: right([...UNIT, ...ALL_BOLTS, "cover", ...COVER_BOLTS]),
       // The finished left unit would be in the picture from some sides.
-      hides: [...cabinet, ...UNIT, ...ALL_BOLTS],
+      hides: [...cabinet, ...UNIT, ...ALL_BOLTS, "cover", ...COVER_BOLTS],
       motion: BUILD_RIGHT,
       camera: [0.8, 0.15, 1],
       focus: right(["motor", "gearbox"]),
@@ -265,6 +324,7 @@ export function motorUnitSteps(cabinet: string[]): ManualStep[] {
         "Press the shaft into the other gearbox from the opposite side, compared with the left one.",
         "Lock it with the washer and the circlip on the side where the end sticks out.",
         "Put the motor on, with its cables away from the output shaft, and fasten it with four bolts, washers and nuts.",
+        "Fasten the cover over the end of the shaft with four M6 x 20 mm bolts.",
         "Place the two units next to each other. They should be mirror images, with the long key ends facing each other.",
       ],
     },
