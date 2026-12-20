@@ -311,6 +311,7 @@ export function chainSteps(earlier: string[]): ManualStep[] {
         "Melt an insert into the hole at the chain end of each arm, from the top, until it is flush. It is pushed towards the side panel.",
         "Turn the top arm over, so that the side that will face the side panel is up.",
         "Melt an insert into the hole at its other end, the one that holds the shelf. This one goes in from the side panel's side.",
+        "The bottom arm gets no insert at its other end. There it lies against the top arm of the shelf, and the screw goes through its hole into the top arm's insert.",
         "The arms for the right chain are mirror images, Shelf-Chain-Link-Arm-TopR and BottomR. Their inserts go in the same way: at the chain end from the middle of the cabinet, at the shelf end of the top arm from the side panel's side.",
         "Let them cool before you screw into them.",
       ],
