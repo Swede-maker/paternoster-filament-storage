@@ -1,9 +1,9 @@
 /**
  * Makes the models of the four PAX cabinet sizes from the 75 x 201 cm cabinet.
  *
- *   node scripts/manual-models/pax-cabinet-sizes.mjs <cabinet.glb> <Tool.stl> <Motor-Axle-Alignment-Tool.stl> <motor-unit.glb> <out folder>
+ *   node scripts/manual-models/pax-cabinet-sizes.mjs <cabinet.glb> <Tool.stl> <Motor-Axle-Alignment-Tool.stl> <motor-unit.glb> <chain.glb> <out folder>
  *
- * The motor unit comes from motor-unit.mjs.
+ * The motor unit comes from motor-unit.mjs, the piece of chain from chain.mjs.
  * Writes <manual id>-<size>-<start of the checksum>.glb and prints the lines
  * for lib/assembly-manuals.ts. A changed model gets a new name, which is how
  * the app knows that a downloaded one is outdated.
@@ -13,9 +13,9 @@ import path from "node:path"
 import { drillingParts } from "./drilling.mjs"
 import { bounds, readGlb, writeGlb } from "./glb.mjs"
 
-const [input, tool, alignmentTool, motorUnit, outDir] = process.argv.slice(2)
+const [input, tool, alignmentTool, motorUnit, chain, outDir] = process.argv.slice(2)
 if (!outDir) {
-  console.error("usage: node scripts/manual-models/pax-cabinet-sizes.mjs <cabinet.glb> <Tool.stl> <Motor-Axle-Alignment-Tool.stl> <motor-unit.glb> <out folder>")
+  console.error("usage: node scripts/manual-models/pax-cabinet-sizes.mjs <cabinet.glb> <Tool.stl> <Motor-Axle-Alignment-Tool.stl> <motor-unit.glb> <chain.glb> <out folder>")
   process.exit(2)
 }
 
@@ -156,6 +156,11 @@ function motorUnits(wide, tall) {
   return [...left, ...bolts, ...right]
 }
 
+/** The piece of chain against the left side panel, where the assembly steps show it. */
+function chainPiece(wide) {
+  return readGlb(chain).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
+}
+
 /** Gives a side panel its real thickness by moving its inner surface. */
 function thickened(part) {
   if (!part.name.startsWith("Side")) return part
@@ -172,7 +177,7 @@ mkdirSync(outDir, { recursive: true })
 for (const [size, wide, tall] of [["75x201", false, false], ["100x201", true, false], ["75x236", false, true], ["100x236", true, true]]) {
   const resized = resize(parts, wide, tall)
   const temporary = path.join(outDir, `${size}.tmp`)
-  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall)])
+  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide)])
   renameSync(temporary, path.join(outDir, `pax-cabinet-carousel-${size}-${sha256.slice(0, 8)}.glb`))
   const all = resized.map((p) => bounds(p.position))
   const outside = [0, 1, 2].map((k) => Math.round((Math.max(...all.map((b) => b[1][k])) - Math.min(...all.map((b) => b[0][k]))) * 10000) / 10)

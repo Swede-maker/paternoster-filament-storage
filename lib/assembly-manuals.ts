@@ -8,6 +8,7 @@
  * Make them with scripts/manual-models; part names used here are the names of
  * the bodies in the CAD file.
  */
+import { CHAIN_TOOLS, chainParts, chainSteps } from "./chain-steps"
 import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps, sprocketOnShaftStep, topSprocketStep } from "./motor-unit-steps"
 
 export type ManualItem = {
@@ -64,8 +65,8 @@ export type ManualStep = {
   camera?: Direction
   /** Goes with `camera`: the parts to look at. The whole model without it. */
   focus?: string[]
-  /** What to pick up before starting this step. */
-  parts?: ManualItem[]
+  /** What to pick up before starting this step, or how many for the number of shelves. */
+  parts?: ManualItem[] | ((shelves: number) => ManualItem[])
   /** Lets the user download the Hole-Guide for their hole saw. */
   holeGuide?: boolean
   /** Something that can break or hurt if it is missed. */
@@ -103,9 +104,6 @@ export type AssemblyManual = {
   /** More steps are on the way. */
   unfinished?: boolean
 }
-
-/** Links between two shelves, on each side. Fewer shelves make a shorter chain. */
-const LINKS_PER_SHELF = 10
 
 const CABINET = ["Back", "Bottom", "SideL", "SideR", "Top", "Bottom-Cover-Back", "Bottom-Cover-Front"]
 
@@ -200,6 +198,11 @@ const DRILLING: StepMotion = {
   ],
 }
 
+/** The chains are put together on a table, so what is already built is out of the picture. */
+function withChain(steps: ManualStep[]): ManualStep[] {
+  return [...steps, ...chainSteps(steps.flatMap((step) => step.adds ?? []))]
+}
+
 export const ASSEMBLY_MANUALS: AssemblyManual[] = [
   {
     id: "pax-cabinet-carousel",
@@ -216,11 +219,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       { name: "Bearing 625-2RS", quantity: shelves * 2, note: "5 x 16 x 5 mm, one in each shelf end" },
       { name: "Ring behind the 625 bearing", quantity: shelves * 2 },
       { name: "Bushing in front of the 625 bearing", quantity: shelves * 2 },
-      // Every link is a pair of plates; outer and inner pairs take turns, and one
-      // outer plate per shelf and side is the one the arms are mounted on.
-      { name: "Chain plate, outer", quantity: shelves * (LINKS_PER_SHELF - 1) * 2 },
-      { name: "Chain plate, inner", quantity: shelves * LINKS_PER_SHELF * 2 },
-      { name: "Chain plate for the shelf arms", quantity: shelves * 2 },
+      ...chainParts(shelves),
       { name: "Idle sprocket", quantity: 2, note: "19 teeth, at the bottom" },
       { name: "Bearing 6001-2RS", quantity: 2, note: "12 x 28 x 8 mm, one in each idle sprocket" },
       ...MOTOR_UNIT_PARTS,
@@ -232,6 +231,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       "Double-sided tape or a few small screws",
       "3D printed: 2 x Tool, 1 x Motor-Axle-Alignment-Tool and 1 x Hole-Guide",
       ...MOTOR_UNIT_TOOLS,
+      ...CHAIN_TOOLS,
     ],
     sizes: [
       {
@@ -240,8 +240,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 3846236,
-        sha256: "fa4c54cbb50fb8bd21313cb406e59fd468f6769ab0b14f541a5fc98e9e9d8d1e",
+        bytes: 4716172,
+        sha256: "13b4e7b76bc8e7df17f20ecfac592c1a4b7b4eeba38e8574e7caf2a9d97baebb",
       },
       {
         id: "100x201",
@@ -249,8 +249,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 3846488,
-        sha256: "5b462ca84684ae46e6a120a5326b5d1c72d18e3d42f8e0a894dd62261107e68f",
+        bytes: 4716424,
+        sha256: "e1bd1e8086ef9f4a620602c9bc8f50d85aa312eeeafa3236c6c5562a3043b270",
       },
       {
         id: "75x236",
@@ -258,8 +258,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 4350104,
-        sha256: "a03252b64ae9d69511092f7a246d705f1e7c46762c4cb42a55c9b82151c8c2b6",
+        bytes: 5220036,
+        sha256: "efe3075415e91d0c6b0b6da11a6f0caf437c8890bb2f19485a948bb24389e2c2",
       },
       {
         id: "100x236",
@@ -267,13 +267,13 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 4350356,
-        sha256: "c7483a10b9c481773e04054718c7cbab1c41d0a4e37e7e2043c91f3afc2872a5",
+        bytes: 5220292,
+        sha256: "b2035aaf7afaf347ad21160b7ec3356c3f8aeddf82c2e605c7fff3e249e099b8",
       },
     ],
     shell: CABINET,
     unfinished: true,
-    steps: [
+    steps: withChain([
       {
         title: "Start with the assembled cabinet",
         adds: CABINET,
@@ -325,7 +325,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       ...mountingSteps(),
       topSprocketStep([...CABINET, "hole-left", "hole-right"]),
       sprocketOnShaftStep(),
-    ],
+    ]),
   },
 ]
 

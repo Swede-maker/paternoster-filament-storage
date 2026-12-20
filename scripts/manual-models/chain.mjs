@@ -1,0 +1,153 @@
+/**
+ * A short piece of the left chain, as it is put together: five links round a plate for the shelf arms,
+ * with the two arms, their heat inserts and a soldering iron to press them in.
+ *
+ *   OCCT=<folder> node scripts/manual-models/chain.mjs <Chain folder> <Drive-Chain.step> <out.glb>
+ *
+ * The chain folder holds the printed parts: Cain-Link, Cain-Link-Chamfer, Cain-Link-Heatinsert and
+ * Cain-Link-Heatinsert-Arm-Mount. Each joint is, from the side panel inwards: the head of an M5 screw,
+ * an outer plate, an inner plate, a bushing, an inner plate and an outer plate with a heat insert.
+ * At the plate for the arms, a longer screw goes on into a heat insert in the arm.
+ */
+import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import path from "node:path"
+import { writeGlb } from "./glb.mjs"
+import { collar, turned, box } from "./shapes.mjs"
+import { readStl, stlPart } from "./stl.mjs"
+
+const [folder, driveChain, output] = process.argv.slice(2)
+if (!output) {
+  console.error("usage: node scripts/manual-models/chain.mjs <Chain folder> <Drive-Chain.step> <out.glb>")
+  process.exit(2)
+}
+
+// CAD millimetres. The chain's front run, where its pins are on a vertical line.
+const PITCH = 34.565
+const FRONT = -395.2
+const pinZ = (p) => 564.04 + (p - 4) * PITCH
+/** Across the chain, from the side panel inwards. */
+const X = { head: -351.5, wallInner: -345.5, bushing: -339.5, shelfInner: -332.5, shelfOuter: -326.5, plateEnd: -320.5, armPlateEnd: -318.5, armEnd: -308.5 }
+
+/** Parts are measured from a point of their own, which they turn around. glTF: metres, y up. */
+const part = (name, color, triangles, origin) => ({
+  ...stlPart(name, color, triangles, (p) => {
+    const [x, y, z] = p.map((v, k) => (v - origin[k]) / 1000)
+    return [x, z, -y]
+  }),
+  origin: [origin[0] / 1000, origin[2] / 1000, -origin[1] / 1000],
+})
+
+/** Changes the order of the corners where `place` mirrors, so that the surfaces still face out. */
+function placed(triangles, place, mirrors) {
+  return triangles.map((t) => (mirrors ? [t[0], t[2], t[1]] : t).map(place))
+}
+
+/** A plate printed lying flat, with its holes at h1 and h2, put between two pins. `x(t)` turns its thickness into CAD x. */
+function plate(file, h1, h2, low, x) {
+  const { triangles } = readStl(path.join(folder, file))
+  const length = Math.hypot(h2[0] - h1[0], h2[1] - h1[1])
+  const along = [(h2[0] - h1[0]) / length, (h2[1] - h1[1]) / length]
+  const place = ([u, v, t]) => {
+    const a = (u - h1[0]) * along[0] + (v - h1[1]) * along[1]
+    const b = (v - h1[1]) * along[0] - (u - h1[0]) * along[1]
+    return [x(t), FRONT + b, pinZ(low) + a]
+  }
+  const [o, u, v, w] = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]].map(place)
+  const [a, b, c] = [u, v, w].map((q) => q.map((e, k) => e - o[k]))
+  const turnedOver = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]) < 0
+  return placed(triangles, place, turnedOver)
+}
+const LINK = [[9.07, 21.82], [41.18, 9.03]]
+const ARM_PLATE = [[9.08, 9], [43.64, 9]]
+
+const colors = {
+  outer: [0.3, 0.32, 0.35],
+  inner: [0.5, 0.52, 0.56],
+  insertPlate: [0.2, 0.45, 0.68],
+  armPlate: [0.58, 0.36, 0.7],
+  bushing: [0.78, 0.78, 0.8],
+  brass: [0.86, 0.66, 0.24],
+  steel: [0.85, 0.86, 0.88],
+  arm: [0.16, 0.17, 0.19],
+}
+const centre = (low, x) => [x, FRONT, pinZ(low) + PITCH / 2]
+
+const parts = []
+// Inner links 1, 3 and 5, with the chamfer of each plate towards the bushings.
+for (const link of [1, 3, 5]) {
+  parts.push(
+    part(`chain-plate-${link}-wall`, colors.inner, plate("Cain-Link-Chamfer x180.stl", ...LINK, link, (t) => X.wallInner + t), centre(link, X.wallInner + 3)),
+    part(`chain-plate-${link}-shelf`, colors.inner, plate("Cain-Link-Chamfer x180.stl", ...LINK, link, (t) => X.shelfOuter - t), centre(link, X.shelfOuter - 3)),
+  )
+}
+// Outer links 2 and 4: a plain plate against the screw heads, and one with heat inserts, or the plate for the arms.
+for (const link of [2, 4]) {
+  parts.push(part(`chain-plate-${link}-wall`, colors.outer, plate("Cain-Link x90.stl", ...LINK, link, (t) => X.head + t), centre(link, X.head + 3)))
+}
+parts.push(
+  part("chain-plate-2-shelf", colors.insertPlate, plate("Cain-Link-Heatinsert x72.stl", ...LINK, 2, (t) => X.plateEnd - t), centre(2, X.plateEnd - 3)),
+  part("chain-arm-plate", colors.armPlate, plate("Cain-Link-Heatinsert-Arm-Mount x18.stl", ...ARM_PLATE, 4, (t) => X.shelfOuter + t), centre(4, X.shelfOuter + 4)),
+)
+// One bushing at every pin; the screws only where both ends of the piece are, at pins 2 to 5.
+for (let p = 1; p <= 6; p++) {
+  const at = [X.bushing, FRONT, pinZ(p)]
+  parts.push(part(`chain-bushing-${p}`, colors.bushing, collar(0, 7, 2.75, 3.75).map((t) => t.map(([x, y, z]) => [x + at[0], y + at[1], z + at[2]])), at))
+}
+/** M5 DIN 7985 with its head against the side panel, pointing inwards. */
+const screw = (name, p, length) => {
+  const at = [X.head, FRONT, pinZ(p)]
+  const move = (triangles) => triangles.map((t) => t.map(([x, y, z]) => [x + at[0], y + at[1], z + at[2]]))
+  return [
+    part(name, colors.steel, move([...turned([[-3.7, 0], [-3.7, 2.6], [-2.9, 4.2], [-1.6, 5], [0, 5], [0, 0]], 28), ...turned([[-0.5, 0], [-0.5, 2.5], [length - 0.5, 2.5], [length, 2], [length, 0]], 20)]), at),
+    part(`${name}-cross`, [0.05, 0.05, 0.06], move([...box([-3.76, -2.4, -0.45], [-3.5, 2.4, 0.45]), ...box([-3.77, -0.45, -2.4], [-3.5, 0.45, 2.4])]), at),
+  ]
+}
+parts.push(...screw("chain-screw-2", 2, 30), ...screw("chain-screw-3", 3, 30), ...screw("chain-long-screw-4", 4, 40), ...screw("chain-long-screw-5", 5, 40))
+/** M5 x 4 x 7, flush with the outer face it is pressed in from. */
+const insert = (name, p, face) => {
+  const at = [face, FRONT, pinZ(p)]
+  return part(name, colors.brass, collar(-4, 0, 2.5, 3.5, 16).map((t) => t.map(([x, y, z]) => [x + at[0], y + at[1], z + at[2]])), at)
+}
+parts.push(insert("chain-insert-2", 2, X.plateEnd), insert("chain-insert-3", 3, X.plateEnd), insert("arm-insert-4", 4, X.armEnd), insert("arm-insert-5", 5, X.armEnd))
+
+// The two arms from the CAD file: the upper arm of the shelf below at pin 4, the lower arm of the shelf above at pin 5.
+const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
+const read = occt.ReadStepFile(new Uint8Array(readFileSync(driveChain)), { linearUnit: "millimeter", linearDeflectionType: "absolute_value", linearDeflection: 0.5, angularDeflection: 0.8 })
+if (!read.success) throw new Error(`could not read ${driveChain}`)
+const arms = []
+const walk = (node) => {
+  if (node.name.startsWith("Shelf-Chain-Link-Arms")) arms.push(...node.meshes.map((i) => read.meshes[i]))
+  node.children.forEach(walk)
+}
+walk(read.root)
+const lowest = (mesh) => Math.min(...mesh.attributes.position.array.filter((_, k) => k % 3 === 2))
+const leftmost = (mesh) => Math.max(...mesh.attributes.position.array.filter((_, k) => k % 3 === 0))
+const trianglesOf = (mesh) => {
+  const p = mesh.attributes.position.array
+  const i = mesh.index.array
+  return Array.from({ length: i.length / 3 }, (_, k) => [0, 1, 2].map((j) => [p[i[k * 3 + j] * 3], p[i[k * 3 + j] * 3 + 1], p[i[k * 3 + j] * 3 + 2]]))
+}
+const arm = (bottom) => {
+  const found = arms.find((m) => leftmost(m) < 0 && Math.abs(lowest(m) - bottom) < 2)
+  if (!found) throw new Error(`no arm starts at z ${bottom} in ${driveChain}`)
+  return trianglesOf(found)
+}
+parts.push(
+  part("shelf-arm-upper", colors.arm, arm(401.3), [X.armEnd - 5, FRONT, pinZ(4)]),
+  part("shelf-arm-lower", colors.arm, arm(591.1), [X.armEnd - 5, FRONT, pinZ(5)]),
+)
+
+// A soldering iron with its tip on the first insert, from the outside.
+const ironAt = [X.plateEnd, FRONT, pinZ(2)]
+parts.push(
+  part(
+    "insert-iron",
+    [0.85, 0.2, 0.18],
+    turned([[0, 0], [0, 2.2], [9, 3.6], [45, 3.6], [45, 6.5], [62, 6.5], [62, 11], [190, 11], [196, 0]], 24).map((t) => t.map(([x, y, z]) => [x + ironAt[0], y + ironAt[1], z + ironAt[2]])),
+    ironAt,
+  ),
+)
+
+for (const p of parts) console.log(p.name.padEnd(22), `${p.index.length / 3} triangles`)
+console.log(writeGlb(output, parts).bytes, "bytes")
