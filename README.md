@@ -34,6 +34,9 @@ On the systems in the second row PAX gets a Node.js of its own in `/opt/pax`, so
 own Node.js and system upgrades don't affect it. If a firewall (ufw or firewalld) is
 on, the installer asks before it opens the ports PAX needs.
 
+On a PC with a desktop it also adds a **PAX** shortcut to the desktop and the app menu
+(plain GNOME has no desktop icons, so there it is only in the app menu).
+
 It asks **what this device should be**. You need exactly one master; every
 carousel beyond that is a slave.
 
@@ -138,7 +141,7 @@ curl -fsSL https://raw.githubusercontent.com/Swede-maker/paternoster-filament-st
 
 It lists what it will remove and asks `y/N` first. It removes the PAX services
 (`pax-app`, `pax-update`, `paternoster-agent`, extra ESP32 agents, `pax-camera`),
-the updater script, the Wi-Fi sudoers rule, the app checkout (`~/pax`) and the
+the updater script, the PAX shortcut, the Wi-Fi sudoers rule, the app checkout (`~/pax`) and the
 PAX hotspot profiles. Your own router Wi-Fi is **kept** (renamed back to its
 network name), so the device stays online and SSH keeps working.
 

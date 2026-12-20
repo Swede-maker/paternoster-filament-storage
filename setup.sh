@@ -335,6 +335,60 @@ lan_ip() {
   { ip -4 route get 1.1.1.1 2>/dev/null || true; } | awk '{for (i = 1; i < NF; i++) if ($i == "src") {print $(i + 1); exit}}'
 }
 
+# A computer with a desktop to put a shortcut on: not a Raspberry Pi or similar
+# board (those have a device-tree model), and a graphical session is installed.
+is_desktop_pc() {
+  [[ ! -e /proc/device-tree/model ]] || return 1
+  compgen -G '/usr/share/xsessions/*.desktop' >/dev/null || compgen -G '/usr/share/wayland-sessions/*.desktop' >/dev/null
+}
+
+# "PAX" in the app menu and on the desktop, with the same icon as on Windows.
+# Sets DESKTOP_ICON to the shortcut on the desktop, if there is one.
+SHORTCUT_MENU=/usr/local/share/applications/pax.desktop
+SHORTCUT_ICON=/usr/local/share/icons/pax.png
+create_shortcut() {
+  local url="http://localhost" dir="" file bus
+  [[ "$APP_PORT" == "80" ]] || url="$url:$APP_PORT"
+  # Copied, because other users of this computer may not read the checkout.
+  install -D -m 644 "$APP_DIR/linux/pax.png" "$SHORTCUT_ICON" || return 1
+  mkdir -p "$(dirname "$SHORTCUT_MENU")" || return 1
+  cat > "$SHORTCUT_MENU" <<EOF || return 1
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=PAX
+Comment=Paternoster Filament Manager
+Exec=xdg-open $url
+Icon=$SHORTCUT_ICON
+Terminal=false
+Categories=Utility;
+EOF
+  chmod 644 "$SHORTCUT_MENU"
+
+  # Removed from the desktop by the user: an update does not bring it back.
+  if [[ "$ACTION" == "update" && -n "$DESKTOP_ICON" && ! -e "$DESKTOP_ICON" ]]; then return 0; fi
+
+  # The desktop folder has a translated name on most systems (Skrivbord, ...).
+  if [[ -f "$RUN_HOME/.config/user-dirs.dirs" ]]; then
+    dir="$(sed -n 's/^XDG_DESKTOP_DIR="\(.*\)"$/\1/p' "$RUN_HOME/.config/user-dirs.dirs" | tail -n 1)"
+    dir="${dir/#\$HOME/$RUN_HOME}"
+  fi
+  dir="${dir:-$RUN_HOME/Desktop}"; dir="${dir%/}"
+  if [[ "$dir" == "$RUN_HOME" || ! -d "$dir" ]]; then return 0; fi
+  file="$dir/pax.desktop"
+  # Written as the user, whose folder this is.
+  sudo -u "$RUN_USER" install -m 755 "$SHORTCUT_MENU" "$file" || return 1
+  DESKTOP_ICON="$file"
+  # GNOME (Ubuntu) and Xfce ask before opening a shortcut that is not marked as
+  # trusted. Only possible while the user is logged in, and harmless elsewhere.
+  bus="/run/user/$(id -u "$RUN_USER")/bus"
+  if [[ -S "$bus" ]] && command -v gio >/dev/null 2>&1; then
+    sudo -u "$RUN_USER" env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" gio set "$file" metadata::trusted true >/dev/null 2>&1 || true
+    sudo -u "$RUN_USER" env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" gio set -t string "$file" metadata::xfce-exe-checksum "$(sha256sum "$file" | cut -d' ' -f1)" >/dev/null 2>&1 || true
+  fi
+  return 0
+}
+
 # The human behind sudo owns the checkout and runs the services.
 RUN_USER="${SUDO_USER:-${DOAS_USER:-}}"
 if [[ -z "$RUN_USER" || "$RUN_USER" == "root" ]]; then
@@ -357,7 +411,7 @@ printf '\n'
 # --------------------------------------------------------------------------
 OLD_ROLE=""; OLD_MOTOR=""; OLD_SHELVES=""; OLD_NUMBER=""; OLD_MASTER=""; OLD_APP_DIR=""; OLD_HOSTNAME=""
 OLD_PULSE_DRIVE=""; OLD_SERVO_DRIVER=""; OLD_ESP32_LINK=""; OLD_ESP32_HOST=""
-OLD_BRANCH=""; OLD_AUTO_UPDATE=""; OLD_APP_PORT=""; FIREWALL=""
+OLD_BRANCH=""; OLD_AUTO_UPDATE=""; OLD_APP_PORT=""; FIREWALL=""; DESKTOP_ICON=""
 if [[ -f "$STATE_FILE" ]]; then
   # shellcheck disable=SC1090
   OLD_ROLE="$(awk -F= '$1=="role"{print $2}' "$STATE_FILE")"
@@ -375,6 +429,7 @@ if [[ -f "$STATE_FILE" ]]; then
   OLD_AUTO_UPDATE="$(awk -F= '$1=="auto_update"{print $2}' "$STATE_FILE")"
   OLD_APP_PORT="$(awk -F= '$1=="app_port"{print $2}' "$STATE_FILE")"
   FIREWALL="$(awk -F= '$1=="firewall"{print $2}' "$STATE_FILE")"
+  DESKTOP_ICON="$(awk -F= '$1=="desktop_icon"{print $2}' "$STATE_FILE")"
 fi
 # Installs from before app_port was saved: the service unit has the port.
 if [[ -z "$OLD_APP_PORT" && -f /etc/systemd/system/pax-app.service ]]; then
@@ -1134,6 +1189,15 @@ if [[ -n "$OPEN_FIREWALL" ]]; then
 fi
 
 # --------------------------------------------------------------------------
+# Shortcut, on a computer with a desktop
+# --------------------------------------------------------------------------
+HAS_SHORTCUT=0
+if [[ $HAS_APP -eq 1 ]] && is_desktop_pc; then
+  say "Creating the PAX shortcut"
+  if create_shortcut; then HAS_SHORTCUT=1; else warn "could not create the shortcut; PAX itself is installed"; fi
+fi
+
+# --------------------------------------------------------------------------
 # Remember the answers for next time
 # --------------------------------------------------------------------------
 cat > "$STATE_FILE" <<EOF
@@ -1154,6 +1218,7 @@ branch=$PAX_BRANCH
 auto_update=$AUTO_UPDATE
 app_port=$APP_PORT
 firewall=$FIREWALL
+desktop_icon=$DESKTOP_ICON
 installed_at=$(date -Iseconds)
 EOF
 chmod 644 "$STATE_FILE"
@@ -1171,6 +1236,11 @@ if [[ $HAS_APP -eq 1 ]]; then
     printf '\n    %s\n' "${BOLD}$URL${RESET}"
     PORT_SUFFIX=""; [[ "$APP_PORT" != "80" ]] && PORT_SUFFIX=":$APP_PORT"
     [[ -n "$IP" ]] && printf '    %s\n' "${DIM}or http://$IP$PORT_SUFFIX${RESET}"
+    if [[ $HAS_SHORTCUT -eq 1 && -n "$DESKTOP_ICON" && -e "$DESKTOP_ICON" ]]; then
+      printf '\n%s\n' "On this computer: double-click ${BOLD}PAX${RESET} on the desktop, or find it in the app menu."
+    elif [[ $HAS_SHORTCUT -eq 1 ]]; then
+      printf '\n%s\n' "On this computer: find ${BOLD}PAX${RESET} in the app menu."
+    fi
     if [[ $PORT_MOVED -eq 1 ]]; then
       printf '\n%s\n' "Port 80 was already used by another program on this Pi (on a Klipper printer:"
       printf '%s\n' "Mainsail or Fluidd), so PAX uses port $APP_PORT. That program is left as it was."
