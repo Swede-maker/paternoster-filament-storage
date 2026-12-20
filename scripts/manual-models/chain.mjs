@@ -1,6 +1,7 @@
 /**
  * A short piece of the left chain, as it is put together: five links round a plate for the shelf arms,
- * with the two arms, their heat inserts and a soldering iron to press them in.
+ * with the two arms and their heat inserts; and a plate with heat inserts lying on the table, where
+ * a soldering iron melts them in from above.
  *
  *   OCCT=<folder> node scripts/manual-models/chain.mjs <Chain folder> <Drive-Chain.step> <out.glb>
  *
@@ -43,21 +44,23 @@ function placed(triangles, place, mirrors) {
   return triangles.map((t) => (mirrors ? [t[0], t[2], t[1]] : t).map(place))
 }
 
-/** A plate printed lying flat, with its holes at h1 and h2, put between two pins. `x(t)` turns its thickness into CAD x. */
-function plate(file, h1, h2, low, x) {
+/** A plate printed lying flat, with its holes at h1 and h2. `at(a, b, t)` places it: a along it from h1, b across, t its thickness. */
+function placedPlate(file, h1, h2, at) {
   const { triangles } = readStl(path.join(folder, file))
   const length = Math.hypot(h2[0] - h1[0], h2[1] - h1[1])
   const along = [(h2[0] - h1[0]) / length, (h2[1] - h1[1]) / length]
   const place = ([u, v, t]) => {
     const a = (u - h1[0]) * along[0] + (v - h1[1]) * along[1]
     const b = (v - h1[1]) * along[0] - (u - h1[0]) * along[1]
-    return [x(t), FRONT + b, pinZ(low) + a]
+    return at(a, b, t)
   }
   const [o, u, v, w] = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]].map(place)
   const [a, b, c] = [u, v, w].map((q) => q.map((e, k) => e - o[k]))
   const turnedOver = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]) < 0
   return placed(triangles, place, turnedOver)
 }
+/** Put between two pins. `x(t)` turns its thickness into CAD x. */
+const plate = (file, h1, h2, low, x) => placedPlate(file, h1, h2, (a, b, t) => [x(t), FRONT + b, pinZ(low) + a])
 const LINK = [[9.07, 21.82], [41.18, 9.03]]
 const ARM_PLATE = [[9.08, 9], [43.64, 9]]
 
@@ -138,15 +141,15 @@ parts.push(
   part("shelf-arm-lower", colors.arm, arm(591.1), [X.armEnd - 5, FRONT, pinZ(5)]),
 )
 
-// A soldering iron with its tip on the first insert, from the outside.
-const ironAt = [X.plateEnd, FRONT, pinZ(2)]
+// On the table: a plate with its outer face up, its holes along x. Inserts and the iron stand on end.
+const BENCH = [-330, FRONT, 480]
+const upright = (triangles, at) => triangles.map((t) => t.map(([x, y, z]) => [at[0] + y, at[1] + z, at[2] + x]))
+const benchHole = (k) => [BENCH[0] + k * PITCH, BENCH[1], BENCH[2] + 6]
 parts.push(
-  part(
-    "insert-iron",
-    [0.85, 0.2, 0.18],
-    turned([[0, 0], [0, 2.2], [9, 3.6], [45, 3.6], [45, 6.5], [62, 6.5], [62, 11], [190, 11], [196, 0]], 24).map((t) => t.map(([x, y, z]) => [x + ironAt[0], y + ironAt[1], z + ironAt[2]])),
-    ironAt,
-  ),
+  part("bench-plate", colors.insertPlate, placedPlate("Cain-Link-Heatinsert x72.stl", ...LINK, (a, b, t) => [BENCH[0] + a, BENCH[1] + b, BENCH[2] + 6 - t]), [BENCH[0] + PITCH / 2, BENCH[1], BENCH[2] + 3]),
+  ...[0, 1].map((k) => part(`bench-insert-${k + 1}`, colors.brass, upright(collar(-4, 0, 2.5, 3.5, 16), benchHole(k)), benchHole(k))),
+  // A soldering iron with its tip on the first insert.
+  part("insert-iron", [0.85, 0.2, 0.18], upright(turned([[0, 0], [0, 2.2], [9, 3.6], [45, 3.6], [45, 6.5], [62, 6.5], [62, 11], [190, 11], [196, 0]], 24), benchHole(0)), benchHole(0)),
 )
 
 for (const p of parts) console.log(p.name.padEnd(22), `${p.index.length / 3} triangles`)
