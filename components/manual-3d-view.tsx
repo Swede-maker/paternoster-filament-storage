@@ -5,7 +5,7 @@ import * as THREE from "three"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { Box, Eye, EyeOff, Loader2, Play, Rotate3d } from "lucide-react"
-import type { AssemblyManual, Direction, StepMotion } from "@/lib/assembly-manuals"
+import type { AssemblyManual, Direction, ManualStep, StepMotion } from "@/lib/assembly-manuals"
 import { cn } from "@/lib/utils"
 import { aimAt, poseAt, type Aim } from "./manual-motion"
 
@@ -19,6 +19,9 @@ type Part = {
   color: THREE.Color
   /** Its place in the finished build. */
   home: THREE.Vector3
+  /** Where the step being shown has it, and turned how: its home, unless the step bends it somewhere else. */
+  place: THREE.Vector3
+  turn: THREE.Quaternion
 }
 
 type Scene = {
@@ -213,7 +216,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       new THREE.LineBasicMaterial({ color: "#39424e", transparent: true }),
     )
     mesh.add(lines)
-    parts.set(String(mesh.userData.part ?? mesh.name), { mesh, lines, color: mesh.material.color.clone(), home: mesh.position.clone() })
+    parts.set(String(mesh.userData.part ?? mesh.name), { mesh, lines, color: mesh.material.color.clone(), home: mesh.position.clone(), place: mesh.position.clone(), turn: new THREE.Quaternion() })
   }
   const box = new THREE.Box3().setFromObject(model)
   const sphere = box.getBoundingSphere(new THREE.Sphere())
@@ -272,7 +275,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       part.mesh.geometry.computeBoundingBox()
       const own = part.mesh.geometry.boundingBox
       // Its scale is -1 in x for a mirrored part.
-      if (own) around.union(own.clone().applyMatrix4(new THREE.Matrix4().compose(part.home, new THREE.Quaternion(), part.mesh.scale)))
+      if (own) around.union(own.clone().applyMatrix4(new THREE.Matrix4().compose(part.place, part.turn, part.mesh.scale)))
     })
     const { center, radius } = around.isEmpty() ? sphere : around.getBoundingSphere(new THREE.Sphere())
     return { target: center.clone(), radius: Math.max(radius, span), from: new THREE.Vector3(...from).normalize() }
@@ -293,7 +296,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
     steered = true
   })
 
-  const run = (step: number, motion: StepMotion, start: number, resumed: boolean) => {
+  const run = (step: number, motion: StepMotion, start: number, resumed: boolean, bend?: ManualStep["bend"]) => {
+    const bent = [...parts.values()].filter((part) => !part.place.equals(part.home) || part.turn.w !== 1)
     playing = { step, start }
     if (!resumed) steered = false
     const moving = new Set(motion.tracks.flatMap((track) => track.parts))
@@ -306,9 +310,16 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         if (done) {
           // Also the place: a tab in the background skips frames, perhaps the last ones of a move.
           part.mesh.visible = visible
-          part.mesh.position.copy(part.home)
-          part.mesh.quaternion.identity()
+          part.mesh.position.copy(part.place)
+          part.mesh.quaternion.copy(part.turn)
         } else if (moving.has(name)) part.mesh.visible = false
+      }
+      if (!done && bend) {
+        const t = THREE.MathUtils.smoothstep(time, bend.from, bend.to)
+        for (const part of bent) {
+          part.mesh.position.lerpVectors(part.home, part.place, t)
+          part.mesh.quaternion.slerpQuaternions(new THREE.Quaternion(), part.turn, t)
+        }
       }
       if (!done) {
         for (const { part, from, to } of motion.reveals) {
@@ -322,7 +333,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
           const part = parts.get(name)
           if (!part || !inModel(name)) continue
           poseAt(keys, time, part.mesh.position, part.mesh.quaternion, spinAxis)
-          part.mesh.position.add(part.home)
+          part.mesh.position.add(part.place)
+          part.mesh.quaternion.multiply(part.turn)
           part.mesh.visible = true
         }
       }
@@ -337,12 +349,27 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
   return {
     parts,
     show(stepIndex, seeThrough, play, shelves) {
-      inModel = (name) => manual.inModel?.(name, shelves) ?? true
+      const current = manual.steps[stepIndex]
+      inModel = (name) => manual.inModel?.(name, shelves, current) ?? true
+      for (const part of parts.values()) {
+        part.place.copy(part.home)
+        part.turn.identity()
+      }
+      for (const { parts: names, pivot, turn, move } of current.bend?.groups(shelves) ?? []) {
+        const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), turn)
+        const centre = new THREE.Vector3(...pivot)
+        for (const name of names) {
+          const part = parts.get(name)
+          if (!part) continue
+          part.place.copy(part.home).sub(centre).applyQuaternion(round).add(centre).add(new THREE.Vector3(...move))
+          part.turn.copy(round)
+        }
+      }
+      const motion = typeof current.motion === "function" ? current.motion(shelves) : current.motion
       cancelAnimationFrame(frame)
       // Changing how the cabinet looks must not stop what is playing.
       const resumeAt = play === null && playing?.step === stepIndex ? performance.now() - playing.start : null
       playing = null
-      const current = manual.steps[stepIndex]
       layer.replaceChildren()
       labels = (current.labels ?? []).flatMap(({ part: name, text }) => {
         const part = parts.get(name)
@@ -362,8 +389,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         const glass = seeThrough && shell.has(name)
         const here = (at !== undefined && at <= stepIndex) || current.shows?.includes(name) === true
         part.mesh.visible = here && !current.hides?.includes(name) && inModel(name)
-        part.mesh.position.copy(part.home)
-        part.mesh.quaternion.identity()
+        part.mesh.position.copy(part.place)
+        part.mesh.quaternion.copy(part.turn)
         const m = part.mesh.material
         m.color.copy(part.color)
         // The cabinet is the starting point, not a part to look for, and an
@@ -378,15 +405,15 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         if (isNew && current.from) moving.push(part)
       }
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      if (current.motion && (resumeAt !== null || play === "asked" || (play === "auto" && !still))) {
-        return run(stepIndex, current.motion, performance.now() - (resumeAt ?? 0), resumeAt !== null)
+      if (motion && (resumeAt !== null || play === "asked" || (play === "auto" && !still))) {
+        return run(stepIndex, motion, performance.now() - (resumeAt ?? 0), resumeAt !== null, current.bend)
       }
       if (play === null || (still && play === "auto") || moving.length === 0) return draw()
       const start = performance.now()
       const tick = (now: number) => {
         const t = Math.min(1, Math.max(0, now - start) / SLIDE_MS)
         const left = (1 - t) ** 3
-        for (const part of moving) part.mesh.position.copy(from).multiplyScalar(left).add(part.home)
+        for (const part of moving) part.mesh.position.copy(from).multiplyScalar(left).add(part.place)
         draw()
         if (t < 1) frame = requestAnimationFrame(tick)
       }

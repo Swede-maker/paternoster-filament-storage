@@ -47,6 +47,9 @@ export type StepMotion = {
   reveals: { part: string; from: number; to?: number }[]
 }
 
+/** Turned by `turn` radians round a line along x through `pivot`, then moved by `move`; in metres. */
+export type Bend = { parts: string[]; pivot: Direction; turn: number; move: Direction }
+
 export type ManualStep = {
   title: string
   /** One instruction per entry, in the order they are done; or worked out for the number of shelves. */
@@ -62,7 +65,9 @@ export type ManualStep = {
   /** Parts that would be in the way of seeing this step. */
   hides?: string[]
   /** Plays when the step is opened, and again when the user asks for it. */
-  motion?: StepMotion
+  motion?: StepMotion | ((shelves: number) => StepMotion)
+  /** Groups of parts turned round the x axis into new places, such as a chain laid in a ring, between two moments of the motion. */
+  bend?: { from: number; to: number; groups: (shelves: number) => Bend[] }
   /** Where to look from. The view stays as the user left it without it. */
   camera?: Direction
   /** Goes with `camera`: the parts to look at. The whole model without it. */
@@ -97,7 +102,7 @@ export type AssemblyManual = {
   /** The fewest shelves that go round without touching each other. */
   minShelves: number
   /** For parts of the 3D model there once for each shelf: whether this one is, with this many shelves. */
-  inModel?: (part: string, shelves: number) => boolean
+  inModel?: (part: string, shelves: number, step: ManualStep) => boolean
   /** Everything the build needs, for the cabinet and number of shelves the user picked. */
   parts: (size: ManualSize, shelves: number) => ManualItem[]
   tools: string[]
