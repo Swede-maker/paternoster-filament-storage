@@ -31,51 +31,37 @@ const arrives = (parts: string[], offset: Direction, from: number, to: number, e
   ],
 })
 
-/** An insert put on its hole, and pressed in until it is flush, from `start`. */
+const BENCH_INSERTS = ["bench-insert-1", "bench-insert-2"]
+/** An insert put on its hole from above, and melted in until it is flush, from `start`. */
 const insertTrack = (part: string, start: number, end: number): Track => ({
   parts: [part],
   keys: [
-    { at: start, offset: [0.035, 0, 0] },
-    { at: start + 0.8, offset: [0.004, 0, 0] },
-    { at: start + 1.6, offset: [0.004, 0, 0] },
+    { at: start, offset: [0, 0.035, 0] },
+    { at: start + 0.8, offset: [0, 0.004, 0] },
+    { at: start + 1.6, offset: [0, 0.004, 0] },
     { at: start + 2.8, offset: [0, 0, 0] },
     { at: end, offset: [0, 0, 0] },
   ],
 })
 
-/** The iron is drawn on the first insert of the blue plate; `dx` and `up` take it to the others. */
-const press = (start: number, dx: number, up: number): MotionKey[] => [
-  { at: start, offset: [dx + 0.03, up, 0] },
-  { at: start + 0.6, offset: [dx + 0.004, up, 0] },
-  { at: start + 0.8, offset: [dx + 0.004, up, 0] },
-  { at: start + 2, offset: [dx, up, 0] },
-  { at: start + 2.5, offset: [dx + 0.03, up, 0] },
+/** The iron is drawn on the first insert; `along` takes it to the second. */
+const press = (start: number, along: number): MotionKey[] => [
+  { at: start, offset: [along, 0.03, 0] },
+  { at: start + 0.6, offset: [along, 0.004, 0] },
+  { at: start + 0.8, offset: [along, 0.004, 0] },
+  { at: start + 2, offset: [along, 0, 0] },
+  { at: start + 2.5, offset: [along, 0.03, 0] },
 ]
-/** The arms' inserts are 12 mm further from the chain than the plate's. */
-const ARM_FACE = 0.012
 
 const PRESS_INSERTS: StepMotion = {
-  seconds: 16,
-  views: [
-    { at: 0, glide: 0, camera: [1, 0.35, 0.6], focus: [INSERT_PLATE], span: 0.075 },
-    { at: 8.4, glide: 1.6, camera: [1, 0.35, 0.6], focus: ARM_INSERTS, span: 0.11 },
-    { at: 16, glide: 1.6, camera: [1, 0.35, 0.6], focus: [INSERT_PLATE, ...ARMS] },
-  ],
+  seconds: 9.5,
+  views: [{ at: 0, glide: 0, camera: [0.35, 0.9, 0.8], focus: ["bench-plate"], span: 0.075 }],
   tracks: [
-    insertTrack(PLATE_INSERTS[0], 0.4, 16),
-    insertTrack(PLATE_INSERTS[1], 3.6, 16),
-    insertTrack(ARM_INSERTS[0], 7.6, 16),
-    insertTrack(ARM_INSERTS[1], 10.8, 16),
+    insertTrack(BENCH_INSERTS[0], 0.4, 9.5),
+    insertTrack(BENCH_INSERTS[1], 3.6, 9.5),
     {
       parts: ["insert-iron"],
-      keys: [
-        { at: 1, offset: [0.08, 0, 0] },
-        ...press(1.6, 0, 0),
-        ...press(4.8, 0, PITCH),
-        ...press(8.8, ARM_FACE, 2 * PITCH),
-        ...press(12, ARM_FACE, 3 * PITCH),
-        { at: 15, offset: [0.1, 3 * PITCH, 0] },
-      ],
+      keys: [{ at: 1, offset: [0, 0.08, 0] }, ...press(1.6, 0), ...press(4.8, PITCH), { at: 8.6, offset: [PITCH, 0.1, 0] }],
     },
   ],
   reveals: [],
@@ -159,28 +145,29 @@ export function chainSteps(earlier: string[]): ManualStep[] {
     [...chainParts(shelves), ...armParts(shelves)].filter((item) => names.includes(item.name)).map((item) => ({ ...item, note: notes[item.name] ?? item.note }))
   return [
     {
-      title: "Press the heat inserts into the chain plates and the arms",
-      adds: [INSERT_PLATE, ...PLATE_INSERTS, ...ARMS, ...ARM_INSERTS],
+      title: "Melt the heat inserts into the chain plates",
+      shows: ["bench-plate", ...BENCH_INSERTS],
       hides: earlier,
       motion: PRESS_INSERTS,
-      camera: [1, 0.35, 0.6],
-      focus: [INSERT_PLATE, ...ARMS],
-      parts: some(["Chain plate with heat inserts", "Shelf arm, upper", "Shelf arm, lower", "Heat insert, M5 x 4 x 7 mm"], {
-        "Chain plate with heat inserts": "blue in the picture",
-      }),
+      camera: [0.35, 0.9, 0.8],
+      focus: ["bench-plate"],
+      parts: (shelves) => [
+        ...some(["Chain plate with heat inserts"], { "Chain plate with heat inserts": "blue in the picture" })(shelves),
+        { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 16, note: "two in each blue plate" },
+      ],
       instructions: [
         "Heat the soldering iron with its tip for heat inserts, to the temperature the inserts are made for.",
-        "Put an insert on each of the two holes in a blue chain plate, on the face that will point away from the bushings.",
-        "Press it straight down with the iron until it is flush with the plate. Lift the iron straight up.",
-        "Press one insert into each shelf arm, in the hole at the end that goes on the chain. Press it in from the arm's outer side, the side that points away from the chain.",
-        "Let the parts cool before you screw into them.",
+        "Lay a blue chain plate flat on the table, with the face that will point away from the bushings upwards.",
+        "Put an insert on each of its two holes.",
+        "Melt them in with the iron, straight down, until they are flush with the plate. Lift the iron straight up.",
+        "Do the same with all the blue plates, and let them cool before you screw into them.",
       ],
       warning: "The iron and the inserts are hot. Do not touch them until they have cooled.",
     },
     {
       title: "Put the chain together",
-      adds: [...plates(INNER_LINKS, "wall"), ...plates(INNER_LINKS, "shelf"), ...plates([2, 4], "wall"), ...BUSHINGS, ...SCREWS.flatMap(screw)],
-      hides: [...earlier, ...ARMS, ...ARM_INSERTS],
+      adds: [...PIECE, ...PLATE_INSERTS, ...BUSHINGS, ...SCREWS.flatMap(screw)],
+      hides: earlier,
       motion: BUILD_CHAIN,
       camera: [0.8, 0.35, 1],
       focus: PIECE,
@@ -199,15 +186,19 @@ export function chainSteps(earlier: string[]): ManualStep[] {
     },
     {
       title: "Fasten the shelf arms to the chain",
-      adds: [ARM_PLATE, ...LONG_SCREWS.flatMap(screw)],
+      adds: [ARM_PLATE, ...ARMS, ...ARM_INSERTS, ...LONG_SCREWS.flatMap(screw)],
       hides: earlier,
       motion: FASTEN_ARMS,
       camera: [0.9, 0.3, 0.9],
       focus: ARM_JOINT,
-      parts: some(["Chain plate for the shelf arms", "Cross recess screw, M5 x 40 mm, DIN 7985"], {
-        "Chain plate for the shelf arms": "purple in the picture",
-      }),
+      parts: (shelves) => [
+        ...some(["Chain plate for the shelf arms", "Shelf arm, upper", "Shelf arm, lower", "Cross recess screw, M5 x 40 mm, DIN 7985"], {
+          "Chain plate for the shelf arms": "purple in the picture",
+        })(shelves),
+        { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 4, note: "one in each shelf arm" },
+      ],
       instructions: [
+        "First melt a heat insert into each shelf arm, in the hole at the end that goes on the chain. Put it in from the arm's outer side, the side that will point away from the chain.",
         "Do this each time you reach a purple plate while you build the chain. The arms can not be fastened once the chain hangs in the cabinet.",
         "Put the purple plate on the link, where a blue one would have been.",
         "On its lower hole, put the arm that reaches down to the shelf below. On its upper hole, the arm that reaches up to the shelf above. Their inserts point away from the chain.",
