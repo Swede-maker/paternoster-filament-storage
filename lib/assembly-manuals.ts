@@ -8,7 +8,7 @@
  * Make them with scripts/manual-models; part names used here are the names of
  * the bodies in the CAD file.
  */
-import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps } from "./motor-unit-steps"
+import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps } from "./motor-unit-steps"
 
 export type ManualItem = {
   name: string
@@ -66,6 +66,8 @@ export type ManualStep = {
   focus?: string[]
   /** What to pick up before starting this step. */
   parts?: ManualItem[]
+  /** Lets the user download the Hole-Guide for their hole saw. */
+  holeGuide?: boolean
   /** Something that can break or hurt if it is missed. */
   warning?: string
 }
@@ -229,7 +231,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       "Hole saw, 26 mm or larger",
       "Pencil",
       "Double-sided tape or a few small screws",
-      "3D printed: 2 x Tool and 1 x Motor-Axle-Alignment-Tool",
+      "3D printed: 2 x Tool, 1 x Motor-Axle-Alignment-Tool and 1 x Hole-Guide",
       ...MOTOR_UNIT_TOOLS,
     ],
     sizes: [
@@ -239,8 +241,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 3543628,
-        sha256: "35a26aadebdf41f8614c5bd494af20697051ea4ec328417612151fa2092daa3f",
+        bytes: 3628060,
+        sha256: "23f4e2903499e9a2d3f9ce1282034787dccc85ba0b6f62d7a5dd1397bc9a3c07",
       },
       {
         id: "100x201",
@@ -248,8 +250,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 3543888,
-        sha256: "2d2fba8c3a43296587197ba359abd925b95b10d4454f98c61e37ac00e05c2b6e",
+        bytes: 3628296,
+        sha256: "a056b33c37f9cddcbbea71eb5a41ed85d285af59a72be73213a1444eaea704ec",
       },
       {
         id: "75x236",
@@ -257,8 +259,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 4047528,
-        sha256: "c394ff8ba19964139e5b7de805898dca919e4fd2e18fe8bb0b3aac9433e7409b",
+        bytes: 4131876,
+        sha256: "6d166c4395841d90be2e4fffc62fdabd3f15ce518008fc8d220ee434d26e2277",
       },
       {
         id: "100x236",
@@ -266,8 +268,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 4047788,
-        sha256: "8cd429af67eb49eaf40322710932d176ea007f25835b44c479886f0b62394d31",
+        bytes: 4132112,
+        sha256: "96b1ec38ab5483ecd1531ca723ff190beeada5e5d3fd4e3eae243df82a0bf015",
       },
     ],
     shell: CABINET,
@@ -321,6 +323,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         warning: "Wear safety glasses, and check that nothing is behind the panel before you drill.",
       },
       ...motorUnitSteps([...CABINET, "hole-left", "hole-right"]),
+      ...mountingSteps(),
     ],
   },
 ]

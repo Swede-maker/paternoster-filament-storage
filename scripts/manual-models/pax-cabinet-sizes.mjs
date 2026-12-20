@@ -136,6 +136,11 @@ function motorUnits(wide, tall) {
     // The gearbox's feet, 70 mm apart up and down and 60 mm sideways.
     ...others("mount-", [[0, -0.07, 0]]),
     ...others("rear-", [[0, -0.07, 0], [0.06, 0, 0], [0.06, -0.07, 0]]),
+    // Two above the gearbox, and three on each side.
+    ...others("wall-", [
+      [0, 0, 0.0593],
+      ...[0.04845, -0.10775].flatMap((z) => [-0.0446, -0.0653, -0.086].map((y) => [0, y, -z])),
+    ]),
   ]
   const right = [...left, ...bolts]
     .filter((part) => part.name !== "hex-key" && part.name !== "cover-key")

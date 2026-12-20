@@ -5,12 +5,13 @@ import { readStl, stlPart } from "./stl.mjs"
 
 const HOLE_RADIUS = 0.013
 const DARK = [0.07, 0.08, 0.1]
+const STEEL = [0.72, 0.74, 0.77]
 
 /**
  * Flat dark rings (or discs, from radius 0) across the x axis, just outside a
  * panel: they show as a hole or a mark. Each is [x, facing, inner radius, outer radius].
  */
-function marks(name, rings, y, z) {
+function marks(name, rings, y, z, color = DARK) {
   const position = []
   const normal = []
   const index = []
@@ -27,7 +28,7 @@ function marks(name, rings, y, z) {
       index.push(...(n > 0 ? [p, p + 1, q + 1, p, q + 1, q] : [p, q + 1, p + 1, p, q, q + 1]))
     }
   }
-  return { name, color: DARK, position: new Float32Array(position), normal: new Float32Array(normal), index: new Uint32Array(index) }
+  return { name, color, position: new Float32Array(position), normal: new Float32Array(normal), index: new Uint32Array(index) }
 }
 
 /**
@@ -69,6 +70,9 @@ export function drillingParts(cabinet, toolFile, alignmentFile) {
     marks("cut-outside", [[outside - skin, -1, 0, 0.003]], y, z),
     marks("hole-left", [[outside - skin, -1, 0, HOLE_RADIUS], [wall + skin, 1, 0, HOLE_RADIUS]], y, z),
     marks("hole-right", [[right[0][0] - skin, -1, 0, HOLE_RADIUS], [right[1][0] + skin, 1, 0, HOLE_RADIUS]], y, z),
+    // The gearbox shaft ends just inside the hole, so it is drawn on it, seen from inside the cabinet.
+    marks("shaft-in-hole", [[wall + skin * 2, 1, 0, 0.009]], y, z, STEEL),
+    marks("right-shaft-in-hole", [[right[0][0] - skin * 2, -1, 0, 0.009]], y, z, STEEL),
     hand("pencil", [0.8, 0.16, 0.14], turned([[17, 0], [17, 3.3], [150, 3.3], [150, 0]], 6)),
     hand("pencil-wood", [0.87, 0.7, 0.48], turned([[3, 0], [3, 0.7], [17, 3.1], [17, 0]])),
     hand("pencil-lead", [0.15, 0.15, 0.17], turned([[0, 0], [3, 0.7], [3, 0]])),
