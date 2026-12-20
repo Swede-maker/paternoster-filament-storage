@@ -55,6 +55,8 @@ export type ManualStep = {
   adds?: string[]
   /** Where those parts come from, in metres from their place. They stay put without it. */
   from?: Direction
+  /** Names written on parts in the 3D view, where it helps to tell them apart. */
+  labels?: { part: string; text: string }[]
   /** Parts of the 3D model that are only there during this step, such as tools. */
   shows?: string[]
   /** Parts that would be in the way of seeing this step. */
@@ -240,8 +242,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 5670692,
-        sha256: "15dd88ed88c3b45a3903aa3cf3e34d050378f4cf038429627d9f1a589832a8e1",
+        bytes: 5680960,
+        sha256: "267a763528c831c706c172c04d324e8f7d831ad87447bdf400f7ac83850d3d48",
       },
       {
         id: "100x201",
@@ -249,8 +251,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 5670940,
-        sha256: "ca7269c1ac39679476f363ef29eabd91d305e3bbdc77c83538c41df774b32fe9",
+        bytes: 5681208,
+        sha256: "f19dce32dbccf020d6fe8e256b2b9c4cdda1ad6b2ce19dc5d6b1bf7965b8a017",
       },
       {
         id: "75x236",
@@ -258,8 +260,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 6174556,
-        sha256: "dae9094bb517ff2312cfc2bd311e54690c49dc15ca3db2bc844adaacacf8fb48",
+        bytes: 6184828,
+        sha256: "1f91d53b96a2724982aace0e6c7ba87cdde8295c28f254f90638664960786465",
       },
       {
         id: "100x236",
@@ -267,8 +269,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 6174808,
-        sha256: "6f8cc54c31b55be1d5b729a19673f283f109c4d03040559fdfa6e4bafdf6a1d9",
+        bytes: 6185076,
+        sha256: "8a248917a76a90bdeab1c1660a0bb2b97245249154888c2759421a0bc5ecc94e",
       },
     ],
     shell: CABINET,

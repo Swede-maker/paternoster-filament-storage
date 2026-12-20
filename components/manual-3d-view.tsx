@@ -219,7 +219,24 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
   const controls = new OrbitControls(camera, renderer.domElement)
   controls.minDistance = 0.1
   controls.maxDistance = sphere.radius * 8
-  const draw = () => renderer.render(world, camera)
+  // Names on parts: HTML over the picture, moved to where their part is drawn.
+  const layer = document.createElement("div")
+  layer.className = "pointer-events-none absolute inset-0 overflow-hidden"
+  el.append(layer)
+  let labels: { tag: HTMLDivElement; part: Part; centre: THREE.Vector3 }[] = []
+  const placeLabels = () => {
+    const { clientWidth: w, clientHeight: h } = el
+    for (const { tag, part, centre } of labels) {
+      const at = centre.clone().applyMatrix4(part.mesh.matrixWorld).project(camera)
+      const shown = part.mesh.visible && at.z < 1
+      tag.style.display = shown ? "" : "none"
+      if (shown) tag.style.transform = `translate(${((at.x + 1) / 2) * w}px, ${((1 - at.y) / 2) * h}px) translate(-50%, -50%)`
+    }
+  }
+  const draw = () => {
+    renderer.render(world, camera)
+    placeLabels()
+  }
   controls.addEventListener("change", draw)
 
   const resize = () => {
@@ -319,6 +336,17 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       const resumeAt = play === null && playing?.step === stepIndex ? performance.now() - playing.start : null
       playing = null
       const current = manual.steps[stepIndex]
+      layer.replaceChildren()
+      labels = (current.labels ?? []).flatMap(({ part: name, text }) => {
+        const part = parts.get(name)
+        if (!part) return []
+        const tag = document.createElement("div")
+        tag.className = "absolute left-0 top-0 whitespace-nowrap rounded-md bg-white/90 px-2 py-0.5 text-xs font-semibold text-slate-800 shadow"
+        tag.textContent = text
+        layer.append(tag)
+        part.mesh.geometry.computeBoundingBox()
+        return [{ tag, part, centre: part.mesh.geometry.boundingBox?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3() }]
+      })
       const from = new THREE.Vector3(...(current.from ?? [0, 0, 0]))
       const moving: Part[] = []
       for (const [name, part] of parts) {
@@ -376,6 +404,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       // Phones allow only a few of these at once; free it now, not eventually.
       renderer.forceContextLoss()
       renderer.domElement.remove()
+      layer.remove()
     },
   }
 }
