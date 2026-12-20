@@ -143,6 +143,9 @@ export const CHAIN_TOOLS = ["Soldering iron with a tip for heat inserts"]
 export function chainSteps(earlier: string[]): ManualStep[] {
   const some = (names: string[], notes: Record<string, string>) => (shelves: number) =>
     [...chainParts(shelves), ...armParts(shelves)].filter((item) => names.includes(item.name)).map((item) => ({ ...item, note: notes[item.name] ?? item.note }))
+  /** The counts are for the left and the right chain together. */
+  const forBoth = (list: (shelves: number) => ManualItem[]) => (shelves: number) =>
+    list(shelves).map((item) => ({ ...item, note: item.note ? `${item.note}, for both chains` : "for both chains" }))
   return [
     {
       title: "Melt the heat inserts into the chain plates",
@@ -151,10 +154,10 @@ export function chainSteps(earlier: string[]): ManualStep[] {
       motion: PRESS_INSERTS,
       camera: [0.35, 0.9, 0.8],
       focus: ["bench-plate"],
-      parts: (shelves) => [
+      parts: forBoth((shelves) => [
         ...some(["Chain plate with heat inserts"], { "Chain plate with heat inserts": "blue in the picture" })(shelves),
         { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 16, note: "two in each blue plate" },
-      ],
+      ]),
       instructions: [
         "Heat the soldering iron with its tip for heat inserts, to the temperature the inserts are made for.",
         "Lay a blue chain plate flat on the table, with the face that will point away from the bushings upwards.",
@@ -171,10 +174,11 @@ export function chainSteps(earlier: string[]): ManualStep[] {
       motion: BUILD_CHAIN,
       camera: [0.8, 0.35, 1],
       focus: PIECE,
-      parts: some(["Chain plate, inner", "Chain plate, outer", "Chain bushing", "Cross recess screw, M5 x 30 mm, DIN 7985"], {
+      parts: forBoth(some(["Chain plate, inner", "Chain plate, outer", "Chain bushing", "Cross recess screw, M5 x 30 mm, DIN 7985"], {
         "Chain plate, inner": "light grey in the picture",
         "Chain plate, outer": "dark grey in the picture",
-      }),
+        "Cross recess screw, M5 x 30 mm, DIN 7985": "",
+      })),
       instructions: [
         "Build the chains on a table. Each one has 10 links for every shelf.",
         "Each joint is, from the side panel inwards: the screw head, a dark outer plate, a light inner plate, a bushing, a light inner plate and a blue plate with heat inserts.",
@@ -191,12 +195,12 @@ export function chainSteps(earlier: string[]): ManualStep[] {
       motion: FASTEN_ARMS,
       camera: [0.9, 0.3, 0.9],
       focus: ARM_JOINT,
-      parts: (shelves) => [
+      parts: forBoth((shelves) => [
         ...some(["Chain plate for the shelf arms", "Shelf arm, upper", "Shelf arm, lower", "Cross recess screw, M5 x 40 mm, DIN 7985"], {
           "Chain plate for the shelf arms": "purple in the picture",
         })(shelves),
         { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 4, note: "one in each shelf arm" },
-      ],
+      ]),
       instructions: [
         "First melt a heat insert into each shelf arm, in the hole at the end that goes on the chain. Put it in from the arm's outer side, the side that will point away from the chain.",
         "Do this each time you reach a purple plate while you build the chain. The arms can not be fastened once the chain hangs in the cabinet.",
