@@ -8,7 +8,7 @@
  * Make them with scripts/manual-models; part names used here are the names of
  * the bodies in the CAD file.
  */
-import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps, topSprocketStep } from "./motor-unit-steps"
+import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps, sprocketOnShaftStep, topSprocketStep } from "./motor-unit-steps"
 
 export type ManualItem = {
   name: string
@@ -240,8 +240,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 3821760,
-        sha256: "6022f7eec12dca0cd2810d97aeeb1d8c38d9af572d10b84bfa47627cbe949748",
+        bytes: 3838220,
+        sha256: "b086ad29dbb91a196cd36386935445836f2b60b2d2e82d6bd44bfb376e60572e",
       },
       {
         id: "100x201",
@@ -249,8 +249,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 3822012,
-        sha256: "6ffe4de31b6940bb3cb302098cf6dde20b691d27e377a2b9731a5a5e04039081",
+        bytes: 3838472,
+        sha256: "d45bbef964cc610d25bf47d8ec18c5e2d483e023f3297c3d84b95f2a059125b5",
       },
       {
         id: "75x236",
@@ -258,8 +258,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 4325628,
-        sha256: "403feccb79e423bb6c31c0f03fc1af3c7b9cd8c70be671ce0d390175abc576f8",
+        bytes: 4342084,
+        sha256: "5a1e9bb75fb19f46db8a0c3b81500eac213e5a0d4e3dd8e2f94fdcfc6d1b0910",
       },
       {
         id: "100x236",
@@ -267,8 +267,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 4325880,
-        sha256: "70658a7fd3a7d0189d762359408f848b909e1b44828d5f463256f7a52fc47246",
+        bytes: 4342340,
+        sha256: "0849bdaf2640762596cfb4a317501d2ed0aabfc7d314116ec5d571de3d086d80",
       },
     ],
     shell: CABINET,
@@ -324,6 +324,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       ...motorUnitSteps([...CABINET, "hole-left", "hole-right"]),
       ...mountingSteps(),
       topSprocketStep([...CABINET, "hole-left", "hole-right"]),
+      sprocketOnShaftStep(),
     ],
   },
 ]
