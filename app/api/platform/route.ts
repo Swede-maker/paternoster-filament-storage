@@ -1,4 +1,4 @@
-import { getInstallBranch } from "@/lib/server/updater"
+import { labsEnabled } from "@/lib/server/labs"
 import { lanAddress } from "@/lib/server/lan-address"
 
 export const runtime = "nodejs"
@@ -14,7 +14,6 @@ export const dynamic = "force-dynamic"
  * - address: the IPv4 address other devices can open the app at (or null).
  */
 export async function GET() {
-  const [branch, address] = await Promise.all([getInstallBranch(), lanAddress()])
-  const labs = branch !== "main" || process.env.NODE_ENV === "development"
+  const [labs, address] = await Promise.all([labsEnabled(), lanAddress()])
   return Response.json({ platform: process.platform, labs, address }, { headers: { "Cache-Control": "no-store" } })
 }

@@ -1,10 +1,14 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
 import { BookOpen, ChevronLeft, ChevronRight, ListChecks, RotateCcw, TriangleAlert, Wrench } from "lucide-react"
 import { ASSEMBLY_MANUALS, type AssemblyManual, type ManualItem } from "@/lib/assembly-manuals"
 import { Button } from "./ui/button"
 import { Dialog } from "./ui/dialog"
+
+// The 3D library is big; it is only downloaded when a manual is opened.
+const Manual3DView = dynamic(() => import("./manual-3d-view"), { ssr: false })
 
 // Page 0 is the overview (parts and tools); page n is step n. Kept per device,
 // so a phone left in the workshop opens where the build stopped.
@@ -37,7 +41,7 @@ export function AssemblyManualSection() {
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   {manual.steps.length === 0
                     ? "Not written yet"
-                    : `${manual.steps.length} ${manual.steps.length === 1 ? "step" : "steps"}`}
+                    : `${manual.steps.length} ${manual.steps.length === 1 ? "step" : "steps"}${manual.unfinished ? " so far" : ""}`}
                 </span>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground text-pretty">{manual.description}</p>
@@ -94,15 +98,7 @@ function ManualDialog({ manual, onClose }: { manual: AssemblyManual; onClose: ()
         {step ? (
           <>
             <h3 className="text-lg font-semibold text-pretty">{step.title}</h3>
-            {step.image && (
-              // White behind the drawings, so dark lines stay visible in the dark theme.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={step.image.src}
-                alt={step.image.alt}
-                className="max-h-[50dvh] w-full rounded-xl border border-border bg-white object-contain"
-              />
-            )}
+            <Manual3DView manual={manual} step={page - 1} />
             {step.warning && (
               <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-pretty">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
@@ -117,6 +113,9 @@ function ManualDialog({ manual, onClose }: { manual: AssemblyManual; onClose: ()
                 </li>
               ))}
             </ol>
+            {manual.unfinished && page === total && (
+              <p className="text-sm text-muted-foreground">That is all for now. More steps are on the way.</p>
+            )}
           </>
         ) : (
           <>
