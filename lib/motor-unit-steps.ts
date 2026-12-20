@@ -315,7 +315,7 @@ const hubScrew = (number: number) => ["hub-screw", "hub-screw-cross"].map((part)
 const TOP_SPROCKET = ["top-wheel", "top-hub", ...HUB_SCREWS.flatMap(hubScrew)]
 
 /** Through the wheel, with its tip against the threads in the hub. */
-const AT_HUB = 0.024
+const AT_HUB = 0.014
 const hubScrewTrack = (number: number, start: number, from: number, to: number, end: number): Track => ({
   parts: hubScrew(number),
   keys: [
@@ -356,7 +356,7 @@ const BUILD_SPROCKET: StepMotion = {
 const sprocketParts: ManualItem[] = [
   { name: "Top sprocket", quantity: 2, note: "19 teeth, yellow in the picture" },
   { name: "Hub for the top sprocket", quantity: 2, note: "18 mm hole with a slot for the key" },
-  { name: "Cross recess screw, M5 x 30 mm, DIN 7985", quantity: 10, note: "five for each top sprocket" },
+  { name: "Cross recess screw, M5 x 20 mm, DIN 7985", quantity: 10, note: "five for each top sprocket" },
 ]
 
 const perUnit = {
@@ -568,7 +568,7 @@ export function topSprocketStep(cabinet: string[]): ManualStep {
       "Do this on a table. The two top sprockets are put together in the same way.",
       "Place the sprocket against the wide, flat end of the hub. The side with the shallow ring in the middle faces the hub.",
       "Line up the five small holes round the middle with the threaded holes in the hub.",
-      "Put an M5 x 30 mm screw through each hole from the sprocket's side, and start all five by hand.",
+      "Put an M5 x 20 mm screw through each hole from the sprocket's side, and start all five by hand. Screws longer than 24 mm come out at the back, where the side panel is.",
       "Tighten them a little at a time, crosswise, until the sprocket sits flat against the hub all the way round.",
       "Do the same with the other sprocket and hub.",
     ],

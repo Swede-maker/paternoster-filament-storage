@@ -199,8 +199,8 @@ const parts = [
   part("wall-screw-socket", [0.05, 0.05, 0.06], atScrew(turned([[-2.65, 0], [-2.65, 1.9], [-2.5, 1.9], [-2.5, 0]], 6)), screwAt),
   part("top-wheel", [0.95, 0.78, 0.2], trianglesOf(wheel), AXIS),
   part("top-hub", [0.36, 0.39, 0.44], [...trianglesOf(hub).filter((t) => !inThread(t)), ...smoothHoles], AXIS),
-  // M5 x 30 DIN 7985: a rounded head, 10 x 3.7 mm, with a cross recess.
-  part("hub-screw", [0.85, 0.86, 0.88], atHubScrew([...turned([[-3.7, 0], [-3.7, 2.6], [-2.9, 4.2], [-1.6, 5], [0, 5], [0, 0]], 28), ...turned([[-0.5, 0], [-0.5, 2.5], [29.5, 2.5], [30, 2], [30, 0]], 20)]), hubScrewAt),
+  // M5 x 20 DIN 7985: a rounded head, 10 x 3.7 mm, with a cross recess.
+  part("hub-screw", [0.85, 0.86, 0.88], atHubScrew([...turned([[-3.7, 0], [-3.7, 2.6], [-2.9, 4.2], [-1.6, 5], [0, 5], [0, 0]], 28), ...turned([[-0.5, 0], [-0.5, 2.5], [19.5, 2.5], [20, 2], [20, 0]], 20)]), hubScrewAt),
   part("hub-screw-cross", [0.05, 0.05, 0.06], atHubScrew([...box([-3.75, -2.4, -0.45], [-3.5, 2.4, 0.45]), ...box([-3.76, -0.45, -2.4], [-3.5, 0.45, 2.4])]), hubScrewAt),
   part("screwdriver", [0.94, 0.45, 0.1], atHubScrew(turned([[-165, 0], [-165, 10], [-160, 13], [-90, 13], [-84, 8], [-84, 0]], 10)), hubScrewAt),
   part("screwdriver-blade", steel, atHubScrew(turned([[-84, 0], [-84, 3], [-8, 3], [-3.6, 1], [-3.6, 0]], 20)), hubScrewAt),
