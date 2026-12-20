@@ -157,8 +157,19 @@ function motorUnits(wide, tall) {
 }
 
 /** The piece of chain against the left side panel, where the assembly steps show it. */
-function chainPiece(wide) {
-  return readGlb(chain).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
+/** One section of chain, 10 links, for each shelf; in a row, as many as fit in the tallest of these cabinets. */
+const SECTION = /^(chain-|shelf-arm-|arm-insert-)/
+const SECTION_LENGTH = 0.34565
+function chainPiece(wide, tall) {
+  const piece = readGlb(chain).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
+  const sections = tall ? 11 : 9
+  const more = []
+  for (let k = 2; k <= sections; k++) {
+    for (const { name, origin } of piece.filter((part) => SECTION.test(part.name))) {
+      more.push({ name: `section-${k}-${name}`, copyOf: name, origin: [origin[0], origin[1] + (k - 1) * SECTION_LENGTH, origin[2]] })
+    }
+  }
+  return [...piece, ...more]
 }
 
 /** Gives a side panel its real thickness by moving its inner surface. */
@@ -177,7 +188,7 @@ mkdirSync(outDir, { recursive: true })
 for (const [size, wide, tall] of [["75x201", false, false], ["100x201", true, false], ["75x236", false, true], ["100x236", true, true]]) {
   const resized = resize(parts, wide, tall)
   const temporary = path.join(outDir, `${size}.tmp`)
-  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide)])
+  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall)])
   renameSync(temporary, path.join(outDir, `pax-cabinet-carousel-${size}-${sha256.slice(0, 8)}.glb`))
   const all = resized.map((p) => bounds(p.position))
   const outside = [0, 1, 2].map((k) => Math.round((Math.max(...all.map((b) => b[1][k])) - Math.min(...all.map((b) => b[0][k]))) * 10000) / 10)

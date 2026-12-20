@@ -8,7 +8,7 @@
  * Make them with scripts/manual-models; part names used here are the names of
  * the bodies in the CAD file.
  */
-import { CHAIN_TOOLS, chainParts, chainSteps } from "./chain-steps"
+import { CHAIN_TOOLS, chainInModel, chainParts, chainSteps } from "./chain-steps"
 import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps, sprocketOnShaftStep, topSprocketStep } from "./motor-unit-steps"
 
 export type ManualItem = {
@@ -96,6 +96,8 @@ export type AssemblyManual = {
   description: string
   /** The fewest shelves that go round without touching each other. */
   minShelves: number
+  /** For parts of the 3D model there once for each shelf: whether this one is, with this many shelves. */
+  inModel?: (part: string, shelves: number) => boolean
   /** Everything the build needs, for the cabinet and number of shelves the user picked. */
   parts: (size: ManualSize, shelves: number) => ManualItem[]
   tools: string[]
@@ -211,6 +213,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
     title: "PAX cabinet carousel",
     description: "Build the filament carousel that fits inside an IKEA PAX cabinet, from the empty cabinet to the finished unit.",
     minShelves: 4,
+    inModel: chainInModel,
     parts: (size, shelves) => [
       { name: "IKEA PAX frame", quantity: 1, note: `${size.label}, 58 cm deep, assembled` },
       { name: "Shelf end", quantity: shelves * 2 },
@@ -242,8 +245,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 5981864,
-        sha256: "c0955625913e60f0d830f7226d9ce8a909f8bc7faa53353d05e09ce893093f0a",
+        bytes: 5771408,
+        sha256: "92e0f791bd1323bf66c035b01f95c83a13454216b133c4ab874023bc7d5e5c01",
       },
       {
         id: "100x201",
@@ -251,8 +254,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 5982112,
-        sha256: "f7ccbbd739c6b9c54e674049a510301bf5b0cb56b18548a9a4560842fccedbe9",
+        bytes: 5771656,
+        sha256: "53b4e4e1e9137db525ac49cb5f04a842d3d52934b4b4cc710d2284d7c6f17ab5",
       },
       {
         id: "75x236",
@@ -260,8 +263,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 6485732,
-        sha256: "d81c2febc7ee93304ac50f98cf63f87f0e03ee3c4585a366dd50f76ac18ab364",
+        bytes: 6293412,
+        sha256: "573841f612d6af5ecf07247cabb6ea249e97f5150ce00cfc7218920e435cee9f",
       },
       {
         id: "100x236",
@@ -269,8 +272,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 6485980,
-        sha256: "116d1b23408f53520d7334b5b16be450ecf0499500f705308ddb7fd00cdf1904",
+        bytes: 6293660,
+        sha256: "cf352b6435bafc858ce38a886cf823a6b875c2d4aec51039a7463ee523d4a513",
       },
     ],
     shell: CABINET,

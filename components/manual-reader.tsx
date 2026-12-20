@@ -105,6 +105,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
             manual={manual}
             sizeId={size.id}
             step={page - 1}
+            shelves={shelves}
             className="h-[45dvh] shrink-0 lg:h-auto lg:flex-1"
           />
         )}

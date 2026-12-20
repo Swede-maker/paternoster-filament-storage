@@ -24,7 +24,7 @@ type Part = {
 type Scene = {
   parts: Map<string, Part>
   /** `play`: "auto" when a step is opened, "asked" when the user wants to see it again. */
-  show: (stepIndex: number, seeThrough: boolean, play: "auto" | "asked" | null) => void
+  show: (stepIndex: number, seeThrough: boolean, play: "auto" | "asked" | null, shelves: number) => void
   /** From this direction, at these parts. The whole model without them. */
   look: (from: Direction, at?: string[]) => void
   dispose: () => void
@@ -39,11 +39,14 @@ export default function Manual3DView({
   manual,
   sizeId,
   step,
+  shelves,
   className,
 }: {
   manual: AssemblyManual
   sizeId: string
   step: number
+  /** Parts there once for each shelf are shown this many times. */
+  shelves: number
   className?: string
 }) {
   const holder = useRef<HTMLDivElement>(null)
@@ -99,8 +102,8 @@ export default function Manual3DView({
       if (camera) scene.current.look(camera, manual.steps[step].focus)
     }
     shownStep.current = step
-    scene.current.show(step, seeThrough, newStep ? "auto" : null)
-  }, [status, manual, step, seeThrough])
+    scene.current.show(step, seeThrough, newStep ? "auto" : null, shelves)
+  }, [status, manual, step, seeThrough, shelves])
 
   return (
     <div className={cn("relative overflow-hidden rounded-xl border border-border bg-[#e9edf2] text-slate-700", className)}>
@@ -115,7 +118,7 @@ export default function Manual3DView({
           <p className="pointer-events-none absolute left-3 top-3 text-xs">Drag to rotate, pinch or scroll to zoom</p>
           <div className="absolute bottom-3 right-3 flex gap-2">
             {moves && (
-              <ViewButton label="Show the step again" onClick={() => scene.current?.show(step, seeThrough, "asked")}>
+              <ViewButton label="Show the step again" onClick={() => scene.current?.show(step, seeThrough, "asked", shelves)}>
                 <Play className="h-5 w-5" />
               </ViewButton>
             )}
@@ -257,12 +260,15 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
   const mountedIn = new Map<string, number>()
   manual.steps.forEach((s, i) => s.adds?.forEach((name) => mountedIn.set(name, i)))
 
+  // Parts there once for each shelf, more of them than the user wants, are left out.
+  let inModel = (name: string) => true
+
   /** Works out a view of some parts, or of the whole model. */
   const aim = (from: Direction, at?: string[], span = 0): Aim => {
     const around = new THREE.Box3()
     at?.forEach((name) => {
       const part = parts.get(name)
-      if (!part) return
+      if (!part || !inModel(name)) return
       part.mesh.geometry.computeBoundingBox()
       const own = part.mesh.geometry.boundingBox
       // Its scale is -1 in x for a mirrored part.
@@ -314,7 +320,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         if (done || time < keys[0].at || time > keys[keys.length - 1].at) continue
         for (const name of names) {
           const part = parts.get(name)
-          if (!part) continue
+          if (!part || !inModel(name)) continue
           poseAt(keys, time, part.mesh.position, part.mesh.quaternion, spinAxis)
           part.mesh.position.add(part.home)
           part.mesh.visible = true
@@ -330,7 +336,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
 
   return {
     parts,
-    show(stepIndex, seeThrough, play) {
+    show(stepIndex, seeThrough, play, shelves) {
+      inModel = (name) => manual.inModel?.(name, shelves) ?? true
       cancelAnimationFrame(frame)
       // Changing how the cabinet looks must not stop what is playing.
       const resumeAt = play === null && playing?.step === stepIndex ? performance.now() - playing.start : null
@@ -354,7 +361,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         const isNew = at === stepIndex
         const glass = seeThrough && shell.has(name)
         const here = (at !== undefined && at <= stepIndex) || current.shows?.includes(name) === true
-        part.mesh.visible = here && !current.hides?.includes(name)
+        part.mesh.visible = here && !current.hides?.includes(name) && inModel(name)
         part.mesh.position.copy(part.home)
         part.mesh.quaternion.identity()
         const m = part.mesh.material
