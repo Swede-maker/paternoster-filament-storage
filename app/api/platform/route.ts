@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic"
  * Facts about the server that the prerendered pages can only learn at runtime:
  * - platform: the operating system ("win32", "linux", ...). A Windows PC is a
  *   server without a carousel, so the setup wizard starts on Shelf storage.
- * - labs: whether features that are not released yet (Addons) can be opened.
+ * - labs: whether features that are not released yet (Addons, Assembly Manual) are available.
  * - address: the IPv4 address other devices can open the app at (or null).
  */
 export async function GET() {
