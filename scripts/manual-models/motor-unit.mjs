@@ -1,7 +1,7 @@
 /**
  * The left motor unit: motor, worm gearbox, shaft, keys, washer, circlip and bolts.
  *
- *   OCCT=<folder> node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <out.glb>
+ *   OCCT=<folder> node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <Motor-MountL.stl> <out.glb>
  *
  * OCCT is explained in step-to-glb.mjs. In the CAD file the left gearbox lies
  * beside the rest, so its place is taken from the mirrored, right unit. The keys
@@ -14,9 +14,9 @@ import { bounds, writeGlb } from "./glb.mjs"
 import { box, collar, keyedShaft, parallelKey, turned } from "./shapes.mjs"
 import { readStl, stlPart } from "./stl.mjs"
 
-const [input, coverFile, output] = process.argv.slice(2)
+const [input, coverFile, mountFile, output] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <out.glb>")
+  console.error("usage: node scripts/manual-models/motor-unit.mjs <NEMA34-Wormgear-Assembly.step> <Motor-Backplate-Cover.stl> <Motor-MountL.stl> <out.glb>")
   process.exit(2)
 }
 const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
@@ -95,6 +95,23 @@ const coverPlaced = cover.triangles.map((t) =>
   t.map(([x, y, z]) => [coverTop + z, AXIS[1] + x - cover.size[0] / 2, AXIS[2] + y - cover.size[1] / 2]),
 )
 
+// The mount goes round the gearbox, open downwards. Its base lies against the outside of the side
+// panel, and its walls are screwed to the gearbox's feet: two slots at the front, four holes at the back.
+const MOUNT = [-374.1, -370.06, 723.64]
+const mount = readStl(mountFile).triangles.map((t) => t.map(([x, y, z]) => [MOUNT[0] - z, MOUNT[1] + y, MOUNT[2] + x]))
+/** Bolt, washer and nut through a wall and a foot, 11.4 mm together. `into` is 1 from the front, -1 from the back. */
+const footBolt = (prefix, y, into) => {
+  const at = [-470.5, y, 808.64]
+  // Turned around z, not mirrored, so that the surfaces keep facing out.
+  const place = (triangles) => triangles.map((t) => t.map(([a, b, c]) => [at[0] - into * b, at[1] + into * a, at[2] + c]))
+  return [
+    part(`${prefix}-bolt`, [0.85, 0.86, 0.88], place([...turned([[-6, 0], [-6, 4.6], [-5.6, 5], [0, 5], [0, 0]], 28), ...turned([[-0.5, 0], [-0.5, 3], [19.4, 3], [20, 2.4], [20, 0]], 20)]), at),
+    part(`${prefix}-bolt-socket`, [0.05, 0.05, 0.06], place(turned([[-6.05, 0], [-6.05, 2.89], [-5.9, 2.89], [-5.9, 0]], 6)), at),
+    part(`${prefix}-washer`, steel, place(collar(11.4, 13, 3.2, 6)), at),
+    part(`${prefix}-nut`, [0.8, 0.8, 0.74], place(collar(13, 18, 3, 5.77, 6)), at),
+  ]
+}
+
 const parts = [
   fromCad("motor", [0.2, 0.21, 0.24], biggest("34HS31-6004D-E1000 v1"), MOTOR),
   fromCad("gearbox", [0.6, 0.63, 0.67], biggest("NMRVS40-G50-D14 v1(Mirror)"), AXIS, toLeft, true),
@@ -133,6 +150,9 @@ const parts = [
   part("cover-bolt", [0.85, 0.86, 0.88], onCover([...turned([[-6, 0], [-6, 4.6], [-5.6, 5], [0, 5], [0, 0]], 28), ...turned([[-0.5, 0], [-0.5, 3], [19.4, 3], [20, 2.4], [20, 0]], 20)]), coverBoltAt),
   part("cover-bolt-socket", [0.05, 0.05, 0.06], onCover(turned([[-6.05, 0], [-6.05, 2.89], [-5.9, 2.89], [-5.9, 0]], 6)), coverBoltAt),
   part("cover-key", [0.94, 0.45, 0.1], onCover([...turned([[-30, 0], [-30, 2.8], [-4, 2.8], [-4, 0]], 6), ...box([-30, -75, -2.5], [-25, 2.5, 2.5])]), coverBoltAt),
+  part("mount", [0.3, 0.62, 0.45], mount, AXIS),
+  ...footBolt("mount", MOUNT[1] + 25, 1),
+  ...footBolt("rear", MOUNT[1] + 156.2, -1),
 ]
 for (const p of parts) {
   const [a, b] = bounds(p.position)
