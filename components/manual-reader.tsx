@@ -33,6 +33,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
   const total = manual.steps.length
   const step = page > 0 ? manual.steps[page - 1] : null
   const stepParts = typeof step?.parts === "function" ? step.parts(shelves) : (step?.parts ?? [])
+  const stepInstructions = typeof step?.instructions === "function" ? step.instructions(shelves) : (step?.instructions ?? [])
 
   // Read after the first render: the server does not know this device's page.
   useEffect(() => {
@@ -126,7 +127,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
               {step.holeGuide && <HoleGuidePicker value={saw} onPick={pickSaw} />}
               {stepParts.length > 0 && <ItemList title="Parts for this step" items={stepParts} />}
               <ol className="flex list-decimal flex-col gap-2 pl-6 text-base leading-relaxed marker:font-semibold marker:text-primary">
-                {step.instructions.map((instruction, i) => (
+                {stepInstructions.map((instruction, i) => (
                   <li key={i} className="pl-1 text-pretty">
                     {instruction}
                   </li>
