@@ -1,6 +1,6 @@
 /**
  * The steps where the two chains are put together on a table, with the shelf arms.
- * The 3D view shows a short piece of the left chain: links 1 to 5 round the plate for the arms.
+ * The 3D view shows one shelf's length of the left chain: links 1 to 10, the fourth with the plate for the arms.
  */
 import type { Direction, ManualItem, ManualStep, MotionKey, StepMotion } from "./assembly-manuals"
 
@@ -9,16 +9,21 @@ type Track = StepMotion["tracks"][number]
 /** Between two pins of the chain, in metres. */
 const PITCH = 0.034565
 
-const INNER_LINKS = [1, 3, 5]
+const INNER_LINKS = [1, 3, 5, 7, 9]
+const OUTER_LINKS = [2, 4, 6, 8, 10]
+const BLUE_LINKS = [2, 6, 8, 10]
 const plates = (links: number[], side: "wall" | "shelf") => links.map((link) => `chain-plate-${link}-${side}`)
-const BUSHINGS = [1, 2, 3, 4, 5, 6].map((pin) => `chain-bushing-${pin}`)
-const INSERT_PLATE = "chain-plate-2-shelf"
-const PLATE_INSERTS = ["chain-insert-2", "chain-insert-3"]
+const BUSHINGS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pin) => `chain-bushing-${pin}`)
+const BLUE_PLATES = plates(BLUE_LINKS, "shelf")
+const INSERT_PINS = BLUE_LINKS.flatMap((link) => [link, link + 1])
+const PLATE_INSERTS = INSERT_PINS.map((pin) => `chain-insert-${pin}`)
 const ARM_INSERTS = ["arm-insert-4", "arm-insert-5"]
 const ARMS = ["shelf-arm-upper", "shelf-arm-lower"]
 const ARM_PLATE = "chain-arm-plate"
 const screw = (name: string) => [name, `${name}-cross`]
-const SCREWS = ["chain-screw-2", "chain-screw-3"]
+/** Pin 4 and 5 are the joints at the plate for the arms; pin 11 waits for the next length. */
+const SCREW_PINS = [2, 3, 6, 7, 8, 9, 10]
+const SCREWS = SCREW_PINS.map((pin) => `chain-screw-${pin}`)
 const LONG_SCREWS = ["chain-long-screw-4", "chain-long-screw-5"]
 
 /** Comes from `offset`, and then stays in its place until the end. */
@@ -79,23 +84,74 @@ const screwTrack = (name: string, start: number, touching: number, end: number):
   ],
 })
 
-const PIECE = [...plates(INNER_LINKS, "wall"), ...plates(INNER_LINKS, "shelf"), INSERT_PLATE, ...plates([2, 4], "wall")]
+/** The blue plates come up against the screw tips, and the screws pull them in. */
+const TOUCHING = 0.005
+const ON_TIPS = 12.4
+const SCREWED = 15.4
+const BUILD_END = 19
+
+const PIECE = [...plates(INNER_LINKS, "wall"), ...plates(INNER_LINKS, "shelf"), ...plates(OUTER_LINKS, "wall"), ...BLUE_PLATES]
+/** The first blue link, where the camera looks at the screw tips. */
+const FIRST_JOINT = ["chain-screw-2", "chain-screw-3"]
+const BOTTLE = "threadlock-bottle"
+const drop = (pin: number) => `threadlock-drop-${pin}`
+/** A drop leaves the nozzle and stays on the tip until the plate covers it. */
+const dropTrack = (pin: number, start: number): Track => ({
+  parts: [drop(pin)],
+  keys: [
+    { at: start, offset: [0.006, 0, 0] },
+    { at: start + 0.5, offset: [0, 0, 0] },
+    { at: ON_TIPS, offset: [0, 0, 0] },
+  ],
+})
 const BUILD_CHAIN: StepMotion = {
-  seconds: 15,
+  seconds: BUILD_END,
   views: [
-    { at: 0, glide: 0, camera: [0.8, 0.35, 1], focus: PIECE, span: 0.13 },
-    { at: 7.4, glide: 1.4, camera: [-0.9, 0.3, 0.8], focus: SCREWS, span: 0.12 },
-    { at: 15, glide: 1.6, camera: [0.8, 0.35, 1], focus: PIECE, span: 0.13 },
+    { at: 0, glide: 0, camera: [0.8, 0.35, 1], focus: PIECE },
+    { at: 6.4, glide: 1.4, camera: [0.9, 0.35, 0.55], focus: FIRST_JOINT, span: 0.1 },
+    { at: 16, glide: 1.8, camera: [0.8, 0.35, 1], focus: PIECE },
   ],
   tracks: [
-    arrives(plates([2, 4], "wall"), [-0.05, 0, 0], 0.4, 1.4, 15),
-    arrives(plates(INNER_LINKS, "wall"), [-0.05, 0, 0], 1, 2, 15),
-    ...BUSHINGS.map((part, i) => arrives([part], [0, 0, 0.05], 2.2 + i * 0.15, 3 + i * 0.15, 15)),
-    arrives(plates(INNER_LINKS, "shelf"), [0.05, 0, 0], 4, 5, 15),
-    arrives([INSERT_PLATE, ...PLATE_INSERTS], [0.05, 0, 0], 5.2, 6.2, 15),
-    // The tip goes 3 mm into the plate with the insert.
-    screwTrack(SCREWS[0], 7, -0.003, 15),
-    screwTrack(SCREWS[1], 9, -0.003, 15),
+    arrives(plates(OUTER_LINKS, "wall"), [-0.05, 0, 0], 0.3, 1.3, BUILD_END),
+    arrives(plates(INNER_LINKS, "wall"), [-0.05, 0, 0], 0.9, 1.9, BUILD_END),
+    ...BUSHINGS.map((part, i) => arrives([part], [0, 0, 0.05], 2.1 + i * 0.1, 2.9 + i * 0.1, BUILD_END)),
+    arrives(plates(INNER_LINKS, "shelf"), [0.05, 0, 0], 4, 5, BUILD_END),
+    // Pushed through until the heads sit on the plates, the tips out on the other side.
+    ...SCREWS.map((name, i): Track => ({
+      parts: screw(name),
+      keys: [
+        { at: 5.2 + i * 0.12, offset: [-0.07, 0, 0] },
+        { at: 6.2 + i * 0.12, offset: [0, 0, 0] },
+        { at: SCREWED - 2, offset: [0, 0, 0] },
+        { at: SCREWED, offset: [0, 0, 0], spin: 3 },
+        { at: BUILD_END, offset: [0, 0, 0], spin: 3 },
+      ],
+    })),
+    {
+      parts: [BOTTLE],
+      keys: [
+        { at: 7.8, offset: [0.05, 0.03, 0] },
+        { at: 8.6, offset: [0, 0, 0] },
+        { at: 9.4, offset: [0, 0, 0] },
+        { at: 10, offset: [0, PITCH, 0] },
+        { at: 10.8, offset: [0, PITCH, 0] },
+        { at: 11.6, offset: [0.05, PITCH + 0.03, 0] },
+      ],
+    },
+    dropTrack(2, 8.8),
+    dropTrack(3, 10.2),
+    // The rest while the camera is on the first link.
+    ...SCREW_PINS.slice(2).map((pin) => dropTrack(pin, 10.2)),
+    {
+      parts: [...BLUE_PLATES, ...PLATE_INSERTS],
+      keys: [
+        { at: 11.4, offset: [0.05, 0, 0] },
+        { at: ON_TIPS, offset: [TOUCHING, 0, 0] },
+        { at: SCREWED - 2, offset: [TOUCHING, 0, 0] },
+        { at: SCREWED, offset: [0, 0, 0] },
+        { at: BUILD_END, offset: [0, 0, 0] },
+      ],
+    },
   ],
   reveals: [],
 }
@@ -137,7 +193,7 @@ const armParts = (shelves: number): ManualItem[] => [
   { name: "Shelf arm, lower", quantity: shelves * 2 },
 ]
 
-export const CHAIN_TOOLS = ["Soldering iron with a tip for heat inserts"]
+export const CHAIN_TOOLS = ["Soldering iron with a tip for heat inserts", "Threadlocker, medium strength"]
 
 /** @param earlier what the steps before have put in the model, which is not on the table */
 export function chainSteps(earlier: string[]): ManualStep[] {
@@ -174,17 +230,21 @@ export function chainSteps(earlier: string[]): ManualStep[] {
       motion: BUILD_CHAIN,
       camera: [0.8, 0.35, 1],
       focus: PIECE,
-      parts: forBoth(some(["Chain plate, inner", "Chain plate, outer", "Chain bushing", "Cross recess screw, M5 x 30 mm, DIN 7985"], {
+      parts: forBoth(some(["Chain plate, inner", "Chain plate with heat inserts", "Chain plate, outer", "Chain bushing", "Cross recess screw, M5 x 30 mm, DIN 7985"], {
         "Chain plate, inner": "light grey in the picture",
         "Chain plate, outer": "dark grey in the picture",
+        "Chain plate with heat inserts": "blue, from step 16",
         "Cross recess screw, M5 x 30 mm, DIN 7985": "",
       })),
       instructions: [
-        "Build the chains on a table. Each one has 10 links for every shelf.",
+        "Build the chains on a table, one shelf's length at a time: 10 links on each chain. The picture shows one length.",
         "Each joint is, from the side panel inwards: the screw head, a dark outer plate, a light inner plate, a bushing, a light inner plate and a blue plate with heat inserts.",
-        "Turn the inner plates so that their chamfer faces the bushings.",
-        "Push an M5 x 30 mm screw through from the side of the dark plate and screw it into the insert. Stop when the plates sit together: every joint must still bend easily.",
-        "Every tenth link has the purple plate for the shelf arms instead of a blue one. Fasten the arms there as the next step shows, before you go on.",
+        "Lay out the dark plates, the light inner plates with their chamfer towards the bushings, the bushings and the other inner plates.",
+        "Push an M5 x 30 mm screw through each joint from the side of the dark plate, so that its end comes out on the other side.",
+        "Put a drop of threadlocker on the end of each screw.",
+        "Put the blue plates on with their inserts facing out, and screw the screws into the inserts. Stop when the plates sit together: every joint must still bend easily.",
+        "The fourth link has the purple plate for the shelf arms instead of a blue one. Leave its two joints for the next step, and fasten the arms there before you go on.",
+        "The top of the last link stays open. Join it to the first link of the next length in the same way.",
         "Build the chain for the right side as a mirror image: with the arms pointing the same way, its screw heads are on the other side.",
       ],
     },
