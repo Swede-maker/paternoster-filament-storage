@@ -1,3 +1,4 @@
+import { crossOrigin } from "@/lib/server/same-origin"
 import type { NextRequest } from "next/server"
 import { getSystemVersion, loadSystemState, saveSystemState } from "@/app/actions/system-state"
 import type { PersistedState } from "@/lib/types"
@@ -20,17 +21,6 @@ export async function GET(req: NextRequest) {
   if (req.nextUrl.searchParams.has("versionOnly"))
     return Response.json({ ...(await getSystemVersion()), build: BUILD_ID }, { headers })
   return Response.json(await loadSystemState(), { headers })
-}
-
-/** Same-origin only, like Server Actions: another site must not overwrite the inventory. */
-function crossOrigin(req: NextRequest) {
-  const origin = req.headers.get("origin")
-  if (!origin) return false
-  try {
-    return new URL(origin).host !== (req.headers.get("x-forwarded-host") ?? req.headers.get("host"))
-  } catch {
-    return true
-  }
 }
 
 export async function PUT(req: NextRequest) {
