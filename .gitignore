@@ -19,3 +19,9 @@ paternoster.db
 paternoster.db-shm
 paternoster.db-wal
 dist/
+
+# 3D models for the assembly manuals and their CAD sources: kept out of the repo
+/manual-models/
+*.step
+*.stp
+*.glb
