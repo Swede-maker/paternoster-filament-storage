@@ -27,8 +27,14 @@ export type ManualStep = {
   adds?: string[]
   /** Where those parts come from, in metres from their place. They stay put without it. */
   from?: Direction
+  /** Parts of the 3D model that are only there during this step, such as tools. */
+  shows?: string[]
+  /** Parts that would be in the way of seeing this step. */
+  hides?: string[]
   /** Where to look from. The view stays as the user left it without it. */
   camera?: Direction
+  /** Goes with `camera`: the parts to look at. The whole model without it. */
+  focus?: string[]
   /** What to pick up before starting this step. */
   parts?: ManualItem[]
   /** Something that can break or hurt if it is missed. */
@@ -41,6 +47,10 @@ export type ManualSize = {
   label: string
   /** Width x height x depth. */
   measures: string
+  /** How many shelves fit between the top and the bottom. */
+  maxShelves: number
+  /** Of the tubes between the shelf ends, in mm. */
+  tubeLength: number
   /** Of the model file. A new model gets a new checksum, and with it a new file name. */
   bytes: number
   sha256: string
@@ -50,8 +60,10 @@ export type AssemblyManual = {
   id: string
   title: string
   description: string
-  /** Everything the whole build needs. */
-  parts: ManualItem[]
+  /** The fewest shelves that go round without touching each other. */
+  minShelves: number
+  /** Everything the build needs, for the cabinet and number of shelves the user picked. */
+  parts: (size: ManualSize, shelves: number) => ManualItem[]
   tools: string[]
   sizes: ManualSize[]
   steps: ManualStep[]
@@ -61,6 +73,9 @@ export type AssemblyManual = {
   unfinished?: boolean
 }
 
+/** Links between two shelves, on each side. Fewer shelves make a shorter chain. */
+const LINKS_PER_SHELF = 10
+
 const CABINET = ["Back", "Bottom", "SideL", "SideR", "Top", "Bottom-Cover-Back", "Bottom-Cover-Front"]
 
 export const ASSEMBLY_MANUALS: AssemblyManual[] = [
@@ -68,36 +83,69 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
     id: "pax-cabinet-carousel",
     title: "PAX cabinet carousel",
     description: "Build the filament carousel that fits inside an IKEA PAX cabinet, from the empty cabinet to the finished unit.",
-    parts: [{ name: "IKEA PAX frame", quantity: 1, note: "the size you picked, 58 cm deep, assembled" }],
-    tools: [],
+    minShelves: 4,
+    parts: (size, shelves) => [
+      { name: "IKEA PAX frame", quantity: 1, note: `${size.label}, 58 cm deep, assembled` },
+      { name: "Shelf end", quantity: shelves * 2 },
+      { name: "Shelf tube", quantity: shelves * 3, note: `20 mm thick, ${size.tubeLength} mm long` },
+      { name: "Curved shelf support", quantity: shelves },
+      { name: "Shelf arm, upper", quantity: shelves * 2 },
+      { name: "Shelf arm, lower", quantity: shelves * 2 },
+      { name: "Bearing 625-2RS", quantity: shelves * 2, note: "5 x 16 x 5 mm, one in each shelf end" },
+      { name: "Ring behind the 625 bearing", quantity: shelves * 2 },
+      { name: "Bushing in front of the 625 bearing", quantity: shelves * 2 },
+      // Every link is a pair of plates; outer and inner pairs take turns, and one
+      // outer plate per shelf and side is the one the arms are mounted on.
+      { name: "Chain plate, outer", quantity: shelves * (LINKS_PER_SHELF - 1) * 2 },
+      { name: "Chain plate, inner", quantity: shelves * LINKS_PER_SHELF * 2 },
+      { name: "Chain plate for the shelf arms", quantity: shelves * 2 },
+      { name: "Top sprocket with hub", quantity: 2, note: "19 teeth" },
+      { name: "Idle sprocket", quantity: 2, note: "19 teeth, at the bottom" },
+      { name: "Bearing 6001-2RS", quantity: 2, note: "12 x 28 x 8 mm, one in each idle sprocket" },
+    ],
+    tools: [
+      "Drill",
+      "Hole saw, 26 mm or larger",
+      "Pencil",
+      "Double-sided tape or a few small screws",
+      "3D printed: 2 x Tool and 1 x Motor-Axle-Alignment-Tool",
+    ],
     sizes: [
       {
         id: "75x201",
         label: "75 x 201 cm",
         measures: "74.8 x 201.2 x 58 cm",
-        bytes: 857788,
-        sha256: "1ff72b81d8aae63b4737af207d322a3c9ebb3c849929c38e0964000ee59f5aee",
+        maxShelves: 9,
+        tubeLength: 605,
+        bytes: 971892,
+        sha256: "6afbd038708a627cb77c2e05e1462a8d81b0d859658ad1cf10fc249bcc70faa8",
       },
       {
         id: "100x201",
         label: "100 x 201 cm",
         measures: "99.8 x 201.2 x 58 cm",
-        bytes: 857788,
-        sha256: "40848ef969375ec07bb2cd66d0e1db946ff59d4964824ae3aa55e5152da23f8b",
+        maxShelves: 9,
+        tubeLength: 855,
+        bytes: 971892,
+        sha256: "6ac53d5e0bbf479ecf3e55e82a0a427513a13f022dda9a4dd9fbd34716a7cbad",
       },
       {
         id: "75x236",
         label: "75 x 236 cm",
         measures: "74.8 x 236.4 x 58 cm",
-        bytes: 1361360,
-        sha256: "4cf3be22ff769354a45f1d0d33215ff691128e68a841aa245bd886f38cc2f3c9",
+        maxShelves: 11,
+        tubeLength: 605,
+        bytes: 1475476,
+        sha256: "7dff90526ff4de9a97a3ca1daba50e155c65a2c16cab5dd093f477b352df37ed",
       },
       {
         id: "100x236",
         label: "100 x 236 cm",
         measures: "99.8 x 236.4 x 58 cm",
-        bytes: 1361360,
-        sha256: "5ab21ae4870e287c7f00e0799e5a61426d8e7ffe97cf1ee9a7ff430eb348374b",
+        maxShelves: 11,
+        tubeLength: 855,
+        bytes: 1475476,
+        sha256: "f99c7fdd9789a1a59e73db5492a67cee6eddb71897be4d295e0b29a15f183e7b",
       },
     ],
     shell: CABINET,
@@ -110,9 +158,43 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         instructions: [
           "Assemble the PAX frame by following the instructions that came with it.",
           "Place it where the carousel will stand, and make sure it is level.",
+          "Make sure you can reach the outside of both side panels. You will drill through them.",
           "Leave it empty: no shelves, rails or drawers.",
         ],
         warning: "Fasten the cabinet to the wall, as its instructions describe. A tall cabinet can tip over.",
+      },
+      {
+        title: "Mark the holes for the top sprockets",
+        shows: ["tool-top", "tool-front", "alignment-tool"],
+        hides: ["SideR"],
+        camera: [1, 0.12, 0.55],
+        focus: ["tool-top", "tool-front", "alignment-tool"],
+        parts: [
+          { name: "Tool", quantity: 2, note: "3D printed, blue and green in the picture" },
+          { name: "Motor-Axle-Alignment-Tool", quantity: 1, note: "3D printed, yellow in the picture" },
+        ],
+        instructions: [
+          "Start on the inside of the left side panel. Hold the first Tool (blue) flat against the panel, tight against the inside of the top. Its short side points down.",
+          "Hold the second Tool (green) against the same panel, lower down, with its edge flush with the front opening. Its long side points inwards.",
+          "Put the Motor-Axle-Alignment-Tool (yellow) in the corner between them, tight against both.",
+          "Keep it in place with double-sided tape on its back, or with screws through its slots.",
+          "Mark the panel with a pencil in the middle of the round hole. The mark should be about 216 mm below the inside of the top and 287 mm from the front opening.",
+          "Remove the tools and do the same on the right side panel.",
+        ],
+      },
+      {
+        title: "Drill the holes for the top sprockets",
+        adds: ["hole-left", "hole-right"],
+        hides: ["SideR", "hole-right"],
+        camera: [1, 0.12, 0.55],
+        focus: ["tool-top", "tool-front", "alignment-tool"],
+        instructions: [
+          "Use a hole saw of 26 mm or larger. 25 mm is a very tight fit for the hub.",
+          "Put the centre drill on the mark and drill halfway through the panel from the inside. The centre drill has to go all the way through, so that it shows the middle on the outside.",
+          "Finish the hole from the outside, with the centre drill in the same small hole. This keeps the surface from chipping on both sides.",
+          "Do the same on the other side panel.",
+        ],
+        warning: "Wear safety glasses, and check that nothing is behind the panel before you drill.",
       },
     ],
   },

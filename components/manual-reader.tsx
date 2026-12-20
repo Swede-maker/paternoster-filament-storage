@@ -4,6 +4,7 @@ import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, ListChecks, RotateCcw, TriangleAlert, Wrench } from "lucide-react"
 import { ASSEMBLY_MANUALS, type AssemblyManual, type ManualItem, type ManualSize } from "@/lib/assembly-manuals"
+import { cn } from "@/lib/utils"
 import { Button } from "./ui/button"
 
 // The 3D library is big; it is only downloaded by the manual itself.
@@ -21,6 +22,8 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
   // and size, so a phone left in the workshop opens where the build stopped.
   const key = `pax-manual-page:${manual.id}:${size.id}`
   const [page, setPage] = useState(0)
+  const shelvesKey = `pax-manual-shelves:${manual.id}:${size.id}`
+  const [shelves, setShelves] = useState(size.maxShelves)
   const text = useRef<HTMLDivElement>(null)
   const total = manual.steps.length
   const step = page > 0 ? manual.steps[page - 1] : null
@@ -30,10 +33,21 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
     try {
       const saved = Number(localStorage.getItem(key))
       if (Number.isInteger(saved) && saved > 0) setPage(Math.min(saved, total))
+      const count = Number(localStorage.getItem(shelvesKey))
+      if (Number.isInteger(count) && count >= manual.minShelves && count <= size.maxShelves) setShelves(count)
     } catch {
       /* storage blocked: the manual still works, it just starts over next time */
     }
-  }, [key, total])
+  }, [key, total, shelvesKey, manual.minShelves, size.maxShelves])
+
+  function pickShelves(count: number) {
+    setShelves(count)
+    try {
+      localStorage.setItem(shelvesKey, String(count))
+    } catch {
+      /* see above */
+    }
+  }
 
   function go(to: number) {
     setPage(to)
@@ -51,7 +65,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
       <header className="border-b border-border px-4 py-3">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-baseline justify-between gap-x-4">
           <h1 className="text-lg font-semibold text-pretty">
-            {manual.title} <span className="font-normal text-muted-foreground">· {size.label}</span>
+            {manual.title} <span className="font-normal text-muted-foreground">· {size.label} · {shelves} shelves</span>
           </h1>
           <p className="text-sm text-muted-foreground">{step ? `Step ${page} of ${total}` : "Before you start"}</p>
         </div>
@@ -78,7 +92,10 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
         )}
         <div
           ref={text}
-          className={`flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scrollbar-thin ${step ? "lg:max-w-md" : "mx-auto w-full max-w-2xl"}`}
+          className={cn(
+            "flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto scrollbar-thin",
+            step ? "lg:max-w-md" : "mx-auto w-full max-w-2xl",
+          )}
         >
           {step ? (
             <>
@@ -105,7 +122,16 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
             <>
               <p className="text-base leading-relaxed text-pretty">{manual.description}</p>
               <p className="text-sm text-muted-foreground">Cabinet outside: {size.measures} (width x height x depth)</p>
-              {manual.parts.length > 0 && <ItemList title="All parts" items={manual.parts} />}
+              <ShelfPicker min={manual.minShelves} max={size.maxShelves} value={shelves} onPick={pickShelves} />
+              <ItemList
+                title={`Parts for ${shelves} shelves${manual.unfinished ? " so far" : ""}`}
+                items={manual.parts(size, shelves)}
+              />
+              {manual.unfinished && (
+                <p className="text-sm text-muted-foreground text-pretty">
+                  The list is not complete yet. Screws, chain pins, motors and mounts will be added with their steps.
+                </p>
+              )}
               {manual.tools.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -140,6 +166,48 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
         </div>
       </footer>
     </main>
+  )
+}
+
+function ShelfPicker({
+  min,
+  max,
+  value,
+  onPick,
+}: {
+  min: number
+  max: number
+  value: number
+  onPick: (count: number) => void
+}) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-base font-semibold">How many shelves do you want?</legend>
+      <div className="flex flex-wrap gap-2">
+        {Array.from({ length: max - min + 1 }, (_, i) => min + i).map((count) => (
+          <label
+            key={count}
+            className={cn(
+              "flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg border border-border font-mono text-base transition-colors hover:bg-muted/40 has-focus-visible:ring-2 has-focus-visible:ring-ring",
+              count === value && "border-primary bg-primary/10 font-semibold",
+            )}
+          >
+            <input
+              type="radio"
+              className="sr-only"
+              name="shelves"
+              value={count}
+              checked={count === value}
+              onChange={() => onPick(count)}
+            />
+            {count}
+          </label>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground text-pretty">
+        Up to {max} fit in this cabinet. Fewer shelves need a shorter chain and fewer parts.
+      </p>
+    </fieldset>
   )
 }
 
