@@ -149,7 +149,7 @@ function motorUnits(wide, tall) {
       return [0, 0.01793 * (Math.sin(a) + 1), -0.01793 * Math.cos(a)]
     })),
   ]
-  const tools = ["hex-key", "cover-key", "screwdriver", "screwdriver-blade"]
+  const tools = ["hex-key", "cover-key", "screwdriver", "screwdriver-blade", "hub-key"]
   const right = [...left, ...bolts]
     .filter((part) => !tools.includes(part.name))
     .map(({ name, copyOf, origin: [x, y, z] }) => ({ name: `right-${name}`, copyOf: copyOf ?? name, origin: [-x, y, z], mirror: true }))

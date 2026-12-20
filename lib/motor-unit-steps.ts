@@ -353,6 +353,43 @@ const BUILD_SPROCKET: StepMotion = {
   reveals: [],
 }
 
+const CENTRE_BOLT = ["hub-bolt", "hub-bolt-socket"]
+/** 26 mm from the head to the end of the shaft, so the last 14 mm are in the thread. */
+const AT_SHAFT = 0.014
+const SPROCKET_ON_SHAFT: StepMotion = {
+  seconds: 12,
+  views: [
+    { at: 0, glide: 0, camera: [1, 0.3, 0.7], focus: ["top-wheel"] },
+    { at: 3.8, glide: 1.4, camera: [1, 0.35, 0.55], focus: ["top-hub"], span: 0.1 },
+    { at: 12, glide: 1.6, camera: [1, 0.3, 0.7], focus: ["top-wheel"] },
+  ],
+  tracks: [
+    arrives(TOP_SPROCKET, [0.07, 0, 0], 0.5, 3, 12),
+    {
+      parts: CENTRE_BOLT,
+      keys: [
+        { at: 3.4, offset: [0.07, 0, 0] },
+        { at: 4.4, offset: [AT_SHAFT, 0, 0] },
+        { at: 5.4, offset: [AT_SHAFT, 0, 0] },
+        { at: 8.6, offset: [0, 0, 0], spin: -6 },
+        { at: 12, offset: [0, 0, 0], spin: -6 },
+      ],
+    },
+    {
+      parts: ["hub-key"],
+      keys: [
+        { at: 4.4, offset: [AT_SHAFT + 0.06, 0, 0] },
+        { at: 5.2, offset: [AT_SHAFT, 0, 0] },
+        { at: 5.4, offset: [AT_SHAFT, 0, 0] },
+        { at: 8.6, offset: [0, 0, 0], spin: -6 },
+        { at: 9.4, offset: [0.08, 0, 0], spin: -6 },
+      ],
+    },
+  ],
+  reveals: [],
+}
+const centreBolt: ManualItem = { name: "Hex socket bolt, M6 x 40 mm", quantity: 2, note: "one for each top sprocket, into the end of the shaft" }
+
 const sprocketParts: ManualItem[] = [
   { name: "Top sprocket", quantity: 2, note: "19 teeth, yellow in the picture" },
   { name: "Hub for the top sprocket", quantity: 2, note: "18 mm hole with a slot for the key" },
@@ -387,6 +424,7 @@ const woodScrews: ManualItem = {
 
 export const MOTOR_UNIT_PARTS: ManualItem[] = [
   ...sprocketParts,
+  centreBolt,
   ...[...Object.values(perUnit), woodScrews].map((item) => ({ ...item, quantity: item.quantity * 2 })),
 ]
 
@@ -571,6 +609,29 @@ export function topSprocketStep(cabinet: string[]): ManualStep {
       "Put an M5 x 20 mm screw through each hole from the sprocket's side, and start all five by hand. Screws longer than 24 mm come out at the back, where the side panel is.",
       "Tighten them a little at a time, crosswise, until the sprocket sits flat against the hub all the way round.",
       "Do the same with the other sprocket and hub.",
+    ],
+  }
+}
+
+/** Each sprocket goes on its shaft from inside the cabinet, held by a bolt into the end of the shaft. */
+export function sprocketOnShaftStep(): ManualStep {
+  const rightSide = right([...UNIT, ...WALL_SCREWS.flatMap(wallScrew), "shaft-in-hole", ...TOP_SPROCKET, ...CENTRE_BOLT])
+  return {
+    title: "Put the top sprockets on the shafts",
+    adds: [...TOP_SPROCKET, ...CENTRE_BOLT, ...right(TOP_SPROCKET), ...right(CENTRE_BOLT)],
+    hides: ["SideR", "hole-right", ...rightSide],
+    motion: SPROCKET_ON_SHAFT,
+    camera: [1, 0.3, 0.7],
+    focus: ["top-wheel"],
+    parts: [{ name: "Top sprocket with its hub", quantity: 2, note: "from the step before" }, centreBolt],
+    instructions: [
+      "Work from inside the cabinet, on the left side first.",
+      "Turn the sprocket so that the slot in the hub lines up with the key on the shaft.",
+      "Slide the hub onto the shaft, through the hole in the side panel, until it stops against the end of the shaft.",
+      "Put the M6 x 40 mm bolt through the middle of the sprocket and screw it into the threaded hole in the end of the shaft.",
+      "Tighten it with the hex key. It keeps the sprocket from sliding off the shaft.",
+      "Check that the hub does not rub against the side panel.",
+      "Do the same on the right side.",
     ],
   }
 }
