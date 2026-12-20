@@ -7,6 +7,7 @@ import { ASSEMBLY_MANUALS, type AssemblyManual, type ManualItem, type ManualSize
 import { DEFAULT_HOLE_SAW, HOLE_SAWS } from "@/lib/hole-guide"
 import { cn } from "@/lib/utils"
 import { HoleGuidePicker } from "./hole-guide-picker"
+import { WiringDiagramView } from "./wiring-diagram"
 import { Button } from "./ui/button"
 
 // The 3D library is big; it is only downloaded by the manual itself.
@@ -127,6 +128,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
               )}
               {step.holeGuide && <HoleGuidePicker value={saw} onPick={pickSaw} />}
               {stepParts.length > 0 && <ItemList title="Parts for this step" items={stepParts} />}
+              {step.diagram && <WiringDiagramView diagram={step.diagram} />}
               <ol className="flex list-decimal flex-col gap-2 pl-6 text-base leading-relaxed marker:font-semibold marker:text-primary">
                 {stepInstructions.map((instruction, i) => (
                   <li key={i} className="pl-1 text-pretty">

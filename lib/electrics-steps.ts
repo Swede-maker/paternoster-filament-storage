@@ -4,6 +4,15 @@
  * The pins follow the ESP32 firmware in pi-agent/esp32-servo (closed-loop stepper profile, link over UART).
  */
 import type { Direction, ManualItem, ManualStep } from "./assembly-manuals"
+import {
+  DRIVE_SIGNALS_DIAGRAM,
+  LOW_VOLTAGE_DIAGRAM,
+  MAINS_DIAGRAM,
+  MOTOR_POWER_DIAGRAM,
+  SENSORS_DIAGRAM,
+  SWITCHES_DIAGRAM,
+  UART_DIAGRAM,
+} from "./wiring-diagrams"
 
 const FRAME = "elec-frame"
 const SUPPLIES_60 = ["elec-supply-60-a", "elec-supply-60-b"]
@@ -138,6 +147,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     },
     wiring({
       title: "Wire the mains to the power supplies",
+      diagram: MAINS_DIAGRAM,
       labels: SUPPLY_LABELS.slice(0, 3),
       parts: [{ name: "Mains cable with plug", quantity: 1, note: "3 wires: L, N and PE" }],
       instructions: [
@@ -150,6 +160,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Wire 60 V to the motor drives",
+      diagram: MOTOR_POWER_DIAGRAM,
       labels: [...SUPPLY_LABELS.slice(0, 2), ...DRIVE_LABELS],
       instructions: [
         "From T1: + to the upper AC terminal of drive A, and − to the lower AC terminal.",
@@ -160,6 +171,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Wire 24 V and 5 V",
+      diagram: LOW_VOLTAGE_DIAGRAM,
       labels: [...SUPPLY_LABELS.slice(2), { part: "elec-pi", text: "Raspberry Pi 5" }, { part: "elec-esp32", text: "ESP32" }, ...DRIVE_LABELS],
       instructions: [
         "From T3 (24 V): + to the + input of T4, and − to the − input of T4.",
@@ -172,6 +184,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Connect the drives to the ESP32",
+      diagram: DRIVE_SIGNALS_DIAGRAM,
       labels: [...DRIVE_LABELS, { part: "elec-esp32", text: "ESP32" }],
       instructions: [
         "Drive A: PU− to D25, DR− to D26, MF− to D27, ALM+ to D18 and ALM− to GND of the ESP32.",
@@ -182,6 +195,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Connect the Pi to the ESP32",
+      diagram: UART_DIAGRAM,
       labels: [
         { part: "elec-pi", text: "Raspberry Pi 5" },
         { part: "elec-esp32", text: "ESP32" },
@@ -195,6 +209,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Connect the sensors through the opto module",
+      diagram: SENSORS_DIAGRAM,
       labels: [{ part: "elec-opto", text: "Opto module" }, { part: "elec-esp32", text: "ESP32" }, SUPPLY_LABELS[2]],
       parts: [{ name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N" }],
       instructions: [
@@ -209,6 +224,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Set the switches on the drives",
+      diagram: SWITCHES_DIAGRAM,
       labels: DRIVE_LABELS,
       instructions: [
         "On both drives, set SW1 to OFF, for pulse and direction.",

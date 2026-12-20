@@ -10,6 +10,7 @@
  */
 import { CHAIN_TOOLS, chainInModel, chainParts, chainSteps } from "./chain-steps"
 import { ELECTRICS_PARTS, ELECTRICS_TOOLS, electricsSteps } from "./electrics-steps"
+import type { WiringDiagram } from "./wiring-diagrams"
 import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps, sprocketOnShaftStep, topSprocketStep } from "./motor-unit-steps"
 
 export type ManualItem = {
@@ -79,6 +80,8 @@ export type ManualStep = {
   holeGuide?: boolean
   /** Something that can break or hurt if it is missed. */
   warning?: string
+  /** A 2D drawing of what is connected to what in this step. */
+  diagram?: WiringDiagram
 }
 
 /** What the user picks between: the same build for another cabinet. */
