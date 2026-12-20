@@ -2,7 +2,8 @@
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 
-/** @typedef {{ name: string, color: number[], position: Float32Array, normal: Float32Array, index: Uint32Array }} Part */
+/** @typedef {{ name: string, color: number[], position: Float32Array, normal: Float32Array, index: Uint32Array, origin?: number[] }} Part
+ * `origin` is the point a part turns around when it is animated; its positions are measured from there. */
 
 /** @param {string} file @param {Part[]} parts */
 export function writeGlb(file, parts) {
@@ -44,7 +45,7 @@ export function writeGlb(file, parts) {
       ],
     })
     // "extras" because three.js changes some characters in node names.
-    gltf.nodes.push({ name: part.name, mesh: i, extras: { part: part.name } })
+    gltf.nodes.push({ name: part.name, mesh: i, extras: { part: part.name }, ...(part.origin && { translation: part.origin }) })
   })
   gltf.buffers.push({ byteLength: length })
   const json = Buffer.from(JSON.stringify(gltf))
@@ -77,6 +78,7 @@ export function readGlb(file) {
     const p = gltf.meshes[node.mesh].primitives[0]
     return {
       name: node.name,
+      ...(node.translation && { origin: node.translation }),
       color: gltf.materials[p.material].pbrMetallicRoughness.baseColorFactor.slice(0, 3),
       position: view(p.attributes.POSITION, Float32Array),
       normal: view(p.attributes.NORMAL, Float32Array),
