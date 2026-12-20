@@ -4,9 +4,10 @@ import type { Direction, MotionKey, StepMotion } from "@/lib/assembly-manuals"
 const ease = (t: number) => t * t * (3 - 2 * t)
 const X = new THREE.Vector3(1, 0, 0)
 const Y = new THREE.Vector3(0, 1, 0)
+const AXES = { x: X, y: Y, z: new THREE.Vector3(0, 0, 1) }
 
 /** Where a moving part is at a moment: how far from its place, and how it is turned. */
-export function poseAt(keys: MotionKey[], time: number, offset: THREE.Vector3, turn: THREE.Quaternion, spinAxis: "x" | "y" = "x") {
+export function poseAt(keys: MotionKey[], time: number, offset: THREE.Vector3, turn: THREE.Quaternion, spinAxis: keyof typeof AXES = "x") {
   const next = keys.findIndex((key) => key.at > time)
   const b = keys[next === -1 ? keys.length - 1 : next]
   const a = next === -1 ? b : keys[Math.max(0, next - 1)]
@@ -18,7 +19,7 @@ export function poseAt(keys: MotionKey[], time: number, offset: THREE.Vector3, t
   const round = mix(a.swirl, b.swirl) * 2 * Math.PI
   turn.setFromAxisAngle(new THREE.Vector3(0, Math.cos(round), Math.sin(round)), THREE.MathUtils.degToRad(mix(a.lean, b.lean, ease(t))))
   if (a.fromOutside) turn.premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI))
-  turn.multiply(new THREE.Quaternion().setFromAxisAngle(spinAxis === "y" ? Y : X, mix(a.spin, b.spin) * 2 * Math.PI))
+  turn.multiply(new THREE.Quaternion().setFromAxisAngle(AXES[spinAxis], mix(a.spin, b.spin) * 2 * Math.PI))
 }
 
 export type Aim = { target: THREE.Vector3; radius: number; from: THREE.Vector3 }

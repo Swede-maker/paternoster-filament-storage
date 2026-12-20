@@ -133,6 +133,9 @@ function motorUnits(wide, tall) {
   const bolts = [
     ...others("bolt", [[0.0695, 0, 0], [0, 0, -0.0695], [0.0695, 0, -0.0695]]),
     ...others("cover-bolt", [[0, -0.0532, 0], [0, 0, -0.0532], [0, -0.0532, -0.0532]]),
+    // The gearbox's feet, 70 mm apart up and down and 60 mm sideways.
+    ...others("mount-", [[0, -0.07, 0]]),
+    ...others("rear-", [[0, -0.07, 0], [0.06, 0, 0], [0.06, -0.07, 0]]),
   ]
   const right = [...left, ...bolts]
     .filter((part) => part.name !== "hex-key" && part.name !== "cover-key")
