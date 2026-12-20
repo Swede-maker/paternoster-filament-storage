@@ -310,6 +310,55 @@ function mountUnit(side: Side): StepMotion {
   }
 }
 
+const HUB_SCREWS = [1, 2, 3, 4, 5]
+const hubScrew = (number: number) => ["hub-screw", "hub-screw-cross"].map((part) => corner(part, number))
+const TOP_SPROCKET = ["top-wheel", "top-hub", ...HUB_SCREWS.flatMap(hubScrew)]
+
+/** Through the wheel, with its tip against the threads in the hub. */
+const AT_HUB = 0.024
+const hubScrewTrack = (number: number, start: number, from: number, to: number, end: number): Track => ({
+  parts: hubScrew(number),
+  keys: [
+    { at: start, offset: [0.07, 0, 0] },
+    { at: start + 1, offset: [AT_HUB, 0, 0] },
+    { at: from, offset: [AT_HUB, 0, 0] },
+    { at: to, offset: [0, 0, 0], spin: -8 },
+    { at: end, offset: [0, 0, 0], spin: -8 },
+  ],
+})
+
+const BUILD_SPROCKET: StepMotion = {
+  seconds: 13.5,
+  views: [
+    // From the side first, or the wheel would hide the hub.
+    { at: 0, glide: 0, camera: [-0.35, 0.3, 1], focus: ["top-wheel", "top-hub"] },
+    { at: 3.8, glide: 1.8, camera: [0.8, 0.4, 1], focus: ["top-hub"], span: 0.07 },
+    { at: 13.5, glide: 1.6, camera: [1, 0.4, 1], focus: ["top-wheel", "top-hub"] },
+  ],
+  tracks: [
+    arrives(["top-wheel"], [0.1, 0, 0], 0.5, 2.4, 13.5),
+    hubScrewTrack(1, 2.8, 5, 7.8, 13.5),
+    {
+      parts: ["screwdriver", "screwdriver-blade"],
+      keys: [
+        { at: 3.8, offset: [AT_HUB + 0.1, 0, 0] },
+        { at: 4.7, offset: [AT_HUB, 0, 0] },
+        { at: 5, offset: [AT_HUB, 0, 0] },
+        { at: 7.8, offset: [0, 0, 0], spin: -8 },
+        { at: 8.7, offset: [0.12, 0, 0], spin: -8 },
+      ],
+    },
+    ...[2, 3, 4, 5].map((n) => hubScrewTrack(n, 7.8 + n * 0.2, 9.2 + n * 0.2, 10.6 + n * 0.2, 13.5)),
+  ],
+  reveals: [],
+}
+
+const sprocketParts: ManualItem[] = [
+  { name: "Top sprocket", quantity: 2, note: "19 teeth, yellow in the picture" },
+  { name: "Hub for the top sprocket", quantity: 2, note: "18 mm hole with a slot for the key" },
+  { name: "Cross recess screw, M5 x 30 mm, DIN 7985", quantity: 10, note: "five for each top sprocket" },
+]
+
 const perUnit = {
   shaft: { name: "Output shaft for the worm gearbox", quantity: 1, note: "RV40, 18 mm, for one side" },
   shortKeys: { name: "Key, 6 x 6 x 20 mm", quantity: 2, note: "inside the gearbox" },
@@ -336,12 +385,12 @@ const woodScrews: ManualItem = {
   note: "24 mm works too: 6 mm mount and 18 mm side panel",
 }
 
-export const MOTOR_UNIT_PARTS: ManualItem[] = [...Object.values(perUnit), woodScrews].map((item) => ({
-  ...item,
-  quantity: item.quantity * 2,
-}))
+export const MOTOR_UNIT_PARTS: ManualItem[] = [
+  ...sprocketParts,
+  ...[...Object.values(perUnit), woodScrews].map((item) => ({ ...item, quantity: item.quantity * 2 })),
+]
 
-export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Torx bit for the wood screws", "Water pump pliers, if the Hole-Guide sits tight", "Press, clamp or soft mallet for the gearbox shaft"]
+export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Torx bit for the wood screws", "Phillips screwdriver, PH2", "Water pump pliers, if the Hole-Guide sits tight", "Press, clamp or soft mallet for the gearbox shaft"]
 
 /** @param cabinet what stands in the way while this is done on a table */
 export function motorUnitSteps(cabinet: string[]): ManualStep[] {
@@ -501,4 +550,27 @@ export function mountingSteps(): ManualStep[] {
     ],
     warning: "The unit is heavy. Have someone hold it until all the screws are in. Do not use screws longer than 25 mm, and keep your hand away from the inside of the panel while you drive them in.",
   }))
+}
+
+/** The wheel and the hub are screwed together on a table, before they go on the shaft. */
+export function topSprocketStep(cabinet: string[]): ManualStep {
+  const sides = [...UNIT, ...WALL_SCREWS.flatMap(wallScrew), "shaft-in-hole"]
+  return {
+    title: "Put the top sprockets together",
+    adds: [...TOP_SPROCKET, ...right(TOP_SPROCKET)],
+    // Only one of them is shown, without what is already on the cabinet.
+    hides: [...cabinet, ...sides, ...right(sides), ...right(TOP_SPROCKET)],
+    motion: BUILD_SPROCKET,
+    camera: [1, 0.4, 1],
+    focus: ["top-wheel", "top-hub"],
+    parts: sprocketParts,
+    instructions: [
+      "Do this on a table. The two top sprockets are put together in the same way.",
+      "Place the sprocket against the wide, flat end of the hub. The side with the shallow ring in the middle faces the hub.",
+      "Line up the five small holes round the middle with the threaded holes in the hub.",
+      "Put an M5 x 30 mm screw through each hole from the sprocket's side, and start all five by hand.",
+      "Tighten them a little at a time, crosswise, until the sprocket sits flat against the hub all the way round.",
+      "Do the same with the other sprocket and hub.",
+    ],
+  }
 }
