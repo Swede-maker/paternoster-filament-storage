@@ -1,0 +1,272 @@
+/** The steps where the two motor units are put together, beside the cabinet. */
+import type { Direction, ManualItem, ManualStep, MotionKey, StepMotion } from "./assembly-manuals"
+
+type Track = StepMotion["tracks"][number]
+
+/** Left is as drawn. The right unit is its mirror image, and so are the ways its parts move. */
+type Side = "left" | "right"
+const named = (side: Side, names: string[]) => (side === "left" ? names : names.map((name) => `right-${name}`))
+const facing = (side: Side, [x, y, z]: Direction): Direction => [side === "left" ? x : -x, y, z]
+
+const KEYS = ["key-outer", "key-inner", "key-hub"]
+const SHAFT = ["shaft", ...KEYS]
+/** The first bolt is at the front, outermost. The others have a number after the name. */
+const corner = (part: string, number: number) => (number === 1 ? part : `${part}-${number}`)
+const CORNERS = [1, 2, 3, 4]
+const BOLTS = ["bolt", "bolt-socket", "bolt-washer", "bolt-nut"]
+const ALL_BOLTS = CORNERS.flatMap((n) => BOLTS.map((part) => corner(part, n)))
+const UNIT = [...SHAFT, "gearbox", "shaft-washer", "circlip", "motor"]
+
+/** Comes from `offset`, and then stays in its place until the end. */
+const arrives = (parts: string[], offset: Direction, from: number, to: number, end: number): Track => ({
+  parts,
+  keys: [
+    { at: from, offset },
+    { at: to, offset: [0, 0, 0] },
+    { at: end, offset: [0, 0, 0] },
+  ],
+})
+
+/** A bolt pushed through both flanges, but not yet into the nut. */
+const THROUGH = -0.0095
+/** There is no room to put a nut over the end of the bolt, so it comes in from the side before the bolt is all the way up. */
+function boltTracks(side: Side, number: number, start: number, tighten: MotionKey[], end: number): Track[] {
+  // Corners 1 and 3 are on the outer side, away from the cabinet.
+  const aside = facing(side, [number % 2 === 1 ? -0.045 : 0.045, 0, 0])
+  return [
+    {
+      parts: named(side, ["bolt", "bolt-socket"].map((part) => corner(part, number))),
+      spinAxis: "y",
+      keys: [{ at: start, offset: [0, -0.06, 0] }, { at: start + 1, offset: [0, THROUGH, 0] }, ...tighten, { at: end, offset: [0, 0, 0], spin: tighten.at(-1)?.spin }],
+    },
+    arrives(named(side, [corner("bolt-washer", number)]), aside, start + 1, start + 1.8, end),
+    arrives(named(side, [corner("bolt-nut", number)]), aside, start + 1.6, start + 2.4, end),
+  ]
+}
+const tightenAtOnce = (from: number, to: number): MotionKey[] => [
+  { at: from, offset: [0, THROUGH, 0] },
+  { at: to, offset: [0, 0, 0], spin: 3 },
+]
+
+const INSERT_KEYS: StepMotion = {
+  seconds: 6,
+  views: [{ at: 0, glide: 0, camera: [0.35, 0.6, -1], focus: SHAFT, span: 0.08 }],
+  tracks: [
+    arrives(["key-outer"], [0, 0, -0.05], 0.6, 1.8, 6),
+    arrives(["key-inner"], [0, 0, -0.05], 2, 3.2, 6),
+    arrives(["key-hub"], [0, 0, -0.05], 3.4, 4.6, 6),
+  ],
+  reveals: [],
+}
+
+const PRESS_SHAFT: StepMotion = {
+  seconds: 7,
+  views: [{ at: 0, glide: 0, camera: [0.9, 0.45, -0.8], focus: ["gearbox", "shaft"], span: 0.13 }],
+  tracks: [
+    {
+      parts: SHAFT,
+      keys: [
+        { at: 0.4, offset: [0.17, 0, 0] },
+        { at: 1.8, offset: [0.09, 0, 0] },
+        { at: 2.2, offset: [0.09, 0, 0] },
+        { at: 5.4, offset: [0, 0, 0] },
+        { at: 7, offset: [0, 0, 0] },
+      ],
+    },
+  ],
+  reveals: [],
+}
+
+const LOCK_SHAFT: StepMotion = {
+  seconds: 8,
+  views: [
+    { at: 0, glide: 0, camera: [-1, 0.3, 0.55], focus: ["gearbox"] },
+    { at: 1.6, glide: 1.2, camera: [-0.9, 0.3, 0.8], focus: ["circlip"], span: 0.045 },
+    { at: 8, glide: 1.4, camera: [-1, 0.3, 0.55], focus: ["gearbox"] },
+  ],
+  tracks: [arrives(["shaft-washer"], [-0.07, 0, 0], 1, 2.8, 8), arrives(["circlip"], [-0.07, 0, 0], 3.4, 5.4, 8)],
+  reveals: [],
+}
+
+const JOIN_MOTOR: StepMotion = {
+  seconds: 5.5,
+  views: [{ at: 0, glide: 0, camera: [-0.7, 0.2, 1], focus: ["motor", "gearbox"], span: 0.22 }],
+  tracks: [arrives(["motor"], [0, -0.11, 0], 0.6, 4, 5.5)],
+  reveals: [],
+}
+
+/** Three strokes with the hex key, which is taken out and turned back between them. */
+const STROKES = [4.8, 6.2, 7.6].map((from, i) => ({ from, to: from + 0.8, low: THROUGH * (1 - i / 3), high: THROUGH * (1 - (i + 1) / 3) }))
+const SWING = 0.28
+const BOLT_MOTOR: StepMotion = {
+  seconds: 14.5,
+  views: [
+    { at: 0, glide: 0, camera: [-0.8, 0.1, 1], focus: ["motor", "gearbox"] },
+    { at: 1.4, glide: 1.2, camera: [-0.8, 0.12, 1], focus: ["bolt", "bolt-nut"], span: 0.06 },
+    { at: 10.2, glide: 1.4, camera: [-0.8, 0.1, 1], focus: ["motor", "gearbox"] },
+  ],
+  tracks: [
+    ...boltTracks(
+      "left",
+      1,
+      0.8,
+      STROKES.flatMap(({ from, to, low, high }, i) => [
+        { at: from, offset: [0, low, 0], spin: i * SWING },
+        { at: to, offset: [0, high, 0], spin: (i + 1) * SWING },
+      ]),
+      14.5,
+    ),
+    {
+      parts: ["hex-key"],
+      spinAxis: "y",
+      keys: [
+        { at: 3.5, offset: [0, THROUGH - 0.05, 0], spin: -SWING },
+        { at: 4.5, offset: [0, THROUGH, 0], spin: -SWING },
+        ...STROKES.flatMap(({ from, to, low, high }, i): MotionKey[] => [
+          { at: from, offset: [0, low, 0], spin: -SWING },
+          { at: to, offset: [0, high, 0], spin: 0 },
+          { at: to + 0.15, offset: [0, high - 0.008, 0], spin: 0 },
+          ...(i < 2 ? [{ at: to + 0.45, offset: [0, high - 0.008, 0] as Direction, spin: -SWING }] : []),
+        ]),
+        { at: 9.4, offset: [0, -0.06, 0], spin: 0 },
+      ],
+    },
+    ...[2, 3, 4].flatMap((n) => boltTracks("left", n, 9.6, tightenAtOnce(12.2, 13.4), 14.5)),
+  ],
+  reveals: [],
+}
+
+const right = (names: string[]) => named("right", names)
+const BUILD_RIGHT: StepMotion = {
+  seconds: 16,
+  views: [
+    { at: 0, glide: 0, camera: [-0.9, 0.45, -0.8], focus: right(["gearbox", "shaft"]), span: 0.13 },
+    { at: 4.2, glide: 1.4, camera: [1, 0.3, 0.55], focus: right(["gearbox"]) },
+    { at: 8, glide: 1.4, camera: [0.8, 0.15, 1], focus: right(["motor", "gearbox"]), span: 0.22 },
+  ],
+  tracks: [
+    arrives(right(SHAFT), [-0.17, 0, 0], 0.5, 2.8, 16),
+    arrives(right(["shaft-washer"]), [0.07, 0, 0], 4, 5, 16),
+    arrives(right(["circlip"]), [0.07, 0, 0], 5.3, 6.3, 16),
+    arrives(right(["motor"]), [0, -0.11, 0], 7.6, 9.8, 16),
+    ...CORNERS.flatMap((n) => boltTracks("right", n, 10.4, tightenAtOnce(13, 14.4), 16)),
+  ],
+  reveals: [],
+}
+
+const perUnit = {
+  shaft: { name: "Output shaft for the worm gearbox", quantity: 1, note: "RV40, 18 mm, for one side" },
+  shortKeys: { name: "Key, 6 x 6 x 20 mm", quantity: 2, note: "inside the gearbox" },
+  longKey: { name: "Key, 6 x 6 x 30 mm", quantity: 1, note: "for the top sprocket" },
+  gearbox: { name: "Worm gearbox NMRV40, 50:1", quantity: 1, note: "14 mm input, 18 mm hollow shaft" },
+  washer: { name: "Washer for the output shaft", quantity: 1, note: "18 x 26 x 3 mm" },
+  circlip: { name: "Circlip for an 18 mm shaft", quantity: 1 },
+  motor: { name: "NEMA 34 stepper motor", quantity: 1, note: "34HS31-6004D-E1000, 14 mm shaft" },
+  bolts: { name: "Hex socket bolt, M6 x 30 mm", quantity: 4 },
+  nuts: { name: "Nut, M6", quantity: 4 },
+  boltWashers: { name: "Washer, M6", quantity: 4 },
+} satisfies Record<string, ManualItem>
+
+/** For the whole build: one unit on each side. */
+export const MOTOR_UNIT_PARTS: ManualItem[] = Object.values(perUnit).map((item) => ({ ...item, quantity: item.quantity * 2 }))
+
+export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Press, clamp or soft mallet for the gearbox shaft"]
+
+/** @param cabinet what stands in the way while this is done on a table */
+export function motorUnitSteps(cabinet: string[]): ManualStep[] {
+  return [
+    {
+      title: "Left motor: put the keys in the shaft",
+      adds: SHAFT,
+      hides: cabinet,
+      motion: INSERT_KEYS,
+      camera: [0.35, 0.6, -1],
+      focus: SHAFT,
+      parts: [perUnit.shaft, perUnit.shortKeys, perUnit.longKey],
+      instructions: [
+        "Do this and the next steps on a table. They build the motor unit for the left side of the cabinet.",
+        "Press a 20 mm key into each of the two slots on the long side of the collar.",
+        "Press the 30 mm key into the slot on the short side of the collar. The top sprocket will sit there.",
+        "Check that all three keys lie flat in the bottom of their slots.",
+      ],
+    },
+    {
+      title: "Left motor: press the shaft into the gearbox",
+      adds: ["gearbox"],
+      hides: cabinet,
+      motion: PRESS_SHAFT,
+      camera: [0.9, 0.45, -0.8],
+      focus: ["gearbox", "shaft"],
+      parts: [perUnit.gearbox],
+      instructions: [
+        "Place the gearbox as in the picture. The side the shaft goes in from will face the cabinet.",
+        "Line up the two short keys with the slot inside the gearbox.",
+        "Press the shaft in, long side first, until its collar is tight against the gearbox.",
+        "The other end now sticks out a little on the far side, with a groove for the circlip.",
+      ],
+      warning: "Check the direction before you press. The left and right units are mirror images of each other.",
+    },
+    {
+      title: "Left motor: lock the shaft",
+      adds: ["shaft-washer", "circlip"],
+      hides: cabinet,
+      motion: LOCK_SHAFT,
+      camera: [-1, 0.3, 0.55],
+      focus: ["gearbox"],
+      parts: [perUnit.washer, perUnit.circlip],
+      instructions: [
+        "Turn to the side where the end of the shaft sticks out.",
+        "Put the washer on the shaft.",
+        "Open the circlip with the pliers and let it snap into the groove outside the washer.",
+        "Turn the circlip a little to check that it sits in the groove all the way round. The shaft can no longer be pulled out.",
+      ],
+      warning: "Wear safety glasses. A circlip can fly off the pliers.",
+    },
+    {
+      title: "Left motor: put the motor on the gearbox",
+      adds: ["motor"],
+      hides: cabinet,
+      motion: JOIN_MOTOR,
+      camera: [-0.7, 0.2, 1],
+      focus: ["motor", "gearbox"],
+      parts: [perUnit.motor],
+      instructions: [
+        "Turn the motor so that its cables are on the side away from the output shaft.",
+        "Line up the key on the motor shaft with the slot in the gearbox.",
+        "Slide them together until the two square flanges meet, with their four holes in line.",
+      ],
+    },
+    {
+      title: "Left motor: bolt the motor to the gearbox",
+      adds: ALL_BOLTS,
+      hides: cabinet,
+      motion: BOLT_MOTOR,
+      camera: [-0.8, 0.1, 1],
+      focus: ["motor", "gearbox"],
+      parts: [perUnit.bolts, perUnit.boltWashers, perUnit.nuts],
+      instructions: [
+        "Push a bolt through the motor's flange and the gearbox's flange, from the motor side. Stop when it is just through.",
+        "Hold a washer and a nut over the hole on the gearbox side. There is no room to put them on once the bolt is all the way in.",
+        "Screw the bolt into the nut with the hex key, while you hold the nut with the wrench.",
+        "Do the same with the other three. Tighten them a little at a time, corner to corner.",
+      ],
+    },
+    {
+      title: "Build the right motor, mirrored",
+      adds: right([...UNIT, ...ALL_BOLTS]),
+      // The finished left unit would be in the picture from some sides.
+      hides: [...cabinet, ...UNIT, ...ALL_BOLTS],
+      motion: BUILD_RIGHT,
+      camera: [0.8, 0.15, 1],
+      focus: right(["motor", "gearbox"]),
+      parts: Object.values(perUnit),
+      instructions: [
+        "Put the three keys in the other shaft.",
+        "Press the shaft into the other gearbox from the opposite side, compared with the left one.",
+        "Lock it with the washer and the circlip on the side where the end sticks out.",
+        "Put the motor on, with its cables away from the output shaft, and fasten it with four bolts, washers and nuts.",
+        "Place the two units next to each other. They should be mirror images, with the long key ends facing each other.",
+      ],
+    },
+  ]
+}

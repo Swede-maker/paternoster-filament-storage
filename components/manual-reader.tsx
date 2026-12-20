@@ -129,7 +129,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
               />
               {manual.unfinished && (
                 <p className="text-sm text-muted-foreground text-pretty">
-                  The list is not complete yet. Screws, chain pins, motors and mounts will be added with their steps.
+                  The list is not complete yet. Chain pins, motor mounts and the remaining screws will be added with their steps.
                 </p>
               )}
               {manual.tools.length > 0 && (
