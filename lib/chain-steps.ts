@@ -295,68 +295,50 @@ const armParts = (shelves: number): ManualItem[] => [
 export const CHAIN_TOOLS = ["Soldering iron with a tip for heat inserts", "Threadlocker, medium strength"]
 
 /** @param earlier what the steps before have put in the model, which is not on the table */
-/** The first two links of the next section: inner link 11 goes into the open end of link 10, at pin 11. */
-const NEXT_LENGTH = [
-  ...plates([11], "wall"),
-  ...plates([11], "shelf"),
-  ...plates([12], "wall"),
-  ...plates([12], "shelf"),
-  "chain-bushing-11",
-  "chain-bushing-12",
-  "chain-insert-12",
-  "chain-insert-13",
-  ...screw("chain-screw-12"),
-]
+/** The most sections any of the cabinets takes: one for each shelf. */
+const MOST_SECTIONS = 11
+const SECTION_PREFIX = /^section-(\d+)-(.+)$/
+/** The joint screw in a section's top end joins it to the next one. */
 const JOINT_SCREW = "chain-screw-11"
-/** Where the joint screw waits for its threadlocker, clear of the chain. */
-const WAITING = -0.12
-const JOIN_END = 13
-const JOIN_LENGTHS: StepMotion = {
-  seconds: JOIN_END,
-  views: [
-    { at: 0, glide: 0, camera: [0.8, 0.35, 1], focus: ["chain-plate-9-wall", ...NEXT_LENGTH], span: 0.12 },
-    { at: 3.4, glide: 1.4, camera: [-0.6, 0.35, 1], focus: [...screw(JOINT_SCREW), "chain-plate-10-wall"], span: 0.1 },
-    { at: 10, glide: 1.4, camera: [0.8, 0.35, 1], focus: ["chain-plate-9-wall", ...NEXT_LENGTH], span: 0.12 },
-  ],
-  tracks: [
-    // Its inner link slides in between the plates of link 10.
-    arrives(NEXT_LENGTH, [0, 0.07, 0], 0.4, 2.4, JOIN_END),
-    {
-      parts: screw(JOINT_SCREW),
-      keys: [
-        { at: 2.8, offset: [WAITING, 0, 0] },
-        { at: 5.8, offset: [WAITING, 0, 0] },
-        { at: 6.8, offset: [-0.003, 0, 0] },
-        { at: 7.2, offset: [-0.003, 0, 0] },
-        { at: 8.8, offset: [0, 0, 0], spin: 3 },
-        { at: 9.6, offset: [0, 0, 0], spin: BACK_OFF },
-        { at: JOIN_END, offset: [0, 0, 0], spin: BACK_OFF },
-      ],
-    },
-    {
-      parts: [BOTTLE],
-      keys: [
-        { at: 3.2, offset: [WAITING, 9 * PITCH + 0.04, 0] },
-        { at: 3.9, offset: [WAITING, 9 * PITCH, 0] },
-        { at: 4.6, offset: [WAITING, 9 * PITCH, 0] },
-        { at: 5.3, offset: [WAITING, 9 * PITCH + 0.04, 0] },
-      ],
-    },
-    {
-      parts: [drop(11)],
-      keys: [
-        { at: 4, offset: [WAITING + 0.006, 0, 0] },
-        { at: 4.5, offset: [WAITING, 0, 0] },
-        { at: 5.8, offset: [WAITING, 0, 0] },
-        { at: 6.3, offset: [-0.025, 0, 0] },
-      ],
-    },
-  ],
-  reveals: [],
+const inSection = (k: number, name: string) => (k === 1 ? name : `section-${k}-${name}`)
+
+/** The model has a row of sections; only as many as there are shelves are shown, and the last one's joint screw closes the loop. */
+export function chainInModel(name: string, shelves: number) {
+  const match = SECTION_PREFIX.exec(name)
+  const k = match ? Number(match[1]) : 1
+  const own = match ? match[2] : name
+  if (k > shelves) return false
+  return !own.startsWith(JOINT_SCREW) || k < shelves
 }
+
+const SECTION_SECONDS = 0.9
+const joinTracks = (section: string[]): Track[] =>
+  Array.from({ length: MOST_SECTIONS - 1 }, (_, i) => {
+    const k = i + 2
+    const start = 0.6 + i * SECTION_SECONDS
+    const end = 1 + MOST_SECTIONS * SECTION_SECONDS + 2
+    const tracks: Track[] = [
+      // From above, its first inner link into the open end of the section below.
+      arrives(section.map((name) => inSection(k, name)), [0, 0.12, 0], start, start + 0.6, end),
+      {
+        parts: screw(inSection(k - 1, JOINT_SCREW)),
+        keys: [
+          { at: start + 0.6, offset: [-0.06, 0, 0] },
+          { at: start + 1, offset: [0, 0, 0] },
+          { at: start + 1.6, offset: [0, 0, 0], spin: 3 },
+          { at: start + 2, offset: [0, 0, 0], spin: BACK_OFF },
+          { at: end, offset: [0, 0, 0], spin: BACK_OFF },
+        ],
+      },
+    ]
+    return tracks
+  }).flat()
 
 export function chainSteps(earlier: string[]): ManualStep[] {
   const chainAdds = [...PIECE, ...PLATE_INSERTS, ...BUSHINGS, ...SCREWS.flatMap(screw)]
+  /** A whole section, as the steps before build it. */
+  const section = [...chainAdds, ARM_PLATE, ...ARMS, ...ARM_INSERTS, ...LONG_SCREWS.flatMap(screw)]
+  const everySection = Array.from({ length: MOST_SECTIONS }, (_, i) => inSection(i + 1, "chain-plate-1-wall"))
   const some = (names: string[], notes: Record<string, string>) => (shelves: number) =>
     [...chainParts(shelves), ...armParts(shelves)].filter((item) => names.includes(item.name)).map((item) => ({ ...item, note: notes[item.name] ?? item.note }))
   /** The counts are for the left and the right chain together. */
@@ -461,19 +443,27 @@ export function chainSteps(earlier: string[]): ManualStep[] {
     },
     {
       title: "Join the sections into a loop",
-      adds: [...NEXT_LENGTH, ...screw(JOINT_SCREW)],
+      adds: [...screw(JOINT_SCREW), ...Array.from({ length: MOST_SECTIONS - 1 }, (_, i) => [...section, ...screw(JOINT_SCREW)].map((name) => inSection(i + 2, name))).flat()],
       hides: earlier,
-      motion: JOIN_LENGTHS,
-      camera: [0.8, 0.35, 1],
-      focus: ["chain-plate-9-wall", ...NEXT_LENGTH],
+      motion: {
+        seconds: 1 + MOST_SECTIONS * SECTION_SECONDS + 2,
+        views: [
+          { at: 0, glide: 0, camera: [0.8, 0.3, 1], focus: section },
+          { at: 1 + MOST_SECTIONS * SECTION_SECONDS + 1.5, glide: 1 + MOST_SECTIONS * SECTION_SECONDS, camera: [0.8, 0.3, 1], focus: everySection },
+        ],
+        tracks: joinTracks(section),
+        reveals: [],
+      },
+      camera: [0.8, 0.3, 1],
+      focus: everySection,
       parts: (shelves) => [{ name: "Cross recess screw, M5 x 30 mm, DIN 7985", quantity: shelves * 2, note: "one for each joint, counted with the chain's screws" }],
       instructions: (shelves) => [
-        `Build as many sections as the shelves you picked: ${shelves} for each chain, each with its 10 links and its two arms.`,
+        `Build as many sections as the shelves you picked, the way the steps before show: ${shelves} for each chain, each with its 10 links and its two arms.`,
         "Lay them out in a row, with the arms of all of them pointing the same way.",
         "The top of each section ends in a dark outer plate and a blue plate with an open hole. Slide the first inner link of the next section in between them, with its bushing, until the holes line up.",
         "Put a drop of threadlocker on the end of an M5 x 30 mm screw. Push it through from the side of the dark plate and screw it into the insert in the blue plate.",
         "Tighten it until you feel it get tight, then turn it back a little, so that the joint can still move freely, the same as the others.",
-        `Join all ${shelves} sections like this. Last, join the top of the last section to the bottom of the first one, so that the chain becomes a closed loop of ${shelves * 10} links.`,
+        `Join all ${shelves} sections like this. Last, join the top of the last section to the bottom of the first one in the same way, so that the chain becomes a closed loop of ${shelves * 10} links.`,
         "Do the same with the chain for the right side.",
       ],
     },
