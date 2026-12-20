@@ -9,6 +9,7 @@
  * the bodies in the CAD file.
  */
 import { CHAIN_TOOLS, chainInModel, chainParts, chainSteps } from "./chain-steps"
+import { ELECTRICS_PARTS, ELECTRICS_TOOLS, electricsSteps } from "./electrics-steps"
 import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps, sprocketOnShaftStep, topSprocketStep } from "./motor-unit-steps"
 
 export type ManualItem = {
@@ -207,9 +208,10 @@ const DRILLING: StepMotion = {
   ],
 }
 
-/** The chains are put together on a table, so what is already built is out of the picture. */
+/** The chains and then the electrics box are put together on a table, so what is already built is out of the picture. */
 function withChain(steps: ManualStep[]): ManualStep[] {
-  return [...steps, ...chainSteps(steps.flatMap((step) => step.adds ?? []))]
+  const chain = [...steps, ...chainSteps(steps.flatMap((step) => step.adds ?? []))]
+  return [...chain, ...electricsSteps(chain.flatMap((step) => [...(step.adds ?? []), ...(step.shows ?? [])]))]
 }
 
 export const ASSEMBLY_MANUALS: AssemblyManual[] = [
@@ -233,6 +235,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       { name: "Idle sprocket", quantity: 2, note: "19 teeth, at the bottom" },
       { name: "Bearing 6001-2RS", quantity: 2, note: "12 x 28 x 8 mm, one in each idle sprocket" },
       ...MOTOR_UNIT_PARTS,
+      ...ELECTRICS_PARTS,
     ],
     tools: [
       "Drill",
@@ -242,6 +245,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       "3D printed: 2 x Tool, 1 x Motor-Axle-Alignment-Tool and 1 x Hole-Guide",
       ...MOTOR_UNIT_TOOLS,
       ...CHAIN_TOOLS,
+      ...ELECTRICS_TOOLS,
     ],
     sizes: [
       {
@@ -250,8 +254,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 5771408,
-        sha256: "92e0f791bd1323bf66c035b01f95c83a13454216b133c4ab874023bc7d5e5c01",
+        bytes: 8139784,
+        sha256: "66b5557a86a583164a6c6773c869e372ed2f364184ee42745d31d015edee4e0d",
       },
       {
         id: "100x201",
@@ -259,8 +263,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 5771656,
-        sha256: "53b4e4e1e9137db525ac49cb5f04a842d3d52934b4b4cc710d2284d7c6f17ab5",
+        bytes: 8140032,
+        sha256: "e3d6cd5c5ec80aa5ac753ef8171d243224314009c88e6d23186f1d345e3267c6",
       },
       {
         id: "75x236",
@@ -268,8 +272,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 6293412,
-        sha256: "573841f612d6af5ecf07247cabb6ea249e97f5150ce00cfc7218920e435cee9f",
+        bytes: 8661788,
+        sha256: "fa09f608889a156e1e32bd64da2d0683b30e56e7763458e7e76cbe1d991dc2fd",
       },
       {
         id: "100x236",
@@ -277,8 +281,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 6293660,
-        sha256: "cf352b6435bafc858ce38a886cf823a6b875c2d4aec51039a7463ee523d4a513",
+        bytes: 8662036,
+        sha256: "875f775d36f656faf66c38cb38fb9ee3149bd96b040a3abbe78323d6c835fda9",
       },
     ],
     shell: CABINET,
