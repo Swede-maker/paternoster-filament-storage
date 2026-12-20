@@ -341,7 +341,7 @@ export const MOTOR_UNIT_PARTS: ManualItem[] = [...Object.values(perUnit), woodSc
   quantity: item.quantity * 2,
 }))
 
-export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Torx bit for the wood screws", "Press, clamp or soft mallet for the gearbox shaft"]
+export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Torx bit for the wood screws", "Water pump pliers, if the Hole-Guide sits tight", "Press, clamp or soft mallet for the gearbox shaft"]
 
 /** @param cabinet what stands in the way while this is done on a table */
 export function motorUnitSteps(cabinet: string[]): ManualStep[] {
@@ -494,8 +494,8 @@ export function mountingSteps(): ManualStep[] {
       "Push the Hole-Guide onto the end of the shaft, with its slot around the key, until it stops.",
       "Lift the motor unit to the hole from outside the cabinet, and slide the guide into the hole. It keeps the shaft in the middle.",
       "Turn the unit so that the motor hangs straight down and the base of the mount lies flat against the side panel.",
-      "Fasten the mount with eight wood screws. Their flat underside presses the plastic down without splitting it.",
-      "Pull the guide out from inside the cabinet. The hub of the top sprocket will take its place.",
+      "Fasten the mount with eight wood screws, and push the unit upwards while you drive them in. Otherwise its weight rests on the guide, which then gets stuck.",
+      "Pull the guide out from inside the cabinet. If it sits tight, use water pump pliers. The hub of the top sprocket will take its place.",
       "Check that the shaft is still in the middle of the hole.",
       "Feel for screw tips on the inside of the panel. With 25 mm screws they can come through by about a millimetre; file off any that do.",
     ],
