@@ -15,6 +15,7 @@
 #              /etc/pax-install.conf, the app checkout (default ~/pax),
 #              /opt/pax (the Node.js only PAX uses, on some distributions)
 #   firewall   the ports setup.sh opened, if it did
+#   shortcut   PAX in the app menu and on the desktop (PCs)
 #   Wi-Fi      the PAX hotspot profiles (pax-ap, pax-master-ap). Your own
 #              router Wi-Fi (pax-router) is KEPT and renamed back to its SSID,
 #              so the device stays on the network and SSH keeps working.
@@ -69,12 +70,13 @@ if [[ -z "$RUN_USER" || "$RUN_USER" == "root" ]]; then
 fi
 RUN_HOME="$(getent passwd "$RUN_USER" 2>/dev/null | cut -d: -f6)"
 
-ROLE=""; APP_DIR=""; FIREWALL=""; APP_PORT=""
+ROLE=""; APP_DIR=""; FIREWALL=""; APP_PORT=""; DESKTOP_ICON=""
 if [[ -f "$STATE_FILE" ]]; then
   ROLE="$(awk -F= '$1=="role"{print $2}' "$STATE_FILE")"
   APP_DIR="$(awk -F= '$1=="app_dir"{print $2}' "$STATE_FILE")"
   DATA_DIR_SAVED="$(awk -F= '$1=="data_dir"{print $2}' "$STATE_FILE")"
   FIREWALL="$(awk -F= '$1=="firewall"{print $2}' "$STATE_FILE")"
+  DESKTOP_ICON="$(awk -F= '$1=="desktop_icon"{print $2}' "$STATE_FILE")"
   APP_PORT="$(awk -F= '$1=="app_port"{print $2}' "$STATE_FILE")"
   [[ -n "$DATA_DIR_SAVED" ]] && DATA_DIR="$DATA_DIR_SAVED"
 fi
@@ -134,6 +136,7 @@ for u in "${UNITS[@]}"; do printf '    service  %s\n' "$u"; done
 [[ -f /usr/local/sbin/pax-update ]] && printf '    file     %s\n' /usr/local/sbin/pax-update
 [[ -f /etc/sudoers.d/paxnet ]] && printf '    file     %s\n' /etc/sudoers.d/paxnet
 [[ -f "$STATE_FILE" ]] && printf '    file     %s\n' "$STATE_FILE"
+[[ -f /usr/local/share/applications/pax.desktop ]] && printf '    shortcut %s\n' "PAX in the app menu and on the desktop"
 [[ -d /opt/pax/node ]] && printf '    code     %s\n' "/opt/pax/node  (Node.js, used by PAX only)"
 [[ -n "$FIREWALL" ]] && printf '    ports    %s\n' "$APP_PORT and 8765 closed again ($FIREWALL)"
 if [[ $CODE_OK -eq 1 && $KEEP_CODE -eq 0 ]]; then printf '    code     %s\n' "$APP_DIR"; fi
@@ -185,6 +188,8 @@ say "Removing PAX files"
 rm -f /usr/local/sbin/pax-update /usr/local/sbin/pax-update.new /usr/local/sbin/pax-autoupdate /usr/local/sbin/pax-agent-prestart
 rm -f /etc/sudoers.d/paxnet /etc/udev/rules.d/99-pax-pwm.rules
 rm -f "$STATE_FILE"
+rm -f /usr/local/share/applications/pax.desktop /usr/local/share/icons/pax.png
+if [[ "$DESKTOP_ICON" == */pax.desktop ]]; then rm -f "$DESKTOP_ICON"; fi
 rm -rf /opt/pax/node /opt/pax/node.new
 rmdir /opt/pax 2>/dev/null || true
 if [[ "$APP_PORT" =~ ^[0-9]+$ ]]; then
