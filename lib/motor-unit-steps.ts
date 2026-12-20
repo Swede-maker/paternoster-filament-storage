@@ -353,9 +353,9 @@ const BUILD_SPROCKET: StepMotion = {
   reveals: [],
 }
 
-const CENTRE_BOLT = ["hub-bolt", "hub-bolt-socket"]
-/** 26 mm from the head to the end of the shaft, so the last 14 mm are in the thread. */
-const AT_SHAFT = 0.014
+const CENTRE_BOLT = ["hub-bolt", "hub-bolt-socket", "hub-bolt-washer"]
+/** 27.6 mm from the head to the end of the shaft, with the washer, so the last 12.4 mm are in the thread. */
+const AT_SHAFT = 0.0124
 const SPROCKET_ON_SHAFT: StepMotion = {
   seconds: 12,
   views: [
@@ -365,11 +365,12 @@ const SPROCKET_ON_SHAFT: StepMotion = {
   ],
   tracks: [
     arrives(TOP_SPROCKET, [0.07, 0, 0], 0.5, 3, 12),
+    arrives(["hub-bolt-washer"], [0.07, 0, 0], 3.2, 4.2, 12),
     {
-      parts: CENTRE_BOLT,
+      parts: ["hub-bolt", "hub-bolt-socket"],
       keys: [
-        { at: 3.4, offset: [0.07, 0, 0] },
-        { at: 4.4, offset: [AT_SHAFT, 0, 0] },
+        { at: 3.6, offset: [0.08, 0, 0] },
+        { at: 4.6, offset: [AT_SHAFT, 0, 0] },
         { at: 5.4, offset: [AT_SHAFT, 0, 0] },
         { at: 8.6, offset: [0, 0, 0], spin: -6 },
         { at: 12, offset: [0, 0, 0], spin: -6 },
@@ -389,6 +390,7 @@ const SPROCKET_ON_SHAFT: StepMotion = {
   reveals: [],
 }
 const centreBolt: ManualItem = { name: "Hex socket bolt, M6 x 40 mm", quantity: 2, note: "one for each top sprocket, into the end of the shaft" }
+const centreWasher: ManualItem = { name: "Washer, M6", quantity: 2, note: "under the bolt in the middle of each top sprocket" }
 
 const sprocketParts: ManualItem[] = [
   { name: "Top sprocket", quantity: 2, note: "19 teeth, yellow in the picture" },
@@ -425,6 +427,7 @@ const woodScrews: ManualItem = {
 export const MOTOR_UNIT_PARTS: ManualItem[] = [
   ...sprocketParts,
   centreBolt,
+  centreWasher,
   ...[...Object.values(perUnit), woodScrews].map((item) => ({ ...item, quantity: item.quantity * 2 })),
 ]
 
@@ -623,12 +626,12 @@ export function sprocketOnShaftStep(): ManualStep {
     motion: SPROCKET_ON_SHAFT,
     camera: [1, 0.3, 0.7],
     focus: ["top-wheel"],
-    parts: [{ name: "Top sprocket with its hub", quantity: 2, note: "from the step before" }, centreBolt],
+    parts: [{ name: "Top sprocket with its hub", quantity: 2, note: "from the step before" }, centreBolt, centreWasher],
     instructions: [
       "Work from inside the cabinet, on the left side first.",
       "Turn the sprocket so that the slot in the hub lines up with the key on the shaft.",
       "Slide the hub onto the shaft, through the hole in the side panel, until it stops against the end of the shaft.",
-      "Put the M6 x 40 mm bolt through the middle of the sprocket and screw it into the threaded hole in the end of the shaft.",
+      "Put a washer on the M6 x 40 mm bolt, put the bolt through the middle of the sprocket and screw it into the threaded hole in the end of the shaft.",
       "Tighten it with the hex key. It keeps the sprocket from sliding off the shaft.",
       "Check that the hub does not rub against the side panel.",
       "Do the same on the right side.",
