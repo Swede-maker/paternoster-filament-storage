@@ -194,6 +194,10 @@ for (const p of SCREW_PINS) {
   const at = [TIP, FRONT, pinZ(p)]
   parts.push(part(`threadlock-drop-${p}`, [0.12, 0.32, 0.86], move(turned([[0, 0], [0, 2.1], [0.9, 1.9], [1.6, 1.2], [2, 0]], 16), at), at))
 }
+for (const p of [4, 5]) {
+  const at = [TIP + 10, FRONT, pinZ(p)]
+  parts.push(part(`threadlock-drop-long-${p}`, [0.12, 0.32, 0.86], move(turned([[0, 0], [0, 2.1], [0.9, 1.9], [1.6, 1.2], [2, 0]], 16), at), at))
+}
 const nozzle = [TIP + 6, FRONT, pinZ(2)]
 parts.push(part("threadlock-bottle", [0.78, 0.14, 0.14], move(turned([[0, 0], [0, 0.7], [7, 1.3], [10, 3.2], [13, 5.5], [16, 5.5], [17, 9], [52, 9], [52, 0]], 24), nozzle), nozzle))
 

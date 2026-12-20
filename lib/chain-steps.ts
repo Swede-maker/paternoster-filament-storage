@@ -84,6 +84,9 @@ const screwTrack = (name: string, start: number, touching: number, end: number):
   ],
 })
 
+/** Turns, after the screws are tight: a little back, so that the joints still move. */
+const BACK_OFF = 2.85
+
 /** The blue plates come up against the screw tips, and the screws pull them in. */
 const TOUCHING = 0.005
 const ON_TIPS = 12.4
@@ -124,7 +127,9 @@ const BUILD_CHAIN: StepMotion = {
         { at: 6.2 + i * 0.12, offset: [0, 0, 0] },
         { at: SCREWED - 2, offset: [0, 0, 0] },
         { at: SCREWED, offset: [0, 0, 0], spin: 3 },
-        { at: BUILD_END, offset: [0, 0, 0], spin: 3 },
+        // Until it is tight, and then back a little, so the joint can move.
+        { at: SCREWED + 0.8, offset: [0, 0, 0], spin: BACK_OFF },
+        { at: BUILD_END, offset: [0, 0, 0], spin: BACK_OFF },
       ],
     })),
     {
@@ -203,20 +208,68 @@ const ARM_INSERTS_ON_TABLE: StepMotion = {
 }
 
 const ARM_JOINT = [ARM_PLATE, ...ARMS, ...ARM_INSERTS]
+const ARMS_ON = 9.4
+const ARMS_TIGHT = 11.4
+const FASTEN_END = 15
+const longDrop = (pin: number, start: number): Track => ({
+  parts: [`threadlock-drop-long-${pin}`],
+  keys: [
+    { at: start, offset: [0.006, 0, 0] },
+    { at: start + 0.5, offset: [0, 0, 0] },
+    { at: ARMS_ON, offset: [0, 0, 0] },
+  ],
+})
+/** The arm comes up against the screw tip, and the screw pulls it in. Its tip ends 1 mm into the insert. */
+const armTrack = (parts: string[], start: number): Track => ({
+  parts,
+  keys: [
+    { at: start, offset: [0.07, 0, 0] },
+    { at: ARMS_ON, offset: [0.001, 0, 0] },
+    { at: ARMS_TIGHT - 1.6, offset: [0.001, 0, 0] },
+    { at: ARMS_TIGHT, offset: [0, 0, 0] },
+    { at: FASTEN_END, offset: [0, 0, 0] },
+  ],
+})
+/** The bottle is drawn at the first M5 x 30 mm screw; the long screws stick out 10 mm further. */
+const AT_LONG = 0.01
 const FASTEN_ARMS: StepMotion = {
-  seconds: 14,
+  seconds: FASTEN_END,
   views: [
-    { at: 0, glide: 0, camera: [0.9, 0.3, 0.9], focus: ARM_JOINT },
-    { at: 6, glide: 1.4, camera: [-0.9, 0.3, 0.8], focus: LONG_SCREWS, span: 0.12 },
-    { at: 14, glide: 1.6, camera: [0.9, 0.3, 0.9], focus: ARM_JOINT },
+    { at: 0, glide: 0, camera: [0.9, 0.3, 0.9], focus: [ARM_PLATE, ...LONG_SCREWS], span: 0.12 },
+    { at: 3.4, glide: 1.2, camera: [-0.9, 0.3, 0.8], focus: LONG_SCREWS, span: 0.12 },
+    { at: 4.8, glide: 1.2, camera: [0.9, 0.35, 0.55], focus: LONG_SCREWS, span: 0.1 },
+    { at: 9.6, glide: 1.4, camera: [0.9, 0.3, 0.9], focus: ARM_JOINT },
+    { at: FASTEN_END, glide: 1.2, camera: [0.9, 0.3, 0.9], focus: ARM_JOINT },
   ],
   tracks: [
-    arrives([ARM_PLATE], [0.06, 0, 0], 0.4, 1.6, 14),
-    arrives([ARMS[0], ARM_INSERTS[0]], [0.07, 0, 0], 1.8, 3, 14),
-    arrives([ARMS[1], ARM_INSERTS[1]], [0.07, 0, 0], 3.2, 4.4, 14),
-    // The tip goes 1 mm into the insert in the arm.
-    screwTrack(LONG_SCREWS[0], 5.6, -0.004, 14),
-    screwTrack(LONG_SCREWS[1], 7.6, -0.004, 14),
+    arrives([ARM_PLATE], [0.06, 0, 0], 0.4, 1.6, FASTEN_END),
+    // Through the chain and the purple plate, before the arms go on.
+    ...LONG_SCREWS.map((name, i): Track => ({
+      parts: screw(name),
+      keys: [
+        { at: 2 + i * 0.3, offset: [-0.08, 0, 0] },
+        { at: 3 + i * 0.3, offset: [0, 0, 0] },
+        { at: ARMS_TIGHT - 1.6, offset: [0, 0, 0] },
+        { at: ARMS_TIGHT, offset: [0, 0, 0], spin: 3 },
+        { at: ARMS_TIGHT + 0.8, offset: [0, 0, 0], spin: BACK_OFF },
+        { at: FASTEN_END, offset: [0, 0, 0], spin: BACK_OFF },
+      ],
+    })),
+    {
+      parts: [BOTTLE],
+      keys: [
+        { at: 4.6, offset: [AT_LONG + 0.05, 2 * PITCH + 0.03, 0] },
+        { at: 5.3, offset: [AT_LONG, 2 * PITCH, 0] },
+        { at: 6, offset: [AT_LONG, 2 * PITCH, 0] },
+        { at: 6.6, offset: [AT_LONG, 3 * PITCH, 0] },
+        { at: 7.3, offset: [AT_LONG, 3 * PITCH, 0] },
+        { at: 8, offset: [AT_LONG + 0.05, 3 * PITCH + 0.03, 0] },
+      ],
+    },
+    longDrop(4, 5.4),
+    longDrop(5, 6.8),
+    armTrack([ARMS[0], ARM_INSERTS[0], ARM_INSERTS[2]], 7.6),
+    armTrack([ARMS[1], ARM_INSERTS[1]], 8.2),
   ],
   reveals: [],
 }
@@ -289,7 +342,7 @@ export function chainSteps(earlier: string[]): ManualStep[] {
         "Lay out the dark plates, the light inner plates with their chamfer towards the bushings, the bushings and the other inner plates.",
         "Push an M5 x 30 mm screw through each joint from the side of the dark plate, so that its end comes out on the other side.",
         "Put a drop of threadlocker on the end of each screw.",
-        "Put the blue plates on with their inserts facing out, and screw the screws into the inserts. Stop when the plates sit together: every joint must still bend easily.",
+        "Put the blue plates on with their inserts facing out, and screw the screws into the inserts until you feel them get tight. Then turn each one back a little, so that the joint can still move freely.",
         "The fourth link has the purple plate for the shelf arms instead of a blue one. Leave its two joints for the next step, and fasten the arms there before you go on.",
         "The top of the last link stays open. Join it to the first link of the next length in the same way.",
         "Build the chain for the right side as a mirror image: with the arms pointing the same way, its screw heads are on the other side.",
@@ -300,6 +353,10 @@ export function chainSteps(earlier: string[]): ManualStep[] {
       shows: [...TABLE_ARMS, ...TABLE_INSERTS],
       hides: [...earlier, ...chainAdds],
       motion: ARM_INSERTS_ON_TABLE,
+      labels: [
+        { part: "table-arm-top", text: "Top arm" },
+        { part: "table-arm-bottom", text: "Bottom arm" },
+      ],
       camera: [0.3, 1, 0.6],
       focus: TABLE_ARMS,
       parts: forBoth((shelves) => [
@@ -322,6 +379,10 @@ export function chainSteps(earlier: string[]): ManualStep[] {
       adds: [ARM_PLATE, ...ARMS, ...ARM_INSERTS, ...LONG_SCREWS.flatMap(screw)],
       hides: earlier,
       motion: FASTEN_ARMS,
+      labels: [
+        { part: ARMS[0], text: "Top arm" },
+        { part: ARMS[1], text: "Bottom arm" },
+      ],
       camera: [0.9, 0.3, 0.9],
       focus: ARM_JOINT,
       parts: forBoth(some(["Chain plate for the shelf arms", "Shelf arm, top", "Shelf arm, bottom", "Cross recess screw, M5 x 40 mm, DIN 7985"], {
@@ -332,9 +393,10 @@ export function chainSteps(earlier: string[]): ManualStep[] {
       instructions: [
         "Do this each time you reach a purple plate while you build the chain. The arms can not be fastened once the chain hangs in the cabinet.",
         "Put the purple plate on the link, where a blue one would have been.",
-        "On its lower hole, put the top arm, which reaches down to the shelf below. On its upper hole, the bottom arm, which reaches up to the shelf above. The inserts at their chain ends face away from the chain.",
-        "Screw an M5 x 40 mm screw through each of the two joints, from the side panel side, through the chain and the purple plate into the insert in the arm.",
-        "Tighten them in the same way as the other joints.",
+        "Push an M5 x 40 mm screw through each of its two joints, from the side panel side, so that its end comes out through the purple plate.",
+        "Put a drop of threadlocker on the end of each screw.",
+        "On the lower screw, put the top arm, which reaches down to the shelf below. On the upper screw, the bottom arm, which reaches up to the shelf above. The inserts at their chain ends face away from the chain.",
+        "Screw the screws into the inserts in the arms until you feel them get tight. Then turn each one back a little, so that the arms can still move.",
       ],
     },
   ]
