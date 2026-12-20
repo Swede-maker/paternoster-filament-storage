@@ -164,7 +164,7 @@ const parts = [
   ...footBolt("mount", MOUNT[1] + 25, 1),
   ...footBolt("rear", MOUNT[1] + 156.2, -1),
   part("guide", [0.62, 0.42, 0.82], guide, AXIS),
-  part("wall-screw", [0.88, 0.8, 0.5], atScrew([...turned([[-2.6, 0], [-2.6, 2.6], [-1.6, 4.4], [0, 4.4], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 2.1], [16, 2.1], [20, 0]], 16)]), screwAt),
+  part("wall-screw", [0.88, 0.8, 0.5], atScrew([...turned([[-2.6, 0], [-2.6, 2.6], [-1.6, 4.4], [0, 4.4], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 2], [20, 2], [25, 0]], 16)]), screwAt),
   part("wall-screw-socket", [0.05, 0.05, 0.06], atScrew(turned([[-2.65, 0], [-2.65, 1.9], [-2.5, 1.9], [-2.5, 0]], 6)), screwAt),
 ]
 for (const p of parts) {

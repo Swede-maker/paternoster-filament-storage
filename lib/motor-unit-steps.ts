@@ -248,8 +248,8 @@ const BUILD_RIGHT: StepMotion = {
 
 const WALL_SCREWS = Array.from({ length: 8 }, (_, i) => i + 1)
 const wallScrew = (number: number) => ["wall-screw", "wall-screw-socket"].map((part) => corner(part, number))
-/** With its tip against the side panel: 20 mm long, through the mount's 6 mm. */
-const AT_PANEL = -0.0141
+/** With its tip against the side panel: 25 mm long, through the mount's 6 mm. */
+const AT_PANEL = -0.0189
 
 /** The finished unit is lifted to the hole from outside, screwed on, and the guide is pulled out from inside. */
 function mountUnit(side: Side): StepMotion {
@@ -331,9 +331,9 @@ const perUnit = {
 
 /** For the whole build: one unit on each side. */
 const woodScrews: ManualItem = {
-  name: "Torx wood screw with a flat underside",
+  name: "Torx wood screw with a flat underside, 4 x 25 mm",
   quantity: 8,
-  note: "for the 5 mm holes in the mount, at most 20 mm long",
+  note: "24 mm works too. For the motor mount",
 }
 
 export const MOTOR_UNIT_PARTS: ManualItem[] = [...Object.values(perUnit), woodScrews].map((item) => ({
@@ -497,7 +497,8 @@ export function mountingSteps(): ManualStep[] {
       "Fasten the mount with eight wood screws. Their flat underside presses the plastic down without splitting it.",
       "Pull the guide out from inside the cabinet. The hub of the top sprocket will take its place.",
       "Check that the shaft is still in the middle of the hole.",
+      "Feel for screw tips on the inside of the panel. They can come through by a few millimetres; file off any that do.",
     ],
-    warning: "The unit is heavy. Have someone hold it until all the screws are in. Screws longer than 20 mm can come through on the inside.",
+    warning: "The unit is heavy. Have someone hold it until all the screws are in. Do not use screws longer than 25 mm, and keep your hand away from the inside of the panel while you drive them in.",
   }))
 }
