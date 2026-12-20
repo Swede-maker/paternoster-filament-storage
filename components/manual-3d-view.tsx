@@ -5,8 +5,9 @@ import * as THREE from "three"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { Box, Eye, EyeOff, Loader2, Play, Rotate3d } from "lucide-react"
-import type { AssemblyManual, Direction } from "@/lib/assembly-manuals"
+import type { AssemblyManual, Direction, StepMotion } from "@/lib/assembly-manuals"
 import { cn } from "@/lib/utils"
+import { aimAt, poseAt, type Aim } from "./manual-motion"
 
 const SLIDE_MS = 1100
 const DEFAULT_CAMERA: Direction = [0.5, 0.25, 1]
@@ -16,11 +17,14 @@ type Part = {
   mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
   lines: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>
   color: THREE.Color
+  /** Its place in the finished build. */
+  home: THREE.Vector3
 }
 
 type Scene = {
   parts: Map<string, Part>
-  show: (stepIndex: number, seeThrough: boolean, animate: boolean) => void
+  /** `play`: "auto" when a step is opened, "asked" when the user wants to see it again. */
+  show: (stepIndex: number, seeThrough: boolean, play: "auto" | "asked" | null) => void
   /** From this direction, at these parts. The whole model without them. */
   look: (from: Direction, at?: string[]) => void
   dispose: () => void
@@ -52,7 +56,7 @@ export default function Manual3DView({
   // A step that hides part of the cabinet has made its own way to look in.
   const opened = manual.steps[step].hides?.some((name) => shell.includes(name)) ?? false
   const seeThrough = override ?? (shell.length > 0 && !addsShell && !opened)
-  const slides = Boolean(manual.steps[step].from && manual.steps[step].adds?.length)
+  const moves = Boolean(manual.steps[step].motion || (manual.steps[step].from && manual.steps[step].adds?.length))
 
   useEffect(() => {
     const el = holder.current
@@ -94,7 +98,7 @@ export default function Manual3DView({
       if (camera) scene.current.look(camera, manual.steps[step].focus)
     }
     shownStep.current = step
-    scene.current.show(step, seeThrough, newStep)
+    scene.current.show(step, seeThrough, newStep ? "auto" : null)
   }, [status, manual, step, seeThrough])
 
   return (
@@ -109,8 +113,8 @@ export default function Manual3DView({
         <>
           <p className="pointer-events-none absolute left-3 top-3 text-xs">Drag to rotate, pinch or scroll to zoom</p>
           <div className="absolute bottom-3 right-3 flex gap-2">
-            {slides && (
-              <ViewButton label="Show the step again" onClick={() => scene.current?.show(step, seeThrough, true)}>
+            {moves && (
+              <ViewButton label="Show the step again" onClick={() => scene.current?.show(step, seeThrough, "asked")}>
                 <Play className="h-5 w-5" />
               </ViewButton>
             )}
@@ -200,7 +204,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       new THREE.LineBasicMaterial({ color: "#39424e", transparent: true }),
     )
     mesh.add(lines)
-    parts.set(String(mesh.userData.part ?? mesh.name), { mesh, lines, color: mesh.material.color.clone() })
+    parts.set(String(mesh.userData.part ?? mesh.name), { mesh, lines, color: mesh.material.color.clone(), home: mesh.position.clone() })
   }
   const box = new THREE.Box3().setFromObject(model)
   const sphere = box.getBoundingSphere(new THREE.Sphere())
@@ -230,10 +234,79 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
   const mountedIn = new Map<string, number>()
   manual.steps.forEach((s, i) => s.adds?.forEach((name) => mountedIn.set(name, i)))
 
+  /** Works out a view of some parts, or of the whole model. */
+  const aim = (from: Direction, at?: string[], span = 0): Aim => {
+    const around = new THREE.Box3()
+    at?.forEach((name) => {
+      const part = parts.get(name)
+      if (!part) return
+      part.mesh.geometry.computeBoundingBox()
+      const own = part.mesh.geometry.boundingBox
+      if (own) around.union(own.clone().translate(part.home))
+    })
+    const { center, radius } = around.isEmpty() ? sphere : around.getBoundingSphere(new THREE.Sphere())
+    return { target: center.clone(), radius: Math.max(radius, span), from: new THREE.Vector3(...from).normalize() }
+  }
+  const place = ({ target, radius, from }: Aim) => {
+    // Far enough to fit all of it, on narrow phones too.
+    const vertical = THREE.MathUtils.degToRad(camera.fov) / 2
+    const angle = Math.min(vertical, Math.atan(Math.tan(vertical) * camera.aspect))
+    controls.target.copy(target)
+    camera.position.copy(from).multiplyScalar((radius / Math.sin(angle)) * 1.02).add(target)
+    controls.update()
+  }
+
+  let playing: { step: number; start: number } | null = null
+  // Once the user takes hold of the view it is theirs; the animation goes on without moving it.
+  let steered = false
+  controls.addEventListener("start", () => {
+    steered = true
+  })
+
+  const run = (step: number, motion: StepMotion, start: number, resumed: boolean) => {
+    playing = { step, start }
+    if (!resumed) steered = false
+    const moving = new Set(motion.tracks.flatMap((track) => track.parts))
+    // What the finished step looks like, to return to at the end.
+    const finished = [...parts].map(([name, part]) => ({ name, part, visible: part.mesh.visible }))
+    const tick = (now: number) => {
+      const time = Math.max(0, now - start) / 1000
+      const done = time >= motion.seconds
+      for (const { name, part, visible } of finished) {
+        if (moving.has(name)) part.mesh.visible = done && visible
+        else if (done) part.mesh.visible = visible
+      }
+      if (!done) {
+        for (const { part, from, to } of motion.reveals) {
+          const shown = parts.get(part)
+          if (shown) shown.mesh.visible = time >= from && time < (to ?? Infinity)
+        }
+      }
+      for (const { parts: names, keys } of motion.tracks) {
+        if (done || time < keys[0].at || time > keys[keys.length - 1].at) continue
+        for (const name of names) {
+          const part = parts.get(name)
+          if (!part) continue
+          poseAt(keys, time, part.mesh.position, part.mesh.quaternion)
+          part.mesh.position.add(part.home)
+          part.mesh.visible = true
+        }
+      }
+      if (!steered) place(aimAt(motion.views, time, aim))
+      draw()
+      if (done) playing = null
+      else frame = requestAnimationFrame(tick)
+    }
+    tick(performance.now())
+  }
+
   return {
     parts,
-    show(stepIndex, seeThrough, animate) {
+    show(stepIndex, seeThrough, play) {
       cancelAnimationFrame(frame)
+      // Changing how the cabinet looks must not stop what is playing.
+      const resumeAt = play === null && playing?.step === stepIndex ? performance.now() - playing.start : null
+      playing = null
       const current = manual.steps[stepIndex]
       const from = new THREE.Vector3(...(current.from ?? [0, 0, 0]))
       const moving: Part[] = []
@@ -243,11 +316,13 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         const glass = seeThrough && shell.has(name)
         const here = (at !== undefined && at <= stepIndex) || current.shows?.includes(name) === true
         part.mesh.visible = here && !current.hides?.includes(name)
-        part.mesh.position.set(0, 0, 0)
+        part.mesh.position.copy(part.home)
+        part.mesh.quaternion.identity()
         const m = part.mesh.material
         m.color.copy(part.color)
-        // The cabinet is the starting point, not a part to look for.
-        if (isNew && !shell.has(name)) m.color.lerp(NEW_PART, 0.65)
+        // The cabinet is the starting point, not a part to look for, and an
+        // animation already shows what is new.
+        if (isNew && !shell.has(name) && !current.motion) m.color.lerp(NEW_PART, 0.65)
         m.transparent = glass
         m.opacity = glass ? 0.12 : 1
         // Glass must not hide what is drawn behind it.
@@ -257,36 +332,23 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         if (isNew && current.from) moving.push(part)
       }
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      if (!animate || still || moving.length === 0) return draw()
+      if (current.motion && (resumeAt !== null || play === "asked" || (play === "auto" && !still))) {
+        return run(stepIndex, current.motion, performance.now() - (resumeAt ?? 0), resumeAt !== null)
+      }
+      if (play === null || (still && play === "auto") || moving.length === 0) return draw()
       const start = performance.now()
       const tick = (now: number) => {
         const t = Math.min(1, Math.max(0, now - start) / SLIDE_MS)
         const left = (1 - t) ** 3
-        for (const part of moving) part.mesh.position.copy(from).multiplyScalar(left)
+        for (const part of moving) part.mesh.position.copy(from).multiplyScalar(left).add(part.home)
         draw()
         if (t < 1) frame = requestAnimationFrame(tick)
       }
       frame = requestAnimationFrame(tick)
     },
     look(from, at) {
-      const aim = at ? new THREE.Box3() : box
-      at?.forEach((name) => {
-        const geometry = parts.get(name)?.mesh.geometry
-        if (!geometry) return
-        geometry.computeBoundingBox()
-        if (geometry.boundingBox) aim.union(geometry.boundingBox)
-      })
-      const { center, radius } = aim.isEmpty() ? sphere : aim.getBoundingSphere(new THREE.Sphere())
-      // Far enough to fit the whole model, on narrow phones too.
-      const vertical = THREE.MathUtils.degToRad(camera.fov) / 2
-      const angle = Math.min(vertical, Math.atan(Math.tan(vertical) * camera.aspect))
-      controls.target.copy(center)
-      camera.position
-        .set(...from)
-        .normalize()
-        .multiplyScalar((radius / Math.sin(angle)) * 1.02)
-        .add(center)
-      controls.update()
+      steered = false
+      place(aim(from, at))
       draw()
     },
     dispose() {

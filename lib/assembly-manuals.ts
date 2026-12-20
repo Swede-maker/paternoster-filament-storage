@@ -19,6 +19,32 @@ export type ManualItem = {
 /** Right, up and towards the viewer, seen from the front of the cabinet. */
 export type Direction = [x: number, y: number, z: number]
 
+/** Where a moving part is at a moment. Between two of these it moves from one to the other. */
+export type MotionKey = {
+  /** Seconds from the start. */
+  at: number
+  /** From its place, in metres. */
+  offset: Direction
+  /** Turns around its own length so far. */
+  spin?: number
+  /** Degrees it leans, and how many times the lean has gone round. */
+  lean?: number
+  swirl?: number
+  /** Comes from the other side, pointing the other way. */
+  fromOutside?: boolean
+}
+
+/** An animation of how a step is done. The 3D view shows the finished step when it ends. */
+export type StepMotion = {
+  seconds: number
+  /** The camera reaches each view at its time, after gliding there. The first is where it starts. */
+  views: { at: number; glide: number; camera: Direction; focus: string[]; /** Show at least this many metres around it. */ span?: number }[]
+  /** Parts that move, there from the first to the last key. */
+  tracks: { parts: string[]; keys: MotionKey[] }[]
+  /** Parts that appear or disappear along the way. */
+  reveals: { part: string; from: number; to?: number }[]
+}
+
 export type ManualStep = {
   title: string
   /** One instruction per entry, in the order they are done. */
@@ -31,6 +57,8 @@ export type ManualStep = {
   shows?: string[]
   /** Parts that would be in the way of seeing this step. */
   hides?: string[]
+  /** Plays when the step is opened, and again when the user asks for it. */
+  motion?: StepMotion
   /** Where to look from. The view stays as the user left it without it. */
   camera?: Direction
   /** Goes with `camera`: the parts to look at. The whole model without it. */
@@ -78,6 +106,97 @@ const LINKS_PER_SHELF = 10
 
 const CABINET = ["Back", "Bottom", "SideL", "SideR", "Top", "Bottom-Cover-Back", "Bottom-Cover-Front"]
 
+const TOOLS = ["tool-top", "tool-front", "alignment-tool"]
+/** From inside the cabinet at the left side panel, and from outside at the same panel. */
+const INSIDE: Direction = [1, 0.12, 0.55]
+const OUTSIDE: Direction = [-1, 0.2, 0.6]
+
+const PENCIL = ["pencil", "pencil-wood", "pencil-lead"]
+/** The pencil goes into the alignment tool, round along the edge of its hole, and out again. */
+const MARKING: StepMotion = {
+  seconds: 7.5,
+  views: [
+    { at: 0, glide: 0, camera: INSIDE, focus: TOOLS },
+    { at: 1.6, glide: 1.4, camera: [0.8, 0.3, 0.75], focus: ["alignment-tool"], span: 0.13 },
+    { at: 7.5, glide: 1.4, camera: INSIDE, focus: TOOLS },
+  ],
+  tracks: [
+    {
+      parts: PENCIL,
+      keys: [
+        { at: 0.6, offset: [0.22, 0, 0] },
+        { at: 2.2, offset: [0, 0, 0] },
+        { at: 2.5, offset: [0, 0, 0], lean: 2.6, spin: 0.1 },
+        { at: 5, offset: [0, 0, 0], lean: 2.6, swirl: 4, spin: 0.6 },
+        { at: 5.3, offset: [0, 0, 0], swirl: 4, spin: 0.6 },
+        { at: 6.4, offset: [0.22, 0, 0], swirl: 4, spin: 0.6 },
+      ],
+    },
+  ],
+  reveals: [{ part: "pencil-mark", from: 2.5 }],
+}
+
+/** A side panel is 16.5 mm thick; the saw goes halfway from each side. */
+const PANEL = 0.0165
+/** Halfway from the inside, round to the outside, and the rest from there. */
+const DRILLING: StepMotion = {
+  seconds: 14,
+  views: [
+    { at: 0, glide: 0, camera: INSIDE, focus: TOOLS },
+    { at: 1.4, glide: 1.2, camera: [0.75, 0.25, 0.8], focus: ["hole-left"], span: 0.2 },
+    { at: 7.6, glide: 2, camera: OUTSIDE, focus: ["hole-left"], span: 0.2 },
+    { at: 14, glide: 1.8, camera: INSIDE, focus: TOOLS },
+  ],
+  tracks: [
+    {
+      parts: ["drill", "drill-dark"],
+      keys: [
+        { at: 0.6, offset: [0.25, 0, 0] },
+        { at: 1.8, offset: [0.024, 0, 0] },
+        { at: 2.1, offset: [0.024, 0, 0] },
+        { at: 4.6, offset: [-PANEL / 2, 0, 0] },
+        { at: 5.7, offset: [0.25, 0, 0] },
+      ],
+    },
+    {
+      parts: ["hole-saw", "hole-saw-slots"],
+      keys: [
+        { at: 0.6, offset: [0.25, 0, 0] },
+        { at: 1.8, offset: [0.024, 0, 0] },
+        { at: 2.1, offset: [0.024, 0, 0] },
+        { at: 4.6, offset: [-PANEL / 2, 0, 0], spin: 5 },
+        { at: 5.7, offset: [0.25, 0, 0], spin: 7 },
+      ],
+    },
+    {
+      parts: ["drill", "drill-dark"],
+      keys: [
+        { at: 7, offset: [-PANEL - 0.25, 0, 0], fromOutside: true },
+        { at: 8.2, offset: [-PANEL - 0.024, 0, 0], fromOutside: true },
+        { at: 8.5, offset: [-PANEL - 0.024, 0, 0], fromOutside: true },
+        { at: 11, offset: [-PANEL / 2, 0, 0], fromOutside: true },
+        { at: 12.1, offset: [-PANEL - 0.25, 0, 0], fromOutside: true },
+      ],
+    },
+    {
+      parts: ["hole-saw", "hole-saw-slots"],
+      keys: [
+        { at: 7, offset: [-PANEL - 0.25, 0, 0], fromOutside: true },
+        { at: 8.2, offset: [-PANEL - 0.024, 0, 0], fromOutside: true },
+        { at: 8.5, offset: [-PANEL - 0.024, 0, 0], fromOutside: true },
+        { at: 11, offset: [-PANEL / 2, 0, 0], spin: 5, fromOutside: true },
+        { at: 12.1, offset: [-PANEL - 0.25, 0, 0], spin: 7, fromOutside: true },
+      ],
+    },
+  ],
+  reveals: [
+    { part: "pencil-mark", from: 0, to: 4 },
+    { part: "cut-inside", from: 4, to: 11 },
+    { part: "cut-outside", from: 3.6, to: 11 },
+    { part: "hole-left", from: 11 },
+  ],
+}
+
 export const ASSEMBLY_MANUALS: AssemblyManual[] = [
   {
     id: "pax-cabinet-carousel",
@@ -117,8 +236,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 971892,
-        sha256: "6afbd038708a627cb77c2e05e1462a8d81b0d859658ad1cf10fc249bcc70faa8",
+        bytes: 1039300,
+        sha256: "03b4bac8ba406ab8de44dfb706becec2c2e8412e620720903b84b127b7809016",
       },
       {
         id: "100x201",
@@ -126,8 +245,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 971892,
-        sha256: "6ac53d5e0bbf479ecf3e55e82a0a427513a13f022dda9a4dd9fbd34716a7cbad",
+        bytes: 1039300,
+        sha256: "869b16791658a205689da9b85ec957f518cff4ad3a0fd1d20d64cb3f3d73e206",
       },
       {
         id: "75x236",
@@ -135,8 +254,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 1475476,
-        sha256: "7dff90526ff4de9a97a3ca1daba50e155c65a2c16cab5dd093f477b352df37ed",
+        bytes: 1542904,
+        sha256: "8bb8147277ba7dbe975aefb5f15a9d1facdc309407275182789fe8df94f51979",
       },
       {
         id: "100x236",
@@ -144,8 +263,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 1475476,
-        sha256: "f99c7fdd9789a1a59e73db5492a67cee6eddb71897be4d295e0b29a15f183e7b",
+        bytes: 1542904,
+        sha256: "2b7ea02090735c0bca01199597f4b4511ee9e0e919b26406e529257f584bc6c2",
       },
     ],
     shell: CABINET,
@@ -165,10 +284,11 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       },
       {
         title: "Mark the holes for the top sprockets",
-        shows: ["tool-top", "tool-front", "alignment-tool"],
+        shows: [...TOOLS, "pencil-mark"],
         hides: ["SideR"],
-        camera: [1, 0.12, 0.55],
-        focus: ["tool-top", "tool-front", "alignment-tool"],
+        motion: MARKING,
+        camera: INSIDE,
+        focus: TOOLS,
         parts: [
           { name: "Tool", quantity: 2, note: "3D printed, blue and green in the picture" },
           { name: "Motor-Axle-Alignment-Tool", quantity: 1, note: "3D printed, yellow in the picture" },
@@ -186,8 +306,9 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         title: "Drill the holes for the top sprockets",
         adds: ["hole-left", "hole-right"],
         hides: ["SideR", "hole-right"],
-        camera: [1, 0.12, 0.55],
-        focus: ["tool-top", "tool-front", "alignment-tool"],
+        motion: DRILLING,
+        camera: INSIDE,
+        focus: TOOLS,
         instructions: [
           "Use a hole saw of 26 mm or larger. 25 mm is a very tight fit for the hub.",
           "Put the centre drill on the mark and drill halfway through the panel from the inside. The centre drill has to go all the way through, so that it shows the middle on the outside.",
