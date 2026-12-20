@@ -8,6 +8,7 @@
  * Make them with scripts/manual-models; part names used here are the names of
  * the bodies in the CAD file.
  */
+import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps } from "./motor-unit-steps"
 
 export type ManualItem = {
   name: string
@@ -25,7 +26,7 @@ export type MotionKey = {
   at: number
   /** From its place, in metres. */
   offset: Direction
-  /** Turns around its own length so far. */
+  /** Turns around its own length so far, see `spinAxis`. */
   spin?: number
   /** Degrees it leans, and how many times the lean has gone round. */
   lean?: number
@@ -40,7 +41,7 @@ export type StepMotion = {
   /** The camera reaches each view at its time, after gliding there. The first is where it starts. */
   views: { at: number; glide: number; camera: Direction; focus: string[]; /** Show at least this many metres around it. */ span?: number }[]
   /** Parts that move, there from the first to the last key. */
-  tracks: { parts: string[]; keys: MotionKey[] }[]
+  tracks: { parts: string[]; keys: MotionKey[]; /** The way the parts point, x without it. */ spinAxis?: "x" | "y" }[]
   /** Parts that appear or disappear along the way. */
   reveals: { part: string; from: number; to?: number }[]
 }
@@ -221,6 +222,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       { name: "Top sprocket with hub", quantity: 2, note: "19 teeth" },
       { name: "Idle sprocket", quantity: 2, note: "19 teeth, at the bottom" },
       { name: "Bearing 6001-2RS", quantity: 2, note: "12 x 28 x 8 mm, one in each idle sprocket" },
+      ...MOTOR_UNIT_PARTS,
     ],
     tools: [
       "Drill",
@@ -228,6 +230,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       "Pencil",
       "Double-sided tape or a few small screws",
       "3D printed: 2 x Tool and 1 x Motor-Axle-Alignment-Tool",
+      ...MOTOR_UNIT_TOOLS,
     ],
     sizes: [
       {
@@ -236,8 +239,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 1039300,
-        sha256: "03b4bac8ba406ab8de44dfb706becec2c2e8412e620720903b84b127b7809016",
+        bytes: 3155232,
+        sha256: "5146f8de1d5a3ab139be6cbd82a7718ec97f14e7ec8ef0d14a51c51ad9720728",
       },
       {
         id: "100x201",
@@ -245,8 +248,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 1039300,
-        sha256: "869b16791658a205689da9b85ec957f518cff4ad3a0fd1d20d64cb3f3d73e206",
+        bytes: 3154896,
+        sha256: "be17fc0c64242837100c398f2dd978efc3166eb470606e5da4ee8d67c264f69d",
       },
       {
         id: "75x236",
@@ -254,8 +257,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 1542904,
-        sha256: "8bb8147277ba7dbe975aefb5f15a9d1facdc309407275182789fe8df94f51979",
+        bytes: 3658856,
+        sha256: "6af29d01904cbd015119ea8e423f3118739c75a1f6c3140e3055c67ddd23e57d",
       },
       {
         id: "100x236",
@@ -263,8 +266,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 1542904,
-        sha256: "2b7ea02090735c0bca01199597f4b4511ee9e0e919b26406e529257f584bc6c2",
+        bytes: 3658524,
+        sha256: "eea8dd8fd1443b57bf59e1e50d3a1f59946ec8ce41ac7d25ed66d7eb5a15e85c",
       },
     ],
     shell: CABINET,
@@ -317,6 +320,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         ],
         warning: "Wear safety glasses, and check that nothing is behind the panel before you drill.",
       },
+      ...motorUnitSteps([...CABINET, "hole-left", "hole-right"]),
     ],
   },
 ]

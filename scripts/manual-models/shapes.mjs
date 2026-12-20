@@ -77,3 +77,108 @@ export function sawSlots(radius, from, to, count) {
     return out < 0 ? [a, c, b] : [a, b, c]
   })
 }
+
+/**
+ * A round bar along x with keyways along its +y side. `sections` are [x, radius],
+ * `keyways` are { from, to, width, floor }: rounded ends, `floor` is the distance from the axis.
+ */
+export function keyedShaft(sections, keyways, sides = 40) {
+  const half = (x) => {
+    for (const { from, to, width } of keyways) {
+      const r = width / 2
+      if (x < from || x > to) continue
+      const end = Math.max(from + r - x, x - (to - r), 0)
+      return Math.sqrt(Math.max(0, r * r - end * end))
+    }
+    return 0
+  }
+  const radiusAt = (x) => {
+    const i = sections.findIndex(([end]) => x < end)
+    return sections[Math.max(0, i - 1)][1]
+  }
+  const floor = keyways[0].floor
+  const rings = []
+  const ring = (x, r, w) => {
+    const edge = Math.asin(w / r)
+    const points = []
+    for (let k = 0; k <= sides; k++) {
+      const a = edge + (k / sides) * (2 * Math.PI - 2 * edge)
+      points.push([x, r * Math.cos(a), r * Math.sin(a)])
+    }
+    points.push([x, floor, -w], [x, floor, w])
+    rings.push({ points, w })
+  }
+  sections.forEach(([x, r], i) => {
+    if (i > 0) ring(x, sections[i - 1][1], 0)
+    if (i < sections.length - 1) ring(x, r, 0)
+  })
+  for (const { from, to, width } of keyways) {
+    const r = width / 2
+    for (let k = 0; k <= 8; k++) {
+      const d = r * (1 - Math.cos((k / 8) * (Math.PI / 2)))
+      ring(from + d, radiusAt(from + d), half(from + d))
+      ring(to - d, radiusAt(to - d), half(to - d))
+    }
+  }
+  // Two rings at the same x, where the radius changes, keep their order.
+  const sorted = rings.map((r, i) => ({ ...r, i })).sort((a, b) => a.points[0][0] - b.points[0][0] || a.i - b.i)
+  const triangles = []
+  for (let i = 0; i + 1 < sorted.length; i++) {
+    const [p, q] = [sorted[i], sorted[i + 1]]
+    const n = p.points.length
+    // Without a keyway here, only the round part; its two edges meet.
+    const last = p.w === 0 && q.w === 0 ? sides : n
+    for (let k = 0; k < last; k++) {
+      const [a, b, c, d] = [p.points[k], p.points[(k + 1) % n], q.points[(k + 1) % n], q.points[k]]
+      triangles.push([a, b, c], [a, c, d])
+    }
+  }
+  for (const [r, flip] of [[sorted[0], false], [sorted[sorted.length - 1], true]]) {
+    const middle = [r.points[0][0], 0, 0]
+    for (let k = 0; k < sides; k++) triangles.push(flip ? [middle, r.points[k], r.points[k + 1]] : [middle, r.points[k + 1], r.points[k]])
+  }
+  return outward(triangles)
+}
+
+/** A parallel key with round ends, lying along x, from `low` to `high` in y. */
+export function parallelKey(length, width, low, high) {
+  const r = width / 2
+  const outline = []
+  for (let k = 0; k <= 12; k++) {
+    const a = -Math.PI / 2 + (k / 12) * Math.PI
+    outline.push([length / 2 - r + r * Math.cos(a), r * Math.sin(a)])
+  }
+  for (let k = 0; k <= 12; k++) {
+    const a = Math.PI / 2 + (k / 12) * Math.PI
+    outline.push([-length / 2 + r + r * Math.cos(a), r * Math.sin(a)])
+  }
+  const triangles = []
+  outline.forEach(([x, z], i) => {
+    const [u, v] = outline[(i + 1) % outline.length]
+    triangles.push([[x, low, z], [u, low, v], [u, high, v]], [[x, low, z], [u, high, v], [x, high, z]])
+    triangles.push([[0, low, 0], [u, low, v], [x, low, z]], [[0, high, 0], [x, high, z], [u, high, v]])
+  })
+  return outward(triangles)
+}
+
+/** A washer or nut around the x axis, from x0 to x1, with a hole. Six sides make a nut. */
+export function collar(x0, x1, inner, outer, sides = 32) {
+  const around = 96
+  const point = (x, r, k) => {
+    const a = (k / around) * 2 * Math.PI
+    // A hexagon's side is closer to the middle than its corners.
+    const part = (2 * Math.PI) / sides
+    const shrink = sides === 6 && r === outer ? Math.cos(part / 2) / Math.cos((((a % part) + part) % part) - part / 2) : 1
+    return [x, r * shrink * Math.cos(a), r * shrink * Math.sin(a)]
+  }
+  const loop = [[x0, inner], [x1, inner], [x1, outer], [x0, outer]]
+  const triangles = []
+  loop.forEach(([x, r], i) => {
+    const [u, s] = loop[(i + 1) % 4]
+    for (let k = 0; k < around; k += 4) {
+      const [a, b, c, d] = [point(x, r, k), point(x, r, k + 4), point(u, s, k + 4), point(u, s, k)]
+      triangles.push([a, b, c], [a, c, d])
+    }
+  })
+  return outward(triangles)
+}

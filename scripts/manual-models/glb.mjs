@@ -3,16 +3,18 @@ import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
 
 /** @typedef {{ name: string, color: number[], position: Float32Array, normal: Float32Array, index: Uint32Array, origin?: number[] }} Part
+ * @typedef {{ name: string, copyOf: string, origin: number[], mirror?: boolean }} Copy another part once more, or its mirror image in x
  * `origin` is the point a part turns around when it is animated; its positions are measured from there. */
 
-/** @param {string} file @param {Part[]} parts */
-export function writeGlb(file, parts) {
+/** @param {string} file @param {(Part | Copy)[]} all */
+export function writeGlb(file, all) {
+  const parts = all.filter((part) => !part.copyOf)
   const chunks = []
   let length = 0
   const gltf = {
     asset: { version: "2.0", generator: "pax-manual-models" },
     scene: 0,
-    scenes: [{ nodes: parts.map((_, i) => i) }],
+    scenes: [{ nodes: all.map((_, i) => i) }],
     nodes: [],
     meshes: [],
     materials: [],
@@ -47,6 +49,11 @@ export function writeGlb(file, parts) {
     // "extras" because three.js changes some characters in node names.
     gltf.nodes.push({ name: part.name, mesh: i, extras: { part: part.name }, ...(part.origin && { translation: part.origin }) })
   })
+  for (const { name, copyOf, origin, mirror } of all.filter((part) => part.copyOf)) {
+    const mesh = parts.findIndex((part) => part.name === copyOf)
+    if (mesh === -1) throw new Error(`${name} is a copy of ${copyOf}, which is not there`)
+    gltf.nodes.push({ name, mesh, extras: { part: name }, translation: origin, ...(mirror && { scale: [-1, 1, 1] }) })
+  }
   gltf.buffers.push({ byteLength: length })
   const json = Buffer.from(JSON.stringify(gltf))
   const jsonPadded = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, " ")])

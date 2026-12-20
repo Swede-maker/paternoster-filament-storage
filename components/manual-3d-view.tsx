@@ -55,6 +55,7 @@ export default function Manual3DView({
   const addsShell = manual.steps[step].adds?.some((name) => shell.includes(name)) ?? false
   // A step that hides part of the cabinet has made its own way to look in.
   const opened = manual.steps[step].hides?.some((name) => shell.includes(name)) ?? false
+  const cabinetAway = shell.every((name) => manual.steps[step].hides?.includes(name))
   const seeThrough = override ?? (shell.length > 0 && !addsShell && !opened)
   const moves = Boolean(manual.steps[step].motion || (manual.steps[step].from && manual.steps[step].adds?.length))
 
@@ -118,7 +119,7 @@ export default function Manual3DView({
                 <Play className="h-5 w-5" />
               </ViewButton>
             )}
-            {shell.length > 0 && (
+            {!cabinetAway && (
               <ViewButton
                 label={seeThrough ? "Make the cabinet solid" : "Make the cabinet see-through"}
                 pressed={seeThrough}
@@ -198,9 +199,14 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
   model.traverse((o) => {
     if (o instanceof THREE.Mesh) meshes.push(o as Part["mesh"])
   })
+  // The same part can be there more than once: the shape is shared, the colour is not.
+  const edges = new Map<THREE.BufferGeometry, THREE.EdgesGeometry>()
   for (const mesh of meshes) {
+    mesh.material = mesh.material.clone()
+    const outline = edges.get(mesh.geometry) ?? new THREE.EdgesGeometry(mesh.geometry, 50)
+    edges.set(mesh.geometry, outline)
     const lines = new THREE.LineSegments(
-      new THREE.EdgesGeometry(mesh.geometry, 50),
+      outline,
       new THREE.LineBasicMaterial({ color: "#39424e", transparent: true }),
     )
     mesh.add(lines)
@@ -242,7 +248,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       if (!part) return
       part.mesh.geometry.computeBoundingBox()
       const own = part.mesh.geometry.boundingBox
-      if (own) around.union(own.clone().translate(part.home))
+      // Its scale is -1 in x for a mirrored part.
+      if (own) around.union(own.clone().applyMatrix4(new THREE.Matrix4().compose(part.home, new THREE.Quaternion(), part.mesh.scale)))
     })
     const { center, radius } = around.isEmpty() ? sphere : around.getBoundingSphere(new THREE.Sphere())
     return { target: center.clone(), radius: Math.max(radius, span), from: new THREE.Vector3(...from).normalize() }
@@ -273,8 +280,12 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       const time = Math.max(0, now - start) / 1000
       const done = time >= motion.seconds
       for (const { name, part, visible } of finished) {
-        if (moving.has(name)) part.mesh.visible = done && visible
-        else if (done) part.mesh.visible = visible
+        if (done) {
+          // Also the place: a tab in the background skips frames, perhaps the last ones of a move.
+          part.mesh.visible = visible
+          part.mesh.position.copy(part.home)
+          part.mesh.quaternion.identity()
+        } else if (moving.has(name)) part.mesh.visible = false
       }
       if (!done) {
         for (const { part, from, to } of motion.reveals) {
@@ -282,12 +293,12 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
           if (shown) shown.mesh.visible = time >= from && time < (to ?? Infinity)
         }
       }
-      for (const { parts: names, keys } of motion.tracks) {
+      for (const { parts: names, keys, spinAxis } of motion.tracks) {
         if (done || time < keys[0].at || time > keys[keys.length - 1].at) continue
         for (const name of names) {
           const part = parts.get(name)
           if (!part) continue
-          poseAt(keys, time, part.mesh.position, part.mesh.quaternion)
+          poseAt(keys, time, part.mesh.position, part.mesh.quaternion, spinAxis)
           part.mesh.position.add(part.home)
           part.mesh.visible = true
         }
