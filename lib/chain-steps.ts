@@ -520,7 +520,8 @@ export function chainSteps(earlier: string[]): ManualStep[] {
         "Put a drop of threadlocker on the end of an M5 x 30 mm screw, push it through from the side of the dark plate and screw it into the insert.",
         "Tighten it until you feel it get tight, then turn it back a little, so that the joint can still move freely.",
         `The chain is now a closed loop of ${shelves * 10} links, with ${shelves} pairs of arms. Check that every joint bends easily.`,
-        "Do the same with the chain for the right side.",
+        "Build the chain for the right side in the same way. You need two chains, one for each side of the cabinet.",
+        "Put both chains aside for now. They are hung on the sprockets later, after the electrics.",
       ],
     },
   ]
