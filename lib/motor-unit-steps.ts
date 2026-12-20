@@ -333,7 +333,7 @@ const perUnit = {
 const woodScrews: ManualItem = {
   name: "Torx wood screw with a flat underside, 4 x 25 mm",
   quantity: 8,
-  note: "24 mm works too. For the motor mount",
+  note: "24 mm works too: 6 mm mount and 18 mm side panel",
 }
 
 export const MOTOR_UNIT_PARTS: ManualItem[] = [...Object.values(perUnit), woodScrews].map((item) => ({
@@ -497,7 +497,7 @@ export function mountingSteps(): ManualStep[] {
       "Fasten the mount with eight wood screws. Their flat underside presses the plastic down without splitting it.",
       "Pull the guide out from inside the cabinet. The hub of the top sprocket will take its place.",
       "Check that the shaft is still in the middle of the hole.",
-      "Feel for screw tips on the inside of the panel. They can come through by a few millimetres; file off any that do.",
+      "Feel for screw tips on the inside of the panel. With 25 mm screws they can come through by about a millimetre; file off any that do.",
     ],
     warning: "The unit is heavy. Have someone hold it until all the screws are in. Do not use screws longer than 25 mm, and keep your hand away from the inside of the panel while you drive them in.",
   }))

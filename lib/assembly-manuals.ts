@@ -139,8 +139,8 @@ const MARKING: StepMotion = {
   reveals: [{ part: "pencil-mark", from: 2.5 }],
 }
 
-/** A side panel is 16.5 mm thick; the saw goes halfway from each side. */
-const PANEL = 0.0165
+/** A side panel is 18 mm thick; the saw goes halfway from each side. */
+const PANEL = 0.018
 /** Halfway from the inside, round to the outside, and the rest from there. */
 const DRILLING: StepMotion = {
   seconds: 14,
@@ -242,7 +242,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         maxShelves: 9,
         tubeLength: 605,
         bytes: 3628060,
-        sha256: "bd44115bd51ee89c7ce9b4be412a8483da3fd53aa466d89e8153f1770e2dd0b3",
+        sha256: "db12cafe80d5d5df51a82be90d18c23d3c495af25d290f532ecd6f09985e426e",
       },
       {
         id: "100x201",
@@ -251,7 +251,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         maxShelves: 9,
         tubeLength: 855,
         bytes: 3628296,
-        sha256: "d1b67001542083a8dcb76adeac9e2a6487357b07b73ee1b5ca999e0ba985707e",
+        sha256: "e382bfb9a5c37b08be02fcbe86057d12f4bf4c1f5fa6a8ab9eba8391888e6e88",
       },
       {
         id: "75x236",
@@ -260,7 +260,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         maxShelves: 11,
         tubeLength: 605,
         bytes: 4131876,
-        sha256: "def59eb48320a1682750f9220908ee079d951383c0e0cb19bc7cb118e279d3c5",
+        sha256: "8bde8af9bd3a7fbd9c8f39f142b78f07443483fd35f1167db3b8032f7ffc95ba",
       },
       {
         id: "100x236",
@@ -269,7 +269,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         maxShelves: 11,
         tubeLength: 855,
         bytes: 4132112,
-        sha256: "afd13860cf2d59ea9632ddc5eda61b5cce6aa2a1de61db19e3129b94ebf4b54e",
+        sha256: "5ba98886137b13876fddbe380828361da08665758965abcf8762f2bdd4567730",
       },
     ],
     shell: CABINET,
