@@ -329,9 +329,9 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         }
       }
       if (!done) {
-        for (const { part, from, to } of motion.reveals) {
+        for (const { part } of motion.reveals) {
           const shown = parts.get(part)
-          if (shown) shown.mesh.visible = time >= from && time < (to ?? Infinity)
+          if (shown) shown.mesh.visible = motion.reveals.some((r) => r.part === part && time >= r.from && time < (r.to ?? Infinity))
         }
       }
       for (const { parts: names, from, to } of motion.grows ?? []) {

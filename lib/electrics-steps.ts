@@ -587,6 +587,40 @@ const POWER_ON: StepMotion = {
   reveals: LIGHTS.map((part, i) => ({ part, from: i < 2 ? 17 : i < 4 ? 17.5 : 18 })),
 }
 
+/** The home sensor on the table with a piece of foil at its end, and the light of its channel on the opto module. */
+const SENSOR_BODY = [1, 2, 3, 4, 5].map((i) => `elec-sensor-body-${i}`)
+const FOIL = "elec-foil"
+/** When the foil is at the sensor. It stays there the last time. */
+const FOIL_AT: [number, number][] = [[2.6, 4.4], [8.4, 10], [12, 13.6], [17.2, 19], [21, 23]]
+const SENSOR_TEST_VIEW = { camera: [0.5, 0.85, 1] as Direction, focus: [FOIL, ...SENSOR_BODY, "elec-opto"] }
+const SENSOR_TEST: StepMotion = {
+  seconds: 25,
+  views: [
+    { at: 0, glide: 0, camera: [-1, 0.9, 0.55], focus: [FOIL, ...SENSOR_BODY], span: 0.07 },
+    { at: 7.2, glide: 1.6, ...SENSOR_TEST_VIEW },
+    { at: 16.4, glide: 1.8, camera: [0.15, 1, 0.8], focus: ["elec-opto"], span: 0.05 },
+    { at: 25, glide: 1.6, ...SENSOR_TEST_VIEW },
+  ],
+  tracks: [
+    {
+      parts: [FOIL],
+      keys: [
+        { at: 0, offset: [0, 0, 0.05] },
+        ...FOIL_AT.flatMap(([from, to], i): MotionKey[] => [
+          { at: from - 0.8, offset: [0, 0, 0.05] },
+          { at: from, offset: [0, 0, 0] },
+          { at: i + 1 < FOIL_AT.length ? to : 25, offset: [0, 0, 0] },
+          ...(i + 1 < FOIL_AT.length ? [{ at: to + 0.7, offset: [0, 0, 0.05] as Direction }] : []),
+        ]),
+      ],
+    },
+  ],
+  reveals: [
+    ...["elec-light-sensor", "elec-in2-dark"].flatMap((part) => FOIL_AT.map(([from, to], i) => ({ part, from, to: i + 1 < FOIL_AT.length ? to : undefined }))),
+    ...FOIL_AT.map(([from], i) => ({ part: "elec-light-in2", from: i ? FOIL_AT[i - 1][1] : 0, to: from })),
+  ],
+}
+
 const SUPPLY_LABELS = [
   { part: "elec-supply-60-a", text: "T1 · 60 V" },
   { part: "elec-supply-60-b", text: "T2 · 60 V" },
@@ -928,7 +962,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "From T4: + to PU+, DR+ and MF+ of drive A, and to PU+, DR+ and MF+ of drive B. Short jumpers between the three terminals of a drive are fine.",
         "The 24 V for the sensors comes from T3 too; it is wired with the sensors.",
       ],
-      warning: "Do not switch on the power yet. T4 is measured in the last step, before the Pi and the ESP32 get power from it: more than 5.25 V can destroy them.",
+      warning: "Do not switch on the power yet. T4 is measured in a later step, before the Pi and the ESP32 get power from it: more than 5.25 V can destroy them.",
     }),
     wiring({
       title: "Connect the drives to the ESP32",
@@ -1043,6 +1077,32 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "No light, a smell, smoke or a hot part: unplug at once, and go through the wiring again.",
       ],
       warning: "230 V can kill, and the supplies keep their charge for a while after they are unplugged. Never touch the wiring while the power is on. Keep your fingers away from the motors: they can jerk when they get power. Let a qualified electrician check the mains wiring before you plug in.",
+    },
+    {
+      title: "Test the home sensor with a piece of aluminium foil",
+      shows: [...LIGHTS, ...SENSOR_BODY, FOIL, "elec-light-sensor", "elec-in2-dark"],
+      hides: others,
+      motion: SENSOR_TEST,
+      ...SENSOR_TEST_VIEW,
+      labels: [
+        { part: SENSOR_BODY[1], text: "Home sensor" },
+        { part: "elec-light-in2", text: "IN2 · lit, no metal", above: true },
+        { part: "elec-in2-dark", text: "IN2 · out, metal", above: true },
+      ],
+      info: "The light on the opto module works the other way round from the one on the sensor: it is lit when there is no metal, and goes out when the sensor sees metal. The app is set up for that.",
+      parts: [{ name: "Aluminium foil", quantity: 1, note: "a piece folded flat, about 4 x 4 cm" }],
+      instructions: [
+        "Unplug the box. Lay the home sensor on the table in front of it, away from everything made of metal, and plug in again.",
+        "The sensor feels metal at its short end, the one opposite the cable. Hold the foil flat against that end, 1 to 2 mm away.",
+        "The red light on the sensor comes on, or gets brighter.",
+        "At the same time, the light of channel 2 (IN2) on the opto module goes out. Take the foil away, and it comes back on.",
+        "Do it a few times. Both lights must react every time.",
+        "If you use the optional shelf sensor, test it the same way. It has channel 1 (IN1).",
+        "No light on the sensor: unplug, and check brown to + and blue to − of T3.",
+        "The sensor reacts but the opto module does not: unplug, and check black to IN2 and both G to − of T3. If the light on the module never comes on at all, the sensor may be a version without a pull-up resistor inside, which does not work with this wiring.",
+        "Unplug when you are done.",
+      ],
+      warning: "The power is on during this test. Foil conducts: use one small piece, keep it in front of the box, and never let it or your fingers get near the wiring. Always unplug before you change a wire.",
     },
   ]
 }
