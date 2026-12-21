@@ -68,6 +68,8 @@ const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...M4_SCREWS, ...NUTS, 
 
 /** From the front, where the terminals of the drives and the supplies are, a little from the right and above. */
 const FRONT: Direction = [0.55, 0.75, 1]
+/** The back panel, at the front of the box as it lies on the table. The cables from outside come in through its slots. */
+const BACK = "elec-back"
 /** At the back of the rack, where its heat inserts are. */
 const BEHIND: Direction = [0.8, 0.5, -1]
 
@@ -510,7 +512,9 @@ function drawWires(stages: Stage[]): StepMotion {
 const mains = (to: string, seconds: number): Drawn[] =>
   [["l"], ["n"], ["pe", "pe-stripe"]].map((names) => ({ parts: names.map((name) => `elec-mains-${to}-${name}`), seconds }))
 const MAINS: Stage[] = [
-  { camera: [0.15, 0.8, 1], focus: mains("t2", 0).flatMap(partsOf), span: 0.05, wires: [{ parts: ["elec-mains-cable"], seconds: 1.2 }, ...mains("t2", 1.1)] },
+  // From a bit further out, to see the cable come in through the slot.
+  { camera: [0.05, 0.45, 1], focus: [BACK], span: 0.05, wires: [{ parts: ["elec-mains-cable"], seconds: 1.8 }] },
+  { camera: [0.15, 0.8, 1], focus: mains("t2", 0).flatMap(partsOf), span: 0.05, wires: mains("t2", 1.1) },
   { camera: [0.15, 0.75, 1], span: 0.08, wires: mains("t1", 1.6) },
   { camera: [-0.45, 0.9, 1], span: 0.08, wires: mains("t3", 2) },
 ]
@@ -576,7 +580,7 @@ const LIGHT_VIEW = { camera: [0.05, 0.12, 1] as Direction, focus: [...LIGHTS.sli
 const POWER_ON: StepMotion = {
   seconds: 23,
   views: [
-    { at: 0, glide: 0, camera: [0.15, 0.8, 1], focus: MAINS[1].wires.flatMap(partsOf), span: 0.08 },
+    { at: 0, glide: 0, camera: [0.15, 0.8, 1], focus: MAINS[2].wires.flatMap(partsOf), span: 0.08 },
     { at: 4.2, glide: 1.4, camera: [0.1, 1, 0.8], focus: ["elec-24v-plus", "elec-24v-minus"], span: 0.06 },
     { at: 8.2, glide: 1.4, camera: [-0.3, 0.4, 1], focus: MOTOR_CABLES[3].wires.flatMap(partsOf), span: 0.06 },
     { at: 12.2, glide: 1.4, camera: [0.3, 0.4, 1], focus: MOTOR_CABLES[1].wires.flatMap(partsOf), span: 0.06 },
@@ -670,6 +674,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
   const others = earlier.filter((name) => !BOX.includes(name))
   const wiring = (step: Omit<ManualStep, "hides" | "camera" | "focus">): ManualStep => ({
     hides: others,
+    glass: [BACK],
     camera: FRONT,
     focus: BOX,
     ...step,
@@ -987,17 +992,20 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     },
     wiring({
       title: "Wire the mains to the power supplies",
-      adds: wiresOf(MAINS),
+      adds: [BACK, ...wiresOf(MAINS)],
       motion: drawWires(MAINS),
       diagram: MAINS_DIAGRAM,
       labels: SUPPLY_LABELS.slice(0, 3),
       parts: [
+        { name: "Back", quantity: 1, note: "3D printed, the panel with two slots" },
         { name: "Mains cable with plug", quantity: 1, note: "3 wires: L, N and PE" },
         { name: "Set of mains wires, L, N and PE", quantity: 2, note: "T2 to T1, and T1 to T3" },
       ],
       instructions: [
         "Be sure that the 115/230 V switches of T1 and T2 were set to the voltage of your mains before they went in. If you are not, take them out and look.",
         "Find the terminals. T1 and T2, seen from the front: L, N and earth from the right. T3, seen from its terminals: L, N and earth from the left. Go by what is printed on yours.",
+        "Take Back, the panel with the two slots. Everything from outside comes in through them: the mains, the sensors and drive B's cables through the big one, and drive A's motor and encoder cables through the small one.",
+        "Push the mains cable through the right end of the big slot, from the outside, before you connect it. It is shown see-through from here on, so you can see what is behind it.",
         "Connect the mains cable to T2: L to L, N to N, and PE, the green and yellow wire, to the earth terminal.",
         "Go on from T2 to T1 with three more wires: L to L, N to N and earth to earth.",
         "Go on from T1 to T3 in the same way.",
@@ -1080,7 +1088,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { name: "Shelf sensor, the same kind", quantity: 1, note: "optional, not needed with closed-loop steppers" },
       ],
       instructions: [
-        "Bring the sensor cables in at the front of the box, beside the mains cable.",
+        "Bring the sensor cables in through the big slot of Back, at its left end: the shelf sensor's beside drive B's cables, the home sensor's furthest to the left.",
         "Both sensors: brown to + of T3 (24 V), blue to − of T3.",
         "Black of the shelf sensor to IN1 of the opto module, and black of the home sensor to IN2.",
         "Both G terminals on the input side of the opto module to − of T3.",
@@ -1113,7 +1121,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { name: "Encoder cable, 6 wires", quantity: 2, note: "one for each motor" },
       ],
       instructions: [
-        "Bring the cables in at the front of the box, beside the mains cable. Mark them A and B at both ends.",
+        "Bring the cables in through Back. Those of drive A go through the small slot, the motor cable to the left of the encoder cable. Those of drive B go through the big slot, between the mains cable and the sensor cables. Mark them A and B at both ends.",
         "Motor cable, to the terminals above AC: black to A+, green to A−, red to B+ and blue to B−.",
         "Encoder cable, to the six terminals above those: yellow to EB+, green to EB−, black to EA+, blue to EA−, red to VCC and white to EGND.",
         "Do the same on the other drive. Both cables from motor A go to drive A, and both from motor B to drive B.",
@@ -1126,6 +1134,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       title: "Check everything once more and switch on the power",
       shows: LIGHTS,
       hides: others,
+      glass: [BACK],
       motion: POWER_ON,
       ...LIGHT_VIEW,
       labels: [
@@ -1154,6 +1163,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       title: "Test the home sensor with a piece of aluminium foil",
       shows: [...LIGHTS, ...SENSOR_BODY, FOIL, "elec-light-sensor", "elec-in2-dark"],
       hides: others,
+      glass: [BACK],
       motion: SENSOR_TEST,
       ...SENSOR_TEST_VIEW,
       labels: [

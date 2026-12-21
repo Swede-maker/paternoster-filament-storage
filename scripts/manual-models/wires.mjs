@@ -27,9 +27,13 @@ const add = (name, color, radius, points, more) => WIRES.push({ name, color: COL
 /** The black housings on the pins of the ESP32 and the Pi: the middle of the pin's top. */
 export const HOUSINGS = []
 
+// Everything from outside comes in through the two slots of the back panel (Back.step), 8 mm high: the big one on the left
+// for the mains, the sensors and drive B, the small one on the right for drive A. Seen from the front, the cables lie in
+// the same order in a slot as where they go, so none has to cross another.
+const SLOT = { z: 22, outer: -156, inner: -149.5 }
 // Mains, 230 V. T3's L, N and earth are its three terminals at the back.
 const IN = -126.5
-add("elec-mains-cable", "cable", 4, [[-15.1, -250, -9], [-15.1, -168, -9]])
+add("elec-mains-cable", "cable", 4, [[-72, -250, SLOT.z], [-72, -145, SLOT.z], [-20, -145, SLOT.z]])
 const CORES = [
   { name: "l", color: "live", t2: -3.85, t1: 116.15, t3: -35.7 },
   { name: "n", color: "neutral", t2: -13.4, t1: 106.6, t3: -45.2 },
@@ -42,7 +46,7 @@ CORES.forEach(({ name, color, t2, t1, t3 }, i) => {
   const above = -121 - i * 3.4
   const left = -22 + i * 4
   const stripe = { stripe: name === "pe" }
-  add(`elec-mains-t2-${name}`, color, 1.4, [[-13.1 - i * 2, -170, -9], [-13.1 - i * 2, -164, -9], [t2 - side, -152, 1], [t2 - side, IN, 1]], stripe)
+  add(`elec-mains-t2-${name}`, color, 1.4, [[-20, -145, SLOT.z], [-19 + i * 0.5, -144, SLOT.z], [t2 - side, -140, 18], [t2 - side, -140, 1], [t2 - side, IN, 1]], stripe)
   // Along the edge in front of the supplies, and up over the other two to its terminal.
   add(`elec-mains-t1-${name}`, color, 1.4, [[t2 + side, IN, 1], [t2 + side, lane, 1], [t2 + side, lane, -13.4], [t1 - side, lane, -13.4], [t1 - side, lane, 1], [t1 - side, IN, 1]], stripe)
   // Over the terminals of T1 and the sides of T1 and T2, in front of T3, and over the beams along its left side.
@@ -133,17 +137,18 @@ for (const { name, color, pi, lane, depth, esp, over } of UART) {
   if (pi !== 6) housing(`${name}-pin-esp`, esp, ESP_TOP)
 }
 
-// The sensors: their cables come in from the front, to the left of the mains cable, and over the edge of T2.
+// The sensors: their cables come in through the big slot, to the left of the mains cable, and over the edge of T2.
 // The terminals of the opto module, from the back: IN1, G, IN2, G, and V1, G, V2, G.
 const OPTO = { in: -5.5, out: 22.6, z: 139.5 }
 const SENSORS = [
   // The shelf sensor's signal goes over the ground wire of the opto module, to the terminal furthest back.
-  { name: "shelf", color: "pulse", x: -30, y: -26.3, top: 143, plus: -93.6, minus: -64.4 },
-  { name: "home", color: "direction", x: -38, y: -35.7, top: OPTO.z, plus: -91.8, minus: -62.6 },
+  { name: "shelf", color: "pulse", x: -30, y: -26.3, top: 143, plus: -93.6, minus: -64.4, slot: -92, lane: -138, over: 30 },
+  { name: "home", color: "direction", x: -38, y: -35.7, top: OPTO.z, plus: -91.8, minus: -62.6, slot: -98.5, lane: -133, over: 36 },
 ]
-for (const { name, color, x, y, top, plus, minus } of SENSORS) {
+for (const { name, color, x, y, top, plus, minus, slot, lane, over } of SENSORS) {
   const [signal, brown, blue] = [x + 2.5, x, x - 2.5]
-  add(`elec-sensor-${name}-cable`, "cable", 2.2, [[x, -250, -9], [x, -140, -9], [x, -140, 19.5], [x, -108, 19.5]])
+  // In through the slot, then over the mains cable, each at a height of its own, to the right.
+  add(`elec-sensor-${name}-cable`, "cable", 2.2, [[slot, -250, SLOT.z], [slot, lane, SLOT.z], [slot, lane, over], [x, lane, over], [x, lane, 19.5], [x, -108, 19.5]])
   add(`elec-sensor-${name}-signal`, color, THIN, [[x + 0.9, -109, 19.5], [signal, -99, 19.5], [signal, -99, 50], [signal, -50, top], [signal, y, top], ...(top === OPTO.z ? [] : [[signal, y, OPTO.z]]), [OPTO.in, y, OPTO.z]])
   add(`elec-sensor-${name}-plus`, "plus", THIN, [[brown, -109, 19.5], [brown, plus, 19.5], [brown, plus, T3.z], [T3.x, plus, T3.z]])
   // Under the 24 V wires to T4.
@@ -159,8 +164,8 @@ add("elec-opto-ground-out-jumper", "minus", THIN, across(OPTO.out, 29.5, -39, -3
 housing("elec-opto-v1-pin", espRight("D4"), ESP_TOP)
 housing("elec-opto-v2-pin", espLeft("D13"), ESP_TOP)
 
-// The motors and their encoders. The cables come in at the front, those of drive B to the left of the sensors' and those
-// of drive A to the right of the mains cable, go along the front edge, and up over T4 and T3 to the outer side of the drive.
+// The motors and their encoders. The cables of drive B come in through the big slot, between the mains and the sensors,
+// and those of drive A through the small slot. They go over T4 and T3 to the outer side of the drive.
 const MOTOR = [
   { pin: "A+", z: 88.5, color: "black" },
   { pin: "A-", z: 83.5, color: "green" },
@@ -177,21 +182,22 @@ const ENCODER = [
 ]
 Object.assign(COLORS, { black: COLORS.minus, green: COLORS.alarm, red: COLORS.plus, blue: COLORS.neutral, yellow: [0.95, 0.8, 0.1], white: [0.93, 0.93, 0.93] })
 const DRIVES = [
-  { drive: "a", motor: { from: 5, up: 82 }, encoder: { from: 12.5, up: 90 }, edge: 23, over: 60.5, shift: 0 },
-  { drive: "b", motor: { from: -46, up: -78 }, encoder: { from: -53.5, up: -86 }, edge: 18.8, over: 50, shift: B },
+  { drive: "a", motor: { slot: 60, lane: -139, up: 82 }, encoder: { slot: 70, lane: -145, up: 90 }, edge: 23, over: 60.5, shift: 0 },
+  { drive: "b", motor: { slot: -79.5, lane: -140, up: -79.5 }, encoder: { slot: -86, lane: -140, up: -86 }, edge: 18.8, over: 50, shift: B },
 ]
 for (const { drive, motor, encoder, edge, over, shift } of DRIVES) {
   // In front of T3 for drive A, in front of T4 for drive B.
   const rise = drive === "a" ? -121 : -97
-  const bring = (name, radius, { from, up }, front, top) =>
-    add(name, "cable", radius, [[from, -250, -8.5], [from, front, -8.5], [up, front, -8.5], [up, front, edge], [up, rise, edge], [up, rise, over], [up, -45, over], [up, -45, top]])
+  // Drive A's go to the right on the inside, the encoder's nearer the panel so that the motor's can pass behind it.
+  const bring = (name, radius, { slot, lane, up }, top) =>
+    add(name, "cable", radius, [[slot, -250, SLOT.z], [slot, lane, SLOT.z], ...(slot === up ? [] : [[up, lane, SLOT.z]]), [up, lane + 10, edge], [up, rise, edge], [up, rise, over], [up, -45, over], [up, -45, top]])
   const spread = (cores, name, radius, up, x, top, depth, step) =>
     cores.forEach(({ z, color }, i) => {
       const y = depth + i * step
       add(`${name}-${i + 1}`, color, radius, [[up, -45, top - 1], [up, y, top + 4], [up, y, z], [x, y, z], [x, -15, z]])
     })
-  bring(`elec-motor-${drive}-cable`, 3, motor, -140, over + 7)
+  bring(`elec-motor-${drive}-cable`, 3, motor, over + 7)
   spread(MOTOR, `elec-motor-${drive}`, 1.2, motor.up, AC.x + shift, over + 7, -49, 2.6)
-  bring(`elec-encoder-${drive}-cable`, 2.4, encoder, -146.5, 84)
+  bring(`elec-encoder-${drive}-cable`, 2.4, encoder, 84)
   spread(ENCODER, `elec-encoder-${drive}`, THIN, encoder.up, SIGNAL.x + shift, 84, -49.5, 1.8)
 }

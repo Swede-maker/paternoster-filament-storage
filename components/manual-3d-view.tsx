@@ -409,6 +409,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         const at = mountedIn.get(name)
         const isNew = at === stepIndex
         const glass = seeThrough && shell.has(name)
+        // A panel in front of the work: its edges stay clear, so it is still seen where it is.
+        const pane = !glass && current.glass?.includes(name) === true
         const here = (at !== undefined && at <= stepIndex) || current.shows?.includes(name) === true
         part.mesh.visible = here && !current.hides?.includes(name) && inModel(name)
         part.mesh.position.copy(part.place)
@@ -420,12 +422,12 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         // The cabinet is the starting point, not a part to look for, and an
         // animation already shows what is new.
         if (isNew && !shell.has(name) && !current.motion) m.color.lerp(NEW_PART, 0.65)
-        m.transparent = glass
-        m.opacity = glass ? 0.12 : 1
+        m.transparent = glass || pane
+        m.opacity = glass ? 0.12 : pane ? 0.3 : 1
         // Glass must not hide what is drawn behind it.
-        m.depthWrite = !glass
+        m.depthWrite = !glass && !pane
         m.needsUpdate = true
-        part.lines.material.opacity = glass ? 0.25 : 1
+        part.lines.material.opacity = glass ? 0.25 : pane ? 0.9 : 1
         if (isNew && current.from) moving.push(part)
       }
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
