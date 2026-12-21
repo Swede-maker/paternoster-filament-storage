@@ -296,6 +296,13 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
     steered = true
   })
 
+  /** Shows the first part of a wire: its triangles are in order along it. */
+  const grow = ({ mesh, lines }: Part, drawn: number) => {
+    const all = mesh.geometry.index?.count ?? 0
+    mesh.geometry.setDrawRange(0, drawn >= 1 ? Infinity : Math.floor((all * drawn) / 3) * 3)
+    lines.visible = drawn >= 1
+  }
+
   const run = (step: number, motion: StepMotion, start: number, resumed: boolean, bend?: ManualStep["bend"]) => {
     const bent = [...parts.values()].filter((part) => !part.place.equals(part.home) || part.turn.w !== 1)
     playing = { step, start }
@@ -325,6 +332,13 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         for (const { part, from, to } of motion.reveals) {
           const shown = parts.get(part)
           if (shown) shown.mesh.visible = time >= from && time < (to ?? Infinity)
+        }
+      }
+      for (const { parts: names, from, to } of motion.grows ?? []) {
+        const drawn = done ? 1 : THREE.MathUtils.clamp((time - from) / (to - from), 0, 1)
+        for (const name of names) {
+          const part = parts.get(name)
+          if (part) grow(part, drawn)
         }
       }
       for (const { parts: names, keys, spinAxis } of motion.tracks) {
@@ -367,6 +381,14 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       }
       const motion = typeof current.motion === "function" ? current.motion(shelves) : current.motion
       cancelAnimationFrame(frame)
+      // Wires that were being drawn when the step was left.
+      for (const step of manual.steps) {
+        if (typeof step.motion !== "object") continue
+        for (const name of step.motion.grows?.flatMap((g) => g.parts) ?? []) {
+          const part = parts.get(name)
+          if (part) grow(part, 1)
+        }
+      }
       // Changing how the cabinet looks must not stop what is playing.
       const resumeAt = play === null && playing?.step === stepIndex ? performance.now() - playing.start : null
       playing = null
