@@ -27,7 +27,7 @@ const WAGO = "elec-wago"
 const INSERT_AT: [right: number, front: number][] = [[0, 0], [0.0264, -0.0073], [0.0264, -0.0493], [0, -0.0567], [0.0806, -0.0607], [0.2031, 0.0243]]
 const INSERTS = INSERT_AT.map((_, i) => `elec-insert-${i + 1}`)
 /** The same for the screws under the 60 V supplies: four for T1, then four for T2. */
-const SCREW_AT: [right: number, front: number][] = [0, 0.12].flatMap((x): [number, number][] => [[x, 0], [x + 0.051, 0], [x + 0.051, -0.1498], [x, -0.1498]])
+const SCREW_AT: [right: number, front: number][] = [0, -0.12].flatMap((x): [number, number][] => [[x, 0], [x + 0.051, 0], [x + 0.051, -0.1498], [x, -0.1498]])
 const screw = (i: number) => [`elec-screw-${i + 1}`, `elec-screw-${i + 1}-cross`]
 const SCREWS = SCREW_AT.flatMap((_, i) => screw(i))
 /** An M3 screw in each heat insert: the first four hold T4, the last two T3. */
@@ -325,8 +325,8 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { name: "Screw for the 60 V power supply", quantity: 8, note: "four for each, in the box with the supply from StepperOnline" },
       ],
       instructions: [
-        "Slide T1 into the left side of the frame from the open front, under the beams, with its terminals towards you.",
-        "Slide T2 into the right side in the same way. T1 is for drive A and T2 for drive B.",
+        "Slide T1 into the right side of the frame from the open front, under the beams, with its terminals towards you.",
+        "Slide T2 into the left side in the same way. T1 is for drive A and T2 for drive B, so each supply sits on the same side as its drive.",
         "Tilt the frame so that you can reach underneath, and hold the supplies so that they do not slide out.",
         "Line up the four holes under each supply with the holes in the frame.",
         "Screw each supply on from underneath with the four screws that came with it. Put all four in loosely first, then tighten them.",
