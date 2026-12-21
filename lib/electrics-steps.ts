@@ -57,7 +57,11 @@ const BOARD_SCREWS = TIERS.flatMap((tier) => withSockets(tier.screws))
 const whole = (tier: Tier) => [tier.holder, ...tier.boards, ...tier.inserts, ...withSockets(tier.screws)]
 /** The frames round the places on the opto module's holder that are not used. */
 const EXTRA_PLACES = [1, 2, 3].map((i) => `elec-opto-extra-${i}`)
-const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...M4_SCREWS, ...NUTS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...RACK_INSERTS, ...HOLDERS, ...BOARDS, ...HOLDER_INSERTS, ...BOARD_SCREWS, WAGO]
+/** The WAGO holder's two heat inserts, in the back of the frame, and the screws from the front. */
+const WAGO_AT: Direction[] = [[0, 0, 0], [-0.038, 0, 0]]
+const WAGO_INSERTS = ["elec-wago-insert-1", "elec-wago-insert-2"]
+const WAGO_SCREWS = ["elec-wago-screw-1", "elec-wago-screw-2"]
+const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...M4_SCREWS, ...NUTS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...RACK_INSERTS, ...HOLDERS, ...BOARDS, ...HOLDER_INSERTS, ...BOARD_SCREWS, WAGO, ...WAGO_INSERTS, ...withSockets(WAGO_SCREWS)]
 
 /** From the front, where the terminals of the drives and the supplies are, a little from the right and above. */
 const FRONT: Direction = [0.55, 0.75, 1]
@@ -143,32 +147,41 @@ const ON_THE_TABLE: ManualStep["bend"] = {
 }
 
 const EACH_BOARD_SCREW = 1.5
-/** The four screws of a board, one at a time, and the key that turns them. */
-const fastenTracks = (tier: Tier, key: string, begin: number, seconds: number): StepMotion["tracks"] => [
-  ...tier.screws.map((name, i) => {
-    const start = begin + i * EACH_BOARD_SCREW
-    const keys: MotionKey[] = [
-      { at: start, offset: [0, 0.035, 0] },
-      { at: start + 0.4, offset: [0, 0.004, 0] },
-      { at: start + 0.5, offset: [0, 0.004, 0] },
-      { at: start + 1.3, offset: [0, 0, 0], spin: -4 },
-      { at: seconds, offset: [0, 0, 0], spin: -4 },
-    ]
-    return { parts: withSockets([name]), spinAxis: "y" as const, keys }
-  }),
-  {
-    parts: [key],
-    spinAxis: "y",
-    keys: tier.at.flatMap(([x, , z], i): MotionKey[] => {
+/** Some screws, one at a time, and the key that turns them. They come from above, or else from the front. */
+const fastenTracks = (
+  { screws, at }: Pick<Tier, "screws" | "at">,
+  key: string,
+  begin: number,
+  seconds: number,
+  spinAxis: "y" | "z" = "y",
+): StepMotion["tracks"] => {
+  const off = (distance: number, [x, y, z]: Direction = [0, 0, 0]): Direction => (spinAxis === "y" ? [x, y + distance, z] : [x, y, z + distance])
+  return [
+    ...screws.map((name, i) => {
       const start = begin + i * EACH_BOARD_SCREW
-      return [
-        { at: start + 0.1, offset: [x, 0.05, z], spin: i * -4 },
-        { at: start + 0.5, offset: [x, 0.004, z], spin: i * -4 },
-        { at: start + 1.3, offset: [x, 0, z], spin: i * -4 - 4 },
+      const keys: MotionKey[] = [
+        { at: start, offset: off(0.035) },
+        { at: start + 0.4, offset: off(0.004) },
+        { at: start + 0.5, offset: off(0.004) },
+        { at: start + 1.3, offset: [0, 0, 0], spin: -4 },
+        { at: seconds, offset: [0, 0, 0], spin: -4 },
       ]
+      return { parts: withSockets([name]), spinAxis, keys }
     }),
-  },
-]
+    {
+      parts: [key],
+      spinAxis,
+      keys: at.flatMap((place, i): MotionKey[] => {
+        const start = begin + i * EACH_BOARD_SCREW
+        return [
+          { at: start + 0.1, offset: off(0.05, place), spin: i * -4 },
+          { at: start + 0.5, offset: off(0.004, place), spin: i * -4 },
+          { at: start + 1.3, offset: off(0, place), spin: i * -4 - 4 },
+        ]
+      }),
+    },
+  ]
+}
 /** From behind and above, where the USB ports are. */
 const PORTS: Direction = [0.8, 0.9, -0.9]
 /** A board is put on its holder and screwed on. */
@@ -256,13 +269,39 @@ const LOWER_RACK: StepMotion = {
   views: [{ at: 0, glide: 0, camera: FRONT, focus: BOX }],
   tracks: [
     {
-      parts: [RACK, ...RACK_INSERTS, ...TIERS.flatMap(whole), WAGO],
+      parts: [RACK, ...RACK_INSERTS, ...TIERS.flatMap(whole)],
       keys: [
         { at: 0.4, offset: [0, 0.18, 0] },
         { at: 2, offset: [0, 0, 0] },
         { at: 2.4, offset: [0, 0, 0] },
       ],
     },
+  ],
+  reveals: [],
+}
+
+const WAGO_COMES = 6.2
+const WAGO_SCREWED = WAGO_COMES + 2 + WAGO_SCREWS.length * EACH_BOARD_SCREW
+const WAGO_DONE = WAGO_SCREWED + 1.8
+/** Two inserts into the back of the frame, and then the holder and its screws from the front. */
+const MOUNT_WAGO: StepMotion = {
+  seconds: WAGO_DONE,
+  views: [
+    { at: 0, glide: 0, camera: [0.6, 0.5, -1], focus: WAGO_INSERTS, span: 0.075 },
+    { at: WAGO_COMES, glide: 1.3, camera: [0.12, 0.6, 1], focus: [WAGO], span: 0.06 },
+    { at: WAGO_DONE - 0.1, glide: 1.3, camera: FRONT, focus: BOX },
+  ],
+  tracks: [
+    ...meltTracks(WAGO_INSERTS, "elec-wago-iron", WAGO_AT, [0, 0, -1], 0.3, WAGO_DONE),
+    {
+      parts: [WAGO],
+      keys: [
+        { at: WAGO_COMES, offset: [0, 0.03, 0.08] },
+        { at: WAGO_COMES + 1.6, offset: [0, 0, 0] },
+        { at: WAGO_DONE, offset: [0, 0, 0] },
+      ],
+    },
+    ...fastenTracks({ screws: WAGO_SCREWS, at: WAGO_AT }, "elec-wago-key", WAGO_COMES + 2, WAGO_DONE, "z"),
   ],
   reveals: [],
 }
@@ -450,7 +489,9 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "Raspberry Pi 5", quantity: 1 },
   { name: "ESP32 DevKit, 30 pins, USB-C", quantity: 1 },
   { name: "Optocoupler module, PC817, 2 channels", quantity: 1, note: "for the two sensors" },
-  { name: "WAGO connectors", quantity: 1, note: "on top of the PCB rack" },
+  { name: "WAGO holder", quantity: 1, note: "optional, for WAGO connectors above the PCB rack" },
+  { name: "Heat insert, M3 x 5 x 4 mm, for the WAGO holder", quantity: WAGO_INSERTS.length, note: "optional" },
+  { name: "Socket head screw, M3 x 14 or M3 x 16 mm", quantity: WAGO_SCREWS.length, note: "optional, for the WAGO holder" },
   { name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N, one for the shelves and one for home" },
   { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
   { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length + RACK_INSERTS.length + HOLDER_INSERTS.length, note: "the kind used in Voron printers: 6 for Frame-Electronic, 4 for PCB-Rack and 12 for the holders of the boards" },
@@ -681,16 +722,33 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     },
     {
       title: "Mount the rack in the frame",
-      adds: [WAGO],
       motion: LOWER_RACK,
       hides: others,
       camera: FRONT,
       focus: BOX,
-      parts: [{ name: "WAGO connectors", quantity: 1 }],
       instructions: [
-        "Put the WAGO connectors on top of the rack.",
         "Stand the rack in the middle of the frame, between the two drives, and screw it on from the back of the frame with M3 screws into the four heat inserts.",
       ],
+    },
+    {
+      title: "OPTIONAL: Mount the WAGO holder",
+      adds: [WAGO, ...WAGO_INSERTS, ...withSockets(WAGO_SCREWS)],
+      motion: MOUNT_WAGO,
+      hides: others,
+      camera: FRONT,
+      focus: BOX,
+      parts: [
+        { name: "WAGO holder", quantity: 1, note: "optional" },
+        { name: "Heat insert, M3 x 5 x 4 mm", quantity: WAGO_INSERTS.length, note: "the kind used in Voron printers" },
+        { name: "Socket head screw, M3 x 14 or M3 x 16 mm", quantity: WAGO_SCREWS.length },
+      ],
+      instructions: [
+        "This step is optional. The holder gives WAGO connectors a place above the rack. Skip it if you do not need it.",
+        "Melt two heat inserts into the two holes at the top of the frame, from the back, until they are flush with the plastic. Let them cool.",
+        "Put the WAGO holder against the frame from the front, over the two holes.",
+        "Screw it on from the front with two M3 x 14 or M3 x 16 mm screws and a 2.5 mm hex key. A 16 mm screw sticks out about 1 mm at the back.",
+      ],
+      warning: "The iron and the inserts are hot. Keep the iron away from the wires and boards, and do not touch the inserts until they have cooled.",
     },
     wiring({
       title: "Wire the mains to the power supplies",
