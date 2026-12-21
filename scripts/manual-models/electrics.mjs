@@ -180,12 +180,13 @@ const upright = (name, color, triangles, at) => {
 }
 const again = (name, of, at) => ({ name, copyOf: of, origin: toModel(at) })
 
+const IRON = turned([[0, 0], [0, 1.6], [9, 3], [45, 3], [45, 6.5], [62, 6.5], [62, 11], [190, 11], [196, 0]], 24)
 // M3 x 5 x 4 mm heat inserts, flush with the top of the beams. lib/electrics-steps.ts has the same places for the iron.
 const INSERTS = [[-84.5, -86.3], [-58.1, -79], [-58.1, -37], [-84.5, -29.6], [-3.9, -25.6], [118.6, -110.6]].map(([x, y]) => [x, y, 26])
 parts.push(
   upright("elec-insert-1", [0.86, 0.66, 0.24], collar(-4, 0, 1.5, 2.5, 16), INSERTS[0]),
   ...INSERTS.slice(1).map((at, i) => again(`elec-insert-${i + 2}`, "elec-insert-1", at)),
-  upright("elec-iron", [0.85, 0.2, 0.18], turned([[0, 0], [0, 1.6], [9, 3], [45, 3], [45, 6.5], [62, 6.5], [62, 11], [190, 11], [196, 0]], 24), INSERTS[0]),
+  upright("elec-iron", [0.85, 0.2, 0.18], IRON, INSERTS[0]),
 )
 
 // The screws of the 60 V supplies go up through the bottom of the frame: 1 to 4 in T1, 5 to 8 in T2.
@@ -226,6 +227,14 @@ parts.push(
   toBack("elec-nut-1", [0.86, 0.87, 0.89], collar(0, 3.2, 2, 4.04, 6), NUTS[0]),
   ...NUTS.slice(1).map((at, i) => again(`elec-nut-${i + 2}`, "elec-nut-1", at)),
   toBack("elec-hex-key-3", [0.94, 0.45, 0.1], [...turned([[-78, 0], [-78, 1.7], [-2, 1.7], [-2, 0]], 6), ...box([-78, 0, -1.5], [-75, 24, 1.5])], M4[0]),
+)
+
+// The same inserts in the back of the PCB rack, where the screws through the back of the frame go in.
+const RACK_INSERTS = [[47.62, 22.71], [-30.58, 22.71], [-27.48, 126.74], [44.53, 110.23]].map(([x, z]) => [x, 82.9, z])
+parts.push(
+  toBack("elec-rack-insert-1", [0.86, 0.66, 0.24], collar(-4, 0, 1.5, 2.5, 16), RACK_INSERTS[0]),
+  ...RACK_INSERTS.slice(1).map((at, i) => again(`elec-rack-insert-${i + 2}`, "elec-rack-insert-1", at)),
+  toBack("elec-rack-iron", [0.85, 0.2, 0.18], IRON, RACK_INSERTS[0]),
 )
 
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
