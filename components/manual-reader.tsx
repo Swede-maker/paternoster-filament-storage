@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ListChecks, RotateCcw, TriangleAlert, Wrench } from "lucide-react"
+import { ChevronLeft, ChevronRight, ListChecks, RotateCcw, Info, TriangleAlert, Wrench } from "lucide-react"
 import { ASSEMBLY_MANUALS, type AssemblyManual, type ManualItem, type ManualSize } from "@/lib/assembly-manuals"
 import { DEFAULT_HOLE_SAW, HOLE_SAWS } from "@/lib/hole-guide"
 import { cn } from "@/lib/utils"
@@ -120,6 +120,12 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
           {step ? (
             <>
               <h2 className="text-xl font-semibold text-pretty">{step.title}</h2>
+              {step.info && (
+                <p className="flex items-start gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-sm text-pretty">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  {step.info}
+                </p>
+              )}
               {step.warning && (
                 <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-pretty">
                   <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />

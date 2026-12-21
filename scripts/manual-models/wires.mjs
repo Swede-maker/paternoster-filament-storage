@@ -133,17 +133,21 @@ for (const { name, color, pi, lane, depth, esp, over } of UART) {
   if (pi !== 6) housing(`${name}-pin-esp`, esp, ESP_TOP)
 }
 
-// The sensors: their cables come in from above. The terminals of the opto module, from the back: IN1, G, IN2, G, and V1, G, V2, G.
+// The sensors: their cables come in from the front, to the left of the mains cable, and over the edge of T2.
+// The terminals of the opto module, from the back: IN1, G, IN2, G, and V1, G, V2, G.
 const OPTO = { in: -5.5, out: 22.6, z: 139.5 }
 const SENSORS = [
-  { name: "shelf", color: "pulse", y: -26.3, brown: -27, blue: -31, plus: -93.6, minus: -62.6 },
-  { name: "home", color: "direction", y: -35.7, brown: -25, blue: -29, plus: -91.8, minus: -64.4 },
+  // The shelf sensor's signal goes over the ground wire of the opto module, to the terminal furthest back.
+  { name: "shelf", color: "pulse", x: -30, y: -26.3, top: 143, plus: -93.6, minus: -64.4 },
+  { name: "home", color: "direction", x: -38, y: -35.7, top: OPTO.z, plus: -91.8, minus: -62.6 },
 ]
-for (const { name, color, y, brown, blue, plus, minus } of SENSORS) {
-  add(`elec-sensor-${name}-cable`, "cable", 2.2, [[-20, y, 235], [-20, y, 168]])
-  add(`elec-sensor-${name}-signal`, color, THIN, [[-19.2, y, 169], [-19.2, y, OPTO.z], [OPTO.in, y, OPTO.z]])
-  add(`elec-sensor-${name}-plus`, "plus", THIN, [[-20.8, y + 0.7, 169], [-20.8, y + 0.7, 164], [brown, y - 1.7, 150], [brown, plus + 5, 58], [brown, plus, T3.z], [T3.x, plus, T3.z]])
-  add(`elec-sensor-${name}-minus`, "minus", THIN, [[-20.8, y - 0.7, 169], [-20.8, y - 0.7, 164], [blue, y - 1.7, 150], [blue, minus + 4, 58], [blue, minus, T3.z], [T3.x, minus, T3.z]])
+for (const { name, color, x, y, top, plus, minus } of SENSORS) {
+  const [signal, brown, blue] = [x + 2.5, x, x - 2.5]
+  add(`elec-sensor-${name}-cable`, "cable", 2.2, [[x, -250, -9], [x, -140, -9], [x, -140, 19.5], [x, -108, 19.5]])
+  add(`elec-sensor-${name}-signal`, color, THIN, [[x + 0.9, -109, 19.5], [signal, -99, 19.5], [signal, -99, 50], [signal, -50, top], [signal, y, top], ...(top === OPTO.z ? [] : [[signal, y, OPTO.z]]), [OPTO.in, y, OPTO.z]])
+  add(`elec-sensor-${name}-plus`, "plus", THIN, [[brown, -109, 19.5], [brown, plus, 19.5], [brown, plus, T3.z], [T3.x, plus, T3.z]])
+  // Under the 24 V wires to T4.
+  add(`elec-sensor-${name}-minus`, "minus", THIN, [[x - 0.9, -109, 19.5], [blue, -99, 19.5], [blue, -90, 33], [blue, minus, 33], [-27, minus, 33], [-27, minus, T3.z], [T3.x, minus, T3.z]])
 }
 const across = (x, out, from, to) => [[x, from, OPTO.z], [out, from, OPTO.z], [out, from, 143.5], [out, to, 143.5], [out, to, OPTO.z], [x, to, OPTO.z]]
 add("elec-opto-ground-in", "minus", THIN, [[OPTO.in, -30.1, OPTO.z], [-15, -30.1, OPTO.z], [-19, -30.1, 136], [-33, -30.1, 136], [-33, -62, 58], [-33, -66.2, T3.z], [T3.x, -66.2, T3.z]])
