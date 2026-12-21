@@ -316,6 +316,19 @@ parts.push(
   upright("elec-drill-bit", [0.94, 0.45, 0.1], [...turned([[0, 0], [0.9, 1.5], [36, 1.5], [36, 0]], 12), ...turned([[36, 0], [36, 5], [44, 9], [66, 9], [66, 0]], 6)], onPi[0]),
 )
 
+// The WAGO holder: inserts melted into the back of the frame, and M3 x 14 mm screws from the front, their heads sunk into the holder.
+const WAGO_HOLES = [[27.52, 170.52], [-10.48, 170.52]]
+const WAGO_HEADS = WAGO_HOLES.map(([x, z]) => [x, 77.9, z])
+parts.push(
+  ...WAGO_HOLES.map(([x, z], i) => again(`elec-wago-insert-${i + 1}`, "elec-rack-insert-1", [x, 92.9, z])),
+  again("elec-wago-iron", "elec-rack-iron", [WAGO_HOLES[0][0], 92.9, WAGO_HOLES[0][1]]),
+  toBack("elec-wago-screw-1", [0.2, 0.21, 0.23], [...turned([[-3, 0], [-3, 2.75], [0, 2.75], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 1.5], [14, 1.5], [14, 0]], 16)], WAGO_HEADS[0]),
+  toBack("elec-wago-screw-1-socket", [0.03, 0.03, 0.04], turned([[-3.05, 0], [-3.05, 1.45], [-2.5, 1.45], [-2.5, 0]], 6), WAGO_HEADS[0]),
+  again("elec-wago-screw-2", "elec-wago-screw-1", WAGO_HEADS[1]),
+  again("elec-wago-screw-2-socket", "elec-wago-screw-1-socket", WAGO_HEADS[1]),
+  toBack("elec-wago-key", [0.94, 0.45, 0.1], [...turned([[-70, 0], [-70, 1.4], [-1.2, 1.4], [-1.2, 0]], 6), ...box([-70, 0, -1.25], [-67.5, 24, 1.25])], WAGO_HEADS[0]),
+)
+
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
 const { bytes } = writeGlb(output, parts)
 console.log(`${output}: ${parts.length} parts, ${Math.round(bytes / 1024)} kB`)
