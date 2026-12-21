@@ -132,9 +132,9 @@ export const DRIVE_SIGNALS_DIAGRAM: WiringDiagram = {
   caption: "The signal terminals of drive A and drive B to the ESP32",
   width: 620,
   devices: [
-    { id: "a", label: "Drive A", sub: "CL86Y", x: 10, y: 10, w: 130, fill: DRIVE, pins: { right: DRIVE_SIGNALS } },
-    { id: "esp", label: "ESP32", sub: "DevKit, 30 pins", x: 245, y: 10, w: 130, fill: BOARD, pins: { left: ESP_A, right: ESP_B } },
-    { id: "b", label: "Drive B", sub: "CL86Y", x: 480, y: 10, w: 130, fill: DRIVE, pins: { left: DRIVE_SIGNALS } },
+    { id: "b", label: "Drive B", sub: "CL86Y", x: 10, y: 10, w: 130, fill: DRIVE, pins: { right: DRIVE_SIGNALS } },
+    { id: "esp", label: "ESP32", sub: "DevKit, 30 pins", x: 245, y: 10, w: 130, fill: BOARD, pins: { left: ESP_B, right: ESP_A } },
+    { id: "a", label: "Drive A", sub: "CL86Y", x: 480, y: 10, w: 130, fill: DRIVE, pins: { left: DRIVE_SIGNALS } },
   ],
   wires: DRIVE_SIGNALS.flatMap((pin, i): Wire[] => [
     { from: ["a", pin], to: ["esp", ESP_A[i]], color: SIGNAL_COLORS[i] },

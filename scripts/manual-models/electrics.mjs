@@ -128,7 +128,7 @@ const one = (start) => {
   if (!node) throw new Error(`no ${start} in ${input}`)
   return allMeshes(node)
 }
-/** Two of the same, the one at the smaller x first: that side is motor A's. */
+/** Two of the same, the one at the smaller x, the left one from the front, first. */
 const pair = (start) => {
   const nodes = byName(start).map(allMeshes)
   if (nodes.length !== 2) throw new Error(`expected two of ${start}, found ${nodes.length}`)
@@ -141,7 +141,7 @@ if (holders.length !== 3) throw new Error(`expected the ESP32, Pi and opto holde
 const [esp32Holder, piHolder, optoHolder] = holders
 
 const [supplyA, supplyB] = pair("LE-350-60")
-const [driveA, driveB] = pair("CL86Y")
+const [driveB, driveA] = pair("CL86Y")
 const parts = [
   part("elec-frame", colors.printed, one("Frame-Electronic")),
   part("elec-supply-60-a", colors.supply, supplyA, { cell: 1 }),
@@ -206,6 +206,26 @@ parts.push(
   upright("elec-m3-1-socket", [0.03, 0.03, 0.04], turned([[2.5, 0], [2.5, 1.45], [3.05, 1.45], [3.05, 0]], 6), M3[0]),
   ...M3.slice(1).flatMap((at, i) => [again(`elec-m3-${i + 2}`, "elec-m3-1", at), again(`elec-m3-${i + 2}-socket`, "elec-m3-1-socket", at)]),
   upright("elec-hex-key", [0.94, 0.45, 0.1], [...turned([[1.2, 0], [1.2, 1.4], [70, 1.4], [70, 0]], 6), ...box([67.5, -1.25, -1.25], [70, 24, 1.25])], M3[0]),
+)
+
+/** The same as upright, but drawn from the front of the box to its back. */
+const toBack = (name, color, triangles, at) => {
+  const origin = toModel(at)
+  const p = stlPart(name, color, triangles.map((t) => t.map(([x, y, z]) => [at[0] + z, at[1] + x, at[2] + y])), toModel)
+  return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
+}
+// M4 x 12 mm socket head screws and nuts for the drives: 1 and 2 below, left and right, then 3 and 4 on top.
+// The slots of a drive are open at the ends, so it comes down over the lower screws, which stay 1 mm out.
+const DRIVE_HOLES = [[-75.8, 41.2], [64.2, 41.2], [-75.8, 179.9], [64.2, 179.9]]
+const M4 = DRIVE_HOLES.map(([x, z], i) => [x, i < 2 ? 78.4 : 79.4, z])
+const NUTS = DRIVE_HOLES.map(([x, z]) => [x, 86.4, z])
+parts.push(
+  toBack("elec-m4-1", [0.2, 0.21, 0.23], [...turned([[-4, 0], [-4, 3.5], [0, 3.5], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 2], [12, 2], [12, 0]], 16)], M4[0]),
+  toBack("elec-m4-1-socket", [0.03, 0.03, 0.04], turned([[-4.05, 0], [-4.05, 1.73], [-3.5, 1.73], [-3.5, 0]], 6), M4[0]),
+  ...M4.slice(1).flatMap((at, i) => [again(`elec-m4-${i + 2}`, "elec-m4-1", at), again(`elec-m4-${i + 2}-socket`, "elec-m4-1-socket", at)]),
+  toBack("elec-nut-1", [0.86, 0.87, 0.89], collar(0, 3.2, 2, 4.04, 6), NUTS[0]),
+  ...NUTS.slice(1).map((at, i) => again(`elec-nut-${i + 2}`, "elec-nut-1", at)),
+  toBack("elec-hex-key-3", [0.94, 0.45, 0.1], [...turned([[-78, 0], [-78, 1.7], [-2, 1.7], [-2, 0]], 6), ...box([-78, 0, -1.5], [-75, 24, 1.5])], M4[0]),
 )
 
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
