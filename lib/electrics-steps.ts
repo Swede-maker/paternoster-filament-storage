@@ -39,46 +39,76 @@ const M4_SCREWS = [0, 1, 2, 3].flatMap(m4)
 const NUTS = [1, 2, 3, 4].map((i) => `elec-nut-${i}`)
 /** From the first M4 screw, in metres. The same places as in electrics.mjs; the upper ones are 1 mm further in. */
 const M4_AT: Direction[] = [[0, 0, 0], [0.14, 0, 0], [0, 0.1387, -0.001], [0.14, 0.1387, -0.001]]
-const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...M4_SCREWS, ...NUTS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...HOLDERS, ...BOARDS, WAGO]
+/** The heat inserts in the back of the rack, in metres from the first. The same places as in electrics.mjs. */
+const RACK_INSERT_AT: Direction[] = [[0, 0, 0], [-0.0782, 0, 0], [-0.0751, 0.10403, 0], [-0.00309, 0.08752, 0]]
+const RACK_INSERTS = RACK_INSERT_AT.map((_, i) => `elec-rack-insert-${i + 1}`)
+const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...M4_SCREWS, ...NUTS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...RACK_INSERTS, ...HOLDERS, ...BOARDS, WAGO]
 
 /** From the front, where the terminals of the drives and the supplies are, a little from the right and above. */
 const FRONT: Direction = [0.55, 0.75, 1]
-const FROM_ABOVE: Direction = [0, 0.18, 0]
+/** At the back of the rack, where its heat inserts are. */
+const BEHIND: Direction = [0.8, 0.5, -1]
 
 const PRESSES = 2
-const PRESSED = 1 + INSERTS.length * PRESSES
-/** Each insert is put on its hole, and the iron melts it in, one after the other. */
-const MELT_INSERTS: StepMotion = {
-  seconds: PRESSED + 1.5,
-  views: [
-    { at: 0, glide: 0, camera: [0.35, 0.8, 1], focus: INSERTS.slice(0, 4), span: 0.09 },
-    { at: 1 + 4 * PRESSES, glide: 0.9, camera: [0.35, 0.8, 1], focus: INSERTS, span: 0.15 },
-    { at: PRESSED + 1.4, glide: 1.2, camera: FRONT, focus: [FRAME] },
-  ],
-  tracks: [
-    ...INSERTS.map((part, i) => {
-      const start = 0.2 + i * PRESSES
-      const keys: MotionKey[] = [
-        { at: start, offset: [0, 0.035, 0] },
-        { at: start + 0.6, offset: [0, 0.0035, 0] },
-        { at: start + 1.3, offset: [0, 0.0035, 0] },
-        { at: start + 2.1, offset: [0, 0, 0] },
-        { at: PRESSED + 1.5, offset: [0, 0, 0] },
-      ]
-      return { parts: [part], keys }
-    }),
-    {
-      parts: ["elec-iron"],
-      keys: INSERT_AT.flatMap(([x, z], i): MotionKey[] => {
-        const start = 0.9 + i * PRESSES
-        return [
-          { at: start, offset: [x, 0.05, z] },
-          { at: start + 0.5, offset: [x, 0.0035, z] },
-          { at: start + 0.6, offset: [x, 0.0035, z] },
-          { at: start + 1.4, offset: [x, 0, z] },
-          { at: start + 1.7, offset: [x, 0.05, z] },
+const pressed = (inserts: string[]) => 1 + inserts.length * PRESSES
+/** Each insert is put on its hole, and the iron melts it in, one after the other. `out` points out of the holes. */
+const melt = (inserts: string[], iron: string, at: Direction[], out: Direction, views: StepMotion["views"]): StepMotion => {
+  const seconds = pressed(inserts) + 1.5
+  const off = (distance: number, [x, y, z]: Direction = [0, 0, 0]): Direction => [x + out[0] * distance, y + out[1] * distance, z + out[2] * distance]
+  return {
+    seconds,
+    views,
+    tracks: [
+      ...inserts.map((part, i) => {
+        const start = 0.2 + i * PRESSES
+        const keys: MotionKey[] = [
+          { at: start, offset: off(0.035) },
+          { at: start + 0.6, offset: off(0.0035) },
+          { at: start + 1.3, offset: off(0.0035) },
+          { at: start + 2.1, offset: off(0) },
+          { at: seconds, offset: off(0) },
         ]
+        return { parts: [part], keys }
       }),
+      {
+        parts: [iron],
+        keys: at.flatMap((place, i): MotionKey[] => {
+          const start = 0.9 + i * PRESSES
+          return [
+            { at: start, offset: off(0.05, place) },
+            { at: start + 0.5, offset: off(0.0035, place) },
+            { at: start + 0.6, offset: off(0.0035, place) },
+            { at: start + 1.4, offset: off(0, place) },
+            { at: start + 1.7, offset: off(0.05, place) },
+          ]
+        }),
+      },
+    ],
+    reveals: [],
+  }
+}
+
+const MELT_INSERTS = melt(INSERTS, "elec-iron", INSERT_AT.map(([x, z]): Direction => [x, 0, z]), [0, 1, 0], [
+  { at: 0, glide: 0, camera: [0.35, 0.8, 1], focus: INSERTS.slice(0, 4), span: 0.09 },
+  { at: 1 + 4 * PRESSES, glide: 0.9, camera: [0.35, 0.8, 1], focus: INSERTS, span: 0.15 },
+  { at: pressed(INSERTS) + 1.4, glide: 1.2, camera: FRONT, focus: [FRAME] },
+])
+const MELT_RACK_INSERTS = melt(RACK_INSERTS, "elec-rack-iron", RACK_INSERT_AT, [0, 0, -1], [
+  { at: 0, glide: 0, camera: BEHIND, focus: [RACK] },
+])
+
+/** The rack comes down into the frame with everything in it. */
+const LOWER_RACK: StepMotion = {
+  seconds: 2.4,
+  views: [{ at: 0, glide: 0, camera: FRONT, focus: BOX }],
+  tracks: [
+    {
+      parts: [RACK, ...RACK_INSERTS, ...HOLDERS, ...BOARDS, WAGO],
+      keys: [
+        { at: 0.4, offset: [0, 0.18, 0] },
+        { at: 2, offset: [0, 0, 0] },
+        { at: 2.4, offset: [0, 0, 0] },
+      ],
     },
   ],
   reveals: [],
@@ -270,7 +300,7 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "WAGO connectors", quantity: 1, note: "on top of the PCB rack" },
   { name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N, one for the shelves and one for home" },
   { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
-  { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length, note: "the kind used in Voron printers, for Frame-Electronic" },
+  { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length + RACK_INSERTS.length, note: "the kind used in Voron printers, six for Frame-Electronic and four for PCB-Rack" },
   { name: "Socket head screw, M3 x 8 or M3 x 10 mm", quantity: M3_SCREWS.length / 2, note: "for T3 and T4" },
   { name: "Socket head screw, M4 x 12 mm", quantity: 4, note: "for the motor drives" },
   { name: "Nut, M4", quantity: NUTS.length, note: "for the motor drives" },
@@ -375,15 +405,35 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       ],
     },
     {
+      title: "Melt the heat inserts into the PCB rack",
+      adds: [RACK, ...RACK_INSERTS],
+      // Only the rack: it is made ready beside the box.
+      hides: [...others, ...BOX.filter((name) => name !== RACK && !RACK_INSERTS.includes(name))],
+      motion: MELT_RACK_INSERTS,
+      camera: BEHIND,
+      focus: [RACK],
+      parts: [
+        { name: "PCB-Rack", quantity: 1, note: "3D printed" },
+        { name: "Heat insert, M3 x 5 x 4 mm", quantity: RACK_INSERTS.length, note: "the kind used in Voron printers" },
+      ],
+      instructions: [
+        "Put the box aside for a moment and take PCB-Rack.",
+        "Lay it down with its back facing up. The back is the side with four holes for heat inserts: one in each foot at the bottom, and one on each side further up.",
+        "Put an insert on each hole and melt it in, straight down, until it is flush with the plastic. Lift the iron straight up.",
+        "Let them cool before you screw into them.",
+      ],
+      warning: "The iron and the inserts are hot. Do not touch them until they have cooled.",
+    },
+    {
       title: "Put the ESP32, the Pi and the opto module in the rack",
-      adds: [RACK, ...HOLDERS, ...BOARDS, WAGO],
-      from: FROM_ABOVE,
+      adds: [...HOLDERS, ...BOARDS, WAGO],
+      motion: LOWER_RACK,
       hides: others,
       camera: FRONT,
       focus: [RACK, ...HOLDERS, ...BOARDS, WAGO],
       labels: BOARD_LABELS,
       parts: [
-        { name: "PCB-Rack, ESP32-Frame, RPI-Frame and Opto-Frame", quantity: 1, note: "3D printed, one of each" },
+        { name: "ESP32-Frame, RPI-Frame and Opto-Frame", quantity: 1, note: "3D printed, one of each" },
         { name: "ESP32 DevKit, 30 pins, USB-C", quantity: 1 },
         { name: "Raspberry Pi 5", quantity: 1 },
         { name: "Optocoupler module, PC817, 2 channels", quantity: 1 },
@@ -393,7 +443,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "Put the ESP32 in ESP32-Frame, the Raspberry Pi 5 on RPI-Frame and the opto module on Opto-Frame.",
         "Fasten the three holders in the PCB rack: the ESP32 at the bottom, the Pi in the middle and the opto module at the top.",
         "Put the WAGO connectors on top of the rack.",
-        "Stand the rack in the middle of the frame, between the two drives, and screw it on.",
+        "Stand the rack in the middle of the frame, between the two drives, and screw it on from the back of the frame with M3 screws into the four heat inserts.",
       ],
     },
     wiring({
