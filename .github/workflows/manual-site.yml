@@ -1,0 +1,48 @@
+# Publishes the assembly manuals as a web page on GitHub Pages, without the 3D
+# view (scripts/manual-site). Runs when the manuals change, or by hand.
+name: Assembly Manual site
+
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "lib/**"
+      - "components/**"
+      - "app/globals.css"
+      - "public/manual/**"
+      - "scripts/manual-site/**"
+      - ".github/workflows/manual-site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One publish at a time; a newer one replaces one that is waiting.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install packages
+        run: |
+          npm install -g pnpm@10
+          pnpm install --frozen-lockfile
+      - name: Build the page
+        run: node scripts/manual-site/build.mjs site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
