@@ -154,7 +154,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
               )}
               <ol className="flex list-decimal flex-col gap-2 pl-8 text-base leading-relaxed marker:font-semibold marker:text-primary">
                 {stepInstructions.map((instruction, i) => (
-                  <li key={i} className="pl-1 text-pretty">
+                  <li key={i} className="pl-1 text-pretty [overflow-wrap:anywhere]">
                     {instruction}
                     {step.pictures
                       ?.filter((picture) => picture.after === i + 1)
