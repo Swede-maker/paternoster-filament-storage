@@ -211,6 +211,25 @@ export const SENSORS_DIAGRAM: WiringDiagram = {
   ],
 }
 
+/** Terminal, and the colour of its wire in StepperOnline's cables. White is drawn grey, to be seen. */
+const ENCODER_WIRES = [["EB+", "Yellow", "#eab308"], ["EB−", "Green", COLOR.alarm], ["EA+", "Black", COLOR.minus], ["EA−", "Blue", COLOR.neutral], ["VCC", "Red", COLOR.plus], ["EGND", "White", "#94a3b8"]]
+const MOTOR_WIRES = [["A+", "Black", COLOR.minus], ["A−", "Green", COLOR.alarm], ["B+", "Red", COLOR.plus], ["B−", "Blue", COLOR.neutral]]
+export const MOTORS_DIAGRAM: WiringDiagram = {
+  caption: "The encoder cable and the motor cable to a drive; both drives are wired the same way",
+  width: 420,
+  below: 36,
+  devices: [
+    { id: "drive", label: "Drive A or B", sub: "CL86Y", x: 10, y: 10, w: 130, fill: DRIVE, pins: { right: [...ENCODER_WIRES, ...MOTOR_WIRES].map(([pin]) => pin) } },
+    { id: "encoder", label: "Encoder cable", sub: "from the same motor", x: 280, y: 10, w: 130, pins: { left: ENCODER_WIRES.map(([, name]) => name) } },
+    { id: "motor", label: "Motor cable", sub: "from the same motor", x: 280, y: 200, w: 130, pins: { left: MOTOR_WIRES.map(([, name]) => name) } },
+  ],
+  wires: [
+    ...ENCODER_WIRES.map(([pin, name, color]): Wire => ({ from: ["drive", pin], to: ["encoder", name], color })),
+    ...MOTOR_WIRES.map(([pin, name, color], i): Wire => ({ from: ["drive", pin], to: ["motor", name], color, lane: 255 - i * 25 })),
+  ],
+  legend: [{ color: "#94a3b8", text: "White, drawn grey here" }],
+}
+
 export const SWITCHES_DIAGRAM: WiringDiagram = {
   caption: "The DIP switches on top of each drive",
   width: 380,

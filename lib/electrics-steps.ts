@@ -8,6 +8,7 @@ import {
   DRIVE_SIGNALS_DIAGRAM,
   LOW_VOLTAGE_DIAGRAM,
   MAINS_DIAGRAM,
+  MOTORS_DIAGRAM,
   MOTOR_POWER_DIAGRAM,
   SENSORS_DIAGRAM,
   SWITCHES_DIAGRAM,
@@ -557,6 +558,17 @@ const SENSOR_WIRES: Stage[] = [
   { camera: [0.45, 0.5, 1], wires: [toPin("elec-opto-v1", 2.4), toPin("elec-opto-v2", 2.4), wire("elec-opto-ground-out", 2.4), wire("elec-opto-ground-out-jumper", 0.7)] },
 ]
 
+/** The motor cable and the encoder cable of each drive, first in along the front edge, then core by core. */
+const motorCables = (drive: "a" | "b"): Stage[] => {
+  const cores = (cable: string, count: number, seconds: number) => Array.from({ length: count }, (_, i) => wire(`elec-${cable}-${drive}-${i + 1}`, seconds))
+  const [motor, encoder] = [cores("motor", 4, 1), cores("encoder", 6, 0.9)]
+  return [
+    { camera: drive === "a" ? [0.4, 0.75, 1] : [-0.2, 0.75, 1], wires: [wire(`elec-motor-${drive}-cable`, 2.6), wire(`elec-encoder-${drive}-cable`, 2.6)] },
+    { camera: drive === "a" ? [0.45, 0.35, 1] : [-0.45, 0.35, 1], focus: [...motor, ...encoder].flatMap(partsOf), span: 0.05, wires: [...motor, ...encoder] },
+  ]
+}
+const MOTOR_CABLES: Stage[] = [...motorCables("a"), ...motorCables("b")]
+
 const SUPPLY_LABELS = [
   { part: "elec-supply-60-a", text: "T1 · 60 V" },
   { part: "elec-supply-60-b", text: "T2 · 60 V" },
@@ -912,7 +924,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "Drive A: PU− to D25, DR− to D26, MF− to D27, ALM+ to D18 and ALM− to GND of the ESP32.",
         "Drive B: PU− to D32, DR− to D33, MF− to D14, ALM+ to D19 and ALM− to GND of the ESP32.",
         "The ESP32 has two GND pins, and later steps need them too. Join ground wires that share a pin, for example in a WAGO connector.",
-        "Leave Pend+, Pend− and the encoder terminals for now; the encoder cables come with the motors.",
+        "Leave Pend+ and Pend− empty. The encoder and motor terminals are wired in the last step.",
         "In the app, pick the closed-loop stepper profile for the motor controller.",
       ],
     }),
@@ -964,6 +976,27 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "Set both drives the same, and enter the same number as Pulses per revolution in the app.",
         "SW2 sets the direction. The app can reverse a motor too, so leave it as it is.",
       ],
+    }),
+    wiring({
+      title: "Connect the closed-loop motors and their encoders",
+      adds: wiresOf(MOTOR_CABLES),
+      motion: drawWires(MOTOR_CABLES),
+      diagram: MOTORS_DIAGRAM,
+      labels: DRIVE_LABELS,
+      info: "The colours are those of StepperOnline's cables for the CL86Y. Go by the table that came with your motor if it says something else.",
+      parts: [
+        { name: "Motor cable, 4 wires", quantity: 2, note: "one for each motor" },
+        { name: "Encoder cable, 6 wires", quantity: 2, note: "one for each motor" },
+      ],
+      instructions: [
+        "Bring the cables in at the front of the box, beside the mains cable. Mark them A and B at both ends.",
+        "Motor cable, to the terminals above AC: black to A+, green to A−, red to B+ and blue to B−.",
+        "Encoder cable, to the six terminals above those: yellow to EB+, green to EB−, black to EA+, blue to EA−, red to VCC and white to EGND.",
+        "Do the same on the other drive. Both cables from motor A go to drive A, and both from motor B to drive B.",
+        "Keep the encoder cables away from the motor cables and the mains where you can. The motor current can disturb them.",
+        "Pull on every wire to check that it is held. Plug the cables into the motors when the box is in its place.",
+      ],
+      warning: "Never connect or disconnect a motor or an encoder while the power is on. If the encoder of one motor goes to the other drive, the motors can jerk or run away.",
     }),
   ]
 }

@@ -158,3 +158,40 @@ add("elec-opto-ground-out", "minus", THIN, [[OPTO.out, -29.6, OPTO.z], [39, -29.
 add("elec-opto-ground-out-jumper", "minus", THIN, across(OPTO.out, 29.5, -39, -30.5))
 housing("elec-opto-v1-pin", espRight("D4"), ESP_TOP)
 housing("elec-opto-v2-pin", espLeft("D13"), ESP_TOP)
+
+// The motors and their encoders. The cables come in at the front, those of drive B to the left of the sensors' and those
+// of drive A to the right of the mains cable, go along the front edge, and up over T4 and T3 to the outer side of the drive.
+const MOTOR = [
+  { pin: "A+", z: 88.5, color: "black" },
+  { pin: "A-", z: 83.5, color: "green" },
+  { pin: "B+", z: 78.5, color: "red" },
+  { pin: "B-", z: 73.5, color: "blue" },
+]
+const ENCODER = [
+  { pin: "EB+", z: 114.2, color: "yellow" },
+  { pin: "EB-", z: 110.3, color: "green" },
+  { pin: "EA+", z: 106.5, color: "black" },
+  { pin: "EA-", z: 102.7, color: "blue" },
+  { pin: "VCC", z: 98.9, color: "red" },
+  { pin: "EGND", z: 95.1, color: "white" },
+]
+Object.assign(COLORS, { black: COLORS.minus, green: COLORS.alarm, red: COLORS.plus, blue: COLORS.neutral, yellow: [0.95, 0.8, 0.1], white: [0.93, 0.93, 0.93] })
+const DRIVES = [
+  { drive: "a", motor: { from: 5, up: 82 }, encoder: { from: 12.5, up: 90 }, edge: 23, over: 60.5, shift: 0 },
+  { drive: "b", motor: { from: -46, up: -78 }, encoder: { from: -53.5, up: -86 }, edge: 18.8, over: 50, shift: B },
+]
+for (const { drive, motor, encoder, edge, over, shift } of DRIVES) {
+  // In front of T3 for drive A, in front of T4 for drive B.
+  const rise = drive === "a" ? -121 : -97
+  const bring = (name, radius, { from, up }, front, top) =>
+    add(name, "cable", radius, [[from, -250, -8.5], [from, front, -8.5], [up, front, -8.5], [up, front, edge], [up, rise, edge], [up, rise, over], [up, -45, over], [up, -45, top]])
+  const spread = (cores, name, radius, up, x, top, depth, step) =>
+    cores.forEach(({ z, color }, i) => {
+      const y = depth + i * step
+      add(`${name}-${i + 1}`, color, radius, [[up, -45, top - 1], [up, y, top + 4], [up, y, z], [x, y, z], [x, -15, z]])
+    })
+  bring(`elec-motor-${drive}-cable`, 3, motor, -140, over + 7)
+  spread(MOTOR, `elec-motor-${drive}`, 1.2, motor.up, AC.x + shift, over + 7, -49, 2.6)
+  bring(`elec-encoder-${drive}-cable`, 2.4, encoder, -146.5, 84)
+  spread(ENCODER, `elec-encoder-${drive}`, THIN, encoder.up, SIGNAL.x + shift, 84, -49.5, 1.8)
+}
