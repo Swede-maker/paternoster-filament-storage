@@ -1271,6 +1271,10 @@ export function electricsSteps(earlier: string[], cabinet: string[]): ManualStep
         "Click the up arrow, once at a time. The left sprocket moves a little each time.",
         "Check the way it turns: the front of the sprocket goes up, and the top goes backwards, towards the back of the cabinet.",
         "If it turns the other way, switch off the power, wait until the lights are out, and flip the direction switch among the DIP switches of drive A (SW1 on the CL86Y; check the table printed on the drive). Switch on again and test once more.",
+        "If it does not move at all: switch off the power and check the wiring of drive A. The motor cable and the encoder cable, at the drive and at the motor; PU−, DR− and MF− to the ESP32; and the 5 V to PU+, DR+ and MF+. A red light on the drive is an alarm, often a motor or encoder cable that is loose.",
+        "To see if the Pi has contact with the ESP32 over UART, log in to the Pi with SSH, as when you installed it, and run:",
+        "journalctl -u paternoster-agent -b --no-pager | grep -i esp32 | tail -n 10",
+        "The last line should say ESP32 servo controller on /dev/serial0 (uart, 460800 baud, …): then they have contact. NOT connected yet, ESP32 link lost or ESP32 is not answering PING as the last line means no contact. Check the three UART wires (Pi GPIO14 to ESP32 D21, GPIO15 to D22, GND to GND), that the ESP32 has power, and that you picked UART in the install and in the app.",
         "When it turns the right way, click Deselect.",
       ],
       pictures: [
