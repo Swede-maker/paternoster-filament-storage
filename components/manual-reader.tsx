@@ -2,11 +2,12 @@
 
 import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, ListChecks, RotateCcw, Info, TriangleAlert, Wrench } from "lucide-react"
+import { ChevronLeft, ChevronRight, ExternalLink, ListChecks, RotateCcw, Info, TriangleAlert, Wrench } from "lucide-react"
 import { ASSEMBLY_MANUALS, type AssemblyManual, type ManualItem, type ManualSize } from "@/lib/assembly-manuals"
 import { DEFAULT_HOLE_SAW, HOLE_SAWS } from "@/lib/hole-guide"
 import { cn } from "@/lib/utils"
 import { HoleGuidePicker } from "./hole-guide-picker"
+import { ManualPictureView } from "./manual-picture"
 import { WiringDiagramView } from "./wiring-diagram"
 import { Button } from "./ui/button"
 
@@ -135,10 +136,29 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
               {step.holeGuide && <HoleGuidePicker value={saw} onPick={pickSaw} />}
               {stepParts.length > 0 && <ItemList title="Parts for this step" items={stepParts} />}
               {step.diagram && <WiringDiagramView diagram={step.diagram} />}
+              {step.links && (
+                <ul className="flex flex-col gap-1.5 text-sm">
+                  {step.links.map((link) => (
+                    <li key={link.href}>
+                      <a
+                        href={link.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 font-medium text-primary underline-offset-2 hover:underline"
+                      >
+                        <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" /> {link.text}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <ol className="flex list-decimal flex-col gap-2 pl-8 text-base leading-relaxed marker:font-semibold marker:text-primary">
                 {stepInstructions.map((instruction, i) => (
                   <li key={i} className="pl-1 text-pretty">
                     {instruction}
+                    {step.pictures
+                      ?.filter((picture) => picture.after === i + 1)
+                      .map((picture) => <ManualPictureView key={picture.src} picture={picture} />)}
                   </li>
                 ))}
               </ol>

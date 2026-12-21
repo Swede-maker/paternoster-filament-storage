@@ -51,6 +51,9 @@ export type StepMotion = {
   grows?: { parts: string[]; from: number; to: number }[]
 }
 
+/** A screenshot shown under one of the instructions: `after` counts them from 1. Files are in /public. */
+export type ManualPicture = { after: number; src: string; alt: string; width: number; height: number }
+
 /** Turned by `turn` radians round a line along x through `pivot`, then moved by `move`; in metres. */
 export type Bend = { parts: string[]; pivot: Direction; turn: number; move: Direction }
 
@@ -85,6 +88,10 @@ export type ManualStep = {
   warning?: string
   /** Something good to know before the step, such as what can be left out. */
   info?: string
+  /** Screenshots, for a step done on a computer. */
+  pictures?: ManualPicture[]
+  /** Web pages the step needs, such as downloads. */
+  links?: { text: string; href: string }[]
   /** A 2D drawing of what is connected to what in this step. */
   diagram?: WiringDiagram
 }
