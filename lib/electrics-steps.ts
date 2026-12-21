@@ -33,7 +33,13 @@ const SCREWS = SCREW_AT.flatMap((_, i) => screw(i))
 /** An M3 screw in each heat insert: the first four hold T4, the last two T3. */
 const m3 = (i: number) => [`elec-m3-${i + 1}`, `elec-m3-${i + 1}-socket`]
 const M3_SCREWS = INSERT_AT.flatMap((_, i) => m3(i))
-const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...HOLDERS, ...BOARDS, WAGO]
+/** For the drives: two below, left and right, which go in first, and two on top. */
+const m4 = (i: number) => [`elec-m4-${i + 1}`, `elec-m4-${i + 1}-socket`]
+const M4_SCREWS = [0, 1, 2, 3].flatMap(m4)
+const NUTS = [1, 2, 3, 4].map((i) => `elec-nut-${i}`)
+/** From the first M4 screw, in metres. The same places as in electrics.mjs; the upper ones are 1 mm further in. */
+const M4_AT: Direction[] = [[0, 0, 0], [0.14, 0, 0], [0, 0.1387, -0.001], [0.14, 0.1387, -0.001]]
+const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...M4_SCREWS, ...NUTS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...HOLDERS, ...BOARDS, WAGO]
 
 /** From the front, where the terminals of the drives and the supplies are, a little from the right and above. */
 const FRONT: Direction = [0.55, 0.75, 1]
@@ -181,6 +187,62 @@ const SCREW_ON_T4_AND_T3: StepMotion = {
   reveals: [],
 }
 
+const M4_START = [4.2, 5.7, 11.4, 12.9]
+const DRIVES_ON = 16
+/** Nuts in from the back, the lower screws a little way in, the drives down over them, and the upper screws tight. */
+const HANG_DRIVES: StepMotion = {
+  seconds: DRIVES_ON,
+  views: [
+    { at: 0, glide: 0, camera: [0.45, 0.45, -1], focus: [FRAME] },
+    { at: 4, glide: 1.3, camera: [0.25, 0.55, 1], focus: ["elec-m4-1", "elec-m4-2"] },
+    { at: 7.9, glide: 0.8, camera: FRONT, focus: [FRAME, ...DRIVES], span: 0.2 },
+    { at: 11.3, glide: 0.9, camera: [0.25, 1, 0.75], focus: ["elec-m4-3", "elec-m4-4"] },
+    { at: DRIVES_ON - 0.1, glide: 1.2, camera: FRONT, focus: [FRAME, ...DRIVES] },
+  ],
+  tracks: [
+    ...NUTS.map((part, i) => ({
+      parts: [part],
+      keys: [
+        { at: 0.3 + i * 0.5, offset: [0, 0, -0.045] },
+        { at: 1 + i * 0.5, offset: [0, 0, 0] },
+        { at: DRIVES_ON, offset: [0, 0, 0] },
+      ] as MotionKey[],
+    })),
+    ...M4_START.map((start, i) => {
+      const keys: MotionKey[] = [
+        { at: start, offset: [0, 0, 0.04] },
+        { at: start + 0.4, offset: [0, 0, 0.006] },
+        { at: start + 0.5, offset: [0, 0, 0.006] },
+        { at: start + 1.3, offset: [0, 0, 0], spin: -4 },
+        { at: DRIVES_ON, offset: [0, 0, 0], spin: -4 },
+      ]
+      return { parts: m4(i), spinAxis: "z" as const, keys }
+    }),
+    ...["elec-drive-b", "elec-drive-a"].map((part, i) => ({
+      parts: [part],
+      keys: [
+        { at: 8 + i * 1.2, offset: [0, 0.17, 0] },
+        { at: 9.4 + i * 1.2, offset: [0, 0, 0] },
+        { at: DRIVES_ON, offset: [0, 0, 0] },
+      ] as MotionKey[],
+    })),
+    ...[[0, 1], [2, 3]].map((screws) => ({
+      parts: ["elec-hex-key-3"],
+      spinAxis: "z" as const,
+      keys: screws.flatMap((i): MotionKey[] => {
+        const [x, y, z] = M4_AT[i]
+        const start = M4_START[i]
+        return [
+          { at: start + 0.1, offset: [x, y, z + 0.055], spin: i * -4 },
+          { at: start + 0.5, offset: [x, y, z + 0.006], spin: i * -4 },
+          { at: start + 1.3, offset: [x, y, z], spin: i * -4 - 4 },
+        ]
+      }),
+    })),
+  ],
+  reveals: [],
+}
+
 const SUPPLY_LABELS = [
   { part: "elec-supply-60-a", text: "T1 · 60 V" },
   { part: "elec-supply-60-b", text: "T2 · 60 V" },
@@ -210,10 +272,12 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
   { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length, note: "the kind used in Voron printers, for Frame-Electronic" },
   { name: "Socket head screw, M3 x 8 or M3 x 10 mm", quantity: M3_SCREWS.length / 2, note: "for T3 and T4" },
+  { name: "Socket head screw, M4 x 12 mm", quantity: 4, note: "for the motor drives" },
+  { name: "Nut, M4", quantity: NUTS.length, note: "for the motor drives" },
   { name: "PCB-Rack, ESP32-Frame, RPI-Frame and Opto-Frame", quantity: 1, note: "3D printed, one of each" },
 ]
 
-export const ELECTRICS_TOOLS = ["Hex key, 2.5 mm", "Screwdriver for the terminals", "Wire stripper and crimping tool with ferrules", "Multimeter"]
+export const ELECTRICS_TOOLS = ["Hex keys, 2.5 and 3 mm", "Screwdriver for the terminals", "Wire stripper and crimping tool with ferrules", "Multimeter"]
 
 const MAINS_WARNING =
   "230 V can kill. Keep the box unplugged while you work on it. Let a qualified electrician do or check the mains wiring, and earth every power supply."
@@ -291,16 +355,23 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     },
     {
       title: "Mount the motor drives",
-      adds: DRIVES,
-      from: FROM_ABOVE,
+      adds: [...DRIVES, ...M4_SCREWS, ...NUTS],
       hides: others,
+      motion: HANG_DRIVES,
       camera: FRONT,
-      focus: BOX.filter((name) => !BOARDS.includes(name)),
+      focus: [FRAME, ...DRIVES],
       labels: DRIVE_LABELS,
-      parts: [{ name: "Closed-loop stepper drive", quantity: 2, note: "StepperOnline CL86Y" }],
+      parts: [
+        { name: "Closed-loop stepper drive", quantity: 2, note: "StepperOnline CL86Y" },
+        { name: "Socket head screw, M4 x 12 mm", quantity: 4, note: "two for each drive" },
+        { name: "Nut, M4", quantity: NUTS.length, note: "two for each drive" },
+      ],
       instructions: [
-        "Stand a CL86Y drive up on each side of the frame, with its terminals to the front, and screw them on.",
-        "The left one is drive A, for motor A, and the right one is drive B, for motor B.",
+        "Press an M4 nut into each of the four hexagonal holes in the back of the frame.",
+        "From the front, screw an M4 x 12 mm screw into each of the two lower nuts with a 3 mm hex key. Leave a gap behind the head, so that the drive still slides in easily.",
+        "Slide each drive down from above, with its terminals to the front, so that the slot at the bottom goes in behind the head of the lower screw.",
+        "The left one is drive B, for motor B, and the right one is drive A, for motor A.",
+        "Put a screw through the slot at the top of each drive, into the upper nut, and tighten it.",
       ],
     },
     {
