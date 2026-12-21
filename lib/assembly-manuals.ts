@@ -63,7 +63,8 @@ export type ManualStep = {
   /** Where those parts come from, in metres from their place. They stay put without it. */
   from?: Direction
   /** Names written on parts in the 3D view, where it helps to tell them apart. */
-  labels?: { part: string; text: string }[]
+  /** `above`: over the part instead of on it, for a part so small that its label would hide it. */
+  labels?: { part: string; text: string; above?: boolean }[]
   /** Parts of the 3D model that are only there during this step, such as tools. */
   shows?: string[]
   /** Parts that would be in the way of seeing this step. */
@@ -261,8 +262,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 10080348,
-        sha256: "811f4ea31d192c6a981593cfd188aa34a57f70aff23f1855789507f30f914165",
+        bytes: 10099652,
+        sha256: "bda37d70a5a32e5db86ae490cb966bee4745298ff4725f2ac597b1fa0b82e6fc",
       },
       {
         id: "100x201",
@@ -270,8 +271,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 10080596,
-        sha256: "cca2d003cc4554f06adf7ff48195bc9527e788c31d7d4f094483516f9e6dc269",
+        bytes: 10099900,
+        sha256: "660574076e92318947e0c33ab96be244464103db1b5bec688782950b8614426d",
       },
       {
         id: "75x236",
@@ -279,8 +280,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 10602536,
-        sha256: "fc2b04842d971946e8246e61b56b25c8ae6d0355fe48b0f311ddfa606bc85321",
+        bytes: 10621848,
+        sha256: "bea3f81397d145df6e8af1470f22b0ff0e61120cda06030df61052f6019faf69",
       },
       {
         id: "100x236",
@@ -288,8 +289,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 10602784,
-        sha256: "c76adb465f0b37595f0100bf9b344f19fa4afbbf6c2bac6a9f810ba4a45e3aae",
+        bytes: 10622100,
+        sha256: "5aff7f3d32c54accb02b76780cd8202f8c45c8fec2a763d783fa80ea65cdd18c",
       },
     ],
     shell: CABINET,

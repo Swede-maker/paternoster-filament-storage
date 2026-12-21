@@ -229,14 +229,14 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
   const layer = document.createElement("div")
   layer.className = "pointer-events-none absolute inset-0 overflow-hidden"
   el.append(layer)
-  let labels: { tag: HTMLDivElement; part: Part; centre: THREE.Vector3 }[] = []
+  let labels: { tag: HTMLDivElement; part: Part; centre: THREE.Vector3; above?: boolean }[] = []
   const placeLabels = () => {
     const { clientWidth: w, clientHeight: h } = el
-    for (const { tag, part, centre } of labels) {
+    for (const { tag, part, centre, above } of labels) {
       const at = centre.clone().applyMatrix4(part.mesh.matrixWorld).project(camera)
       const shown = part.mesh.visible && at.z < 1
       tag.style.display = shown ? "" : "none"
-      if (shown) tag.style.transform = `translate(${((at.x + 1) / 2) * w}px, ${((1 - at.y) / 2) * h}px) translate(-50%, -50%)`
+      if (shown) tag.style.transform = `translate(${((at.x + 1) / 2) * w}px, ${((1 - at.y) / 2) * h}px) translate(-50%, ${above ? "calc(-100% - 12px)" : "-50%"})`
     }
   }
   const draw = () => {
@@ -393,7 +393,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       const resumeAt = play === null && playing?.step === stepIndex ? performance.now() - playing.start : null
       playing = null
       layer.replaceChildren()
-      labels = (current.labels ?? []).flatMap(({ part: name, text }) => {
+      labels = (current.labels ?? []).flatMap(({ part: name, text, above }) => {
         const part = parts.get(name)
         if (!part) return []
         const tag = document.createElement("div")
@@ -401,7 +401,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         tag.textContent = text
         layer.append(tag)
         part.mesh.geometry.computeBoundingBox()
-        return [{ tag, part, centre: part.mesh.geometry.boundingBox?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3() }]
+        return [{ tag, part, above, centre: part.mesh.geometry.boundingBox?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3() }]
       })
       const from = new THREE.Vector3(...(current.from ?? [0, 0, 0]))
       const moving: Part[] = []
@@ -415,6 +415,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         part.mesh.quaternion.copy(part.turn)
         const m = part.mesh.material
         m.color.copy(part.color)
+        // A light shines by itself, whatever way it is turned.
+        if (name.includes("-light-")) m.emissive.copy(part.color)
         // The cabinet is the starting point, not a part to look for, and an
         // animation already shows what is new.
         if (isNew && !shell.has(name) && !current.motion) m.color.lerp(NEW_PART, 0.65)

@@ -353,6 +353,19 @@ HOUSINGS.forEach(({ name, at }, i) =>
 )
 parts.push(drawn("elec-5v-usb-plug", HOUSING, box([2.6, 58.5, 42.7], [14.4, 70, 48.9])))
 
+// The lights that come on with the power. Those of T1, T2 and the boards are not in the CAD file: put where photos show them,
+// except the ESP32's, which is somewhere on its underside and drawn at the edge, to be seen.
+const ball = (r) => turned(Array.from({ length: 9 }, (_, i) => [-r * Math.cos((i / 8) * Math.PI), i % 8 ? r * Math.sin((i / 8) * Math.PI) : 0]), 16)
+const GREEN = [0.1, 1, 0.25]
+parts.push(
+  upright("elec-light-drive-a", GREEN, ball(2.4), [72.7, -10.8, 159.6]),
+  again("elec-light-drive-b", "elec-light-drive-a", [-67.3, -10.8, 159.6]),
+  again("elec-light-t1", "elec-light-drive-a", [17.5, -130, -2]),
+  again("elec-light-t2", "elec-light-drive-a", [-102.5, -130, -2]),
+  upright("elec-light-pi", GREEN, ball(2), [23.2, 7, 86]),
+  upright("elec-light-esp32", [1, 0.12, 0.1], ball(2), [-4, 4.4, 46]),
+)
+
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
 const { bytes } = writeGlb(output, parts)
 console.log(`${output}: ${parts.length} parts, ${Math.round(bytes / 1024)} kB`)

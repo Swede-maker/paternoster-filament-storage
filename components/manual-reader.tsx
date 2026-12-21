@@ -135,7 +135,7 @@ function Reader({ manual, size }: { manual: AssemblyManual; size: ManualSize }) 
               {step.holeGuide && <HoleGuidePicker value={saw} onPick={pickSaw} />}
               {stepParts.length > 0 && <ItemList title="Parts for this step" items={stepParts} />}
               {step.diagram && <WiringDiagramView diagram={step.diagram} />}
-              <ol className="flex list-decimal flex-col gap-2 pl-6 text-base leading-relaxed marker:font-semibold marker:text-primary">
+              <ol className="flex list-decimal flex-col gap-2 pl-8 text-base leading-relaxed marker:font-semibold marker:text-primary">
                 {stepInstructions.map((instruction, i) => (
                   <li key={i} className="pl-1 text-pretty">
                     {instruction}
