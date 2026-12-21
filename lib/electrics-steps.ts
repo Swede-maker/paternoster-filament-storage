@@ -3,7 +3,7 @@
  * the rack with the ESP32, the Raspberry Pi and the opto module, and every wire between them.
  * The pins follow the ESP32 firmware in pi-agent/esp32-servo (closed-loop stepper profile, link over UART).
  */
-import type { Direction, ManualItem, ManualStep } from "./assembly-manuals"
+import type { Direction, ManualItem, ManualStep, MotionKey, StepMotion } from "./assembly-manuals"
 import {
   DRIVE_SIGNALS_DIAGRAM,
   LOW_VOLTAGE_DIAGRAM,
@@ -23,11 +23,104 @@ const HOLDERS = ["elec-esp32-holder", "elec-pi-holder", "elec-opto-holder"]
 const BOARDS = ["elec-esp32", "elec-pi", "elec-opto", "elec-opto-terminals"]
 const RACK = "elec-pcb-rack"
 const WAGO = "elec-wago"
-const BOX = [FRAME, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...HOLDERS, ...BOARDS, WAGO]
+/** Where the heat inserts are, in metres from the first: to the right, and to the front. The same places as in electrics.mjs. */
+const INSERT_AT: [right: number, front: number][] = [[0, 0], [0.0264, -0.0073], [0.0264, -0.0493], [0, -0.0567], [0.0806, -0.0607], [0.2031, 0.0243]]
+const INSERTS = INSERT_AT.map((_, i) => `elec-insert-${i + 1}`)
+/** The same for the screws under the 60 V supplies: four for T1, then four for T2. */
+const SCREW_AT: [right: number, front: number][] = [0, 0.12].flatMap((x): [number, number][] => [[x, 0], [x + 0.051, 0], [x + 0.051, -0.1498], [x, -0.1498]])
+const screw = (i: number) => [`elec-screw-${i + 1}`, `elec-screw-${i + 1}-cross`]
+const SCREWS = SCREW_AT.flatMap((_, i) => screw(i))
+const BOX = [FRAME, ...INSERTS, ...SCREWS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...HOLDERS, ...BOARDS, WAGO]
 
 /** From the front, where the terminals of the drives and the supplies are, a little from the right and above. */
 const FRONT: Direction = [0.55, 0.75, 1]
 const FROM_ABOVE: Direction = [0, 0.18, 0]
+
+const PRESSES = 2
+const PRESSED = 1 + INSERTS.length * PRESSES
+/** Each insert is put on its hole, and the iron melts it in, one after the other. */
+const MELT_INSERTS: StepMotion = {
+  seconds: PRESSED + 1.5,
+  views: [
+    { at: 0, glide: 0, camera: [0.35, 0.8, 1], focus: INSERTS.slice(0, 4), span: 0.09 },
+    { at: 1 + 4 * PRESSES, glide: 0.9, camera: [0.35, 0.8, 1], focus: INSERTS, span: 0.15 },
+    { at: PRESSED + 1.4, glide: 1.2, camera: FRONT, focus: [FRAME] },
+  ],
+  tracks: [
+    ...INSERTS.map((part, i) => {
+      const start = 0.2 + i * PRESSES
+      const keys: MotionKey[] = [
+        { at: start, offset: [0, 0.035, 0] },
+        { at: start + 0.6, offset: [0, 0.0035, 0] },
+        { at: start + 1.3, offset: [0, 0.0035, 0] },
+        { at: start + 2.1, offset: [0, 0, 0] },
+        { at: PRESSED + 1.5, offset: [0, 0, 0] },
+      ]
+      return { parts: [part], keys }
+    }),
+    {
+      parts: ["elec-iron"],
+      keys: INSERT_AT.flatMap(([x, z], i): MotionKey[] => {
+        const start = 0.9 + i * PRESSES
+        return [
+          { at: start, offset: [x, 0.05, z] },
+          { at: start + 0.5, offset: [x, 0.0035, z] },
+          { at: start + 0.6, offset: [x, 0.0035, z] },
+          { at: start + 1.4, offset: [x, 0, z] },
+          { at: start + 1.7, offset: [x, 0.05, z] },
+        ]
+      }),
+    },
+  ],
+  reveals: [],
+}
+
+const UNDER = 4.6
+const EACH_SCREW = 1.1
+const SCREWED = UNDER + SCREW_AT.length * EACH_SCREW
+/** T1 and then T2 slide in from the open front; the screws go in from underneath. */
+const SLIDE_IN: StepMotion = {
+  seconds: SCREWED + 1.8,
+  views: [
+    { at: 0, glide: 0, camera: FRONT, focus: [FRAME], span: 0.22 },
+    { at: UNDER, glide: 1.2, camera: [0.35, -1, 0.55], focus: SUPPLIES_60 },
+    { at: SCREWED + 1.6, glide: 1.3, camera: FRONT, focus: [FRAME] },
+  ],
+  tracks: [
+    ...SUPPLIES_60.map((part, i) => ({
+      parts: [part],
+      keys: [
+        { at: 0.2 + i * 1.5, offset: [0, 0, 0.26] },
+        { at: 1.7 + i * 1.5, offset: [0, 0, 0] },
+        { at: SCREWED + 1.8, offset: [0, 0, 0] },
+      ] as MotionKey[],
+    })),
+    ...SCREW_AT.map((_, i) => {
+      const start = UNDER + i * EACH_SCREW
+      const keys: MotionKey[] = [
+        { at: start, offset: [0, -0.04, 0] },
+        { at: start + 0.4, offset: [0, -0.005, 0] },
+        { at: start + 0.5, offset: [0, -0.005, 0] },
+        { at: start + 1, offset: [0, 0, 0], spin: 3 },
+        { at: SCREWED + 1.8, offset: [0, 0, 0], spin: 3 },
+      ]
+      return { parts: screw(i), spinAxis: "y" as const, keys }
+    }),
+    {
+      parts: ["elec-screwdriver"],
+      spinAxis: "y",
+      keys: SCREW_AT.flatMap(([x, z], i): MotionKey[] => {
+        const start = UNDER + i * EACH_SCREW
+        return [
+          { at: start + 0.1, offset: [x, -0.05, z], spin: i * 3 },
+          { at: start + 0.5, offset: [x, -0.005, z], spin: i * 3 },
+          { at: start + 1, offset: [x, 0, z], spin: i * 3 + 3 },
+        ]
+      }),
+    },
+  ],
+  reveals: [],
+}
 
 const SUPPLY_LABELS = [
   { part: "elec-supply-60-a", text: "T1 · 60 V" },
@@ -46,7 +139,7 @@ const BOARD_LABELS = [
 ]
 
 export const ELECTRICS_PARTS: ManualItem[] = [
-  { name: "Power supply, 60 V DC", quantity: 2, note: "Mean Well LE-350-60, T1 and T2, one for each motor drive" },
+  { name: "Power supply, 60 V DC", quantity: 2, note: "StepperOnline LE-350-60, T1 and T2, one for each motor drive; their screws are in the box" },
   { name: "Power supply, 24 V DC", quantity: 1, note: "Mean Well LRS-100-24, T3, for the sensors and T4" },
   { name: "DC-DC converter, 5 V", quantity: 1, note: "EA50-5V on a DIN rail, T4, 12/24 V in" },
   { name: "Closed-loop stepper drive", quantity: 2, note: "StepperOnline CL86Y" },
@@ -56,6 +149,7 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "WAGO connectors", quantity: 1, note: "on top of the PCB rack" },
   { name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N, one for the shelves and one for home" },
   { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
+  { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length, note: "the kind used in Voron printers, for Frame-Electronic" },
   { name: "PCB-Rack, ESP32-Frame, RPI-Frame and Opto-Frame", quantity: 1, note: "3D printed, one of each" },
 ]
 
@@ -74,22 +168,44 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
   })
   return [
     {
-      title: "Mount the 60 V power supplies",
-      adds: [FRAME, ...SUPPLIES_60],
-      from: FROM_ABOVE,
+      title: "Melt the heat inserts into the electrics frame",
+      adds: [FRAME, ...INSERTS],
       hides: others,
+      motion: MELT_INSERTS,
+      camera: FRONT,
+      focus: [FRAME],
+      parts: [
+        { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
+        { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length, note: "the kind used in Voron printers" },
+      ],
+      instructions: [
+        "The chains are done, so the electrics come next. They are built in their own box on the table.",
+        "Lay Frame-Electronic on the table with its open side towards you.",
+        "Heat the soldering iron with a tip for M3 heat inserts, to the temperature the inserts are made for.",
+        "Put an insert on each of the six holes on top of the beams: four on the left, one in the middle and one at the front on the right.",
+        "Melt them in from above, straight down, until they are flush with the beam. Lift the iron straight up.",
+        "Let them cool before you screw into them.",
+      ],
+      warning: "The iron and the inserts are hot. Do not touch them until they have cooled.",
+    },
+    {
+      title: "Slide in the 60 V power supplies",
+      adds: [...SUPPLIES_60, ...SCREWS],
+      hides: others,
+      motion: SLIDE_IN,
       camera: FRONT,
       focus: [FRAME],
       labels: SUPPLY_LABELS.slice(0, 2),
       parts: [
-        { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
-        { name: "Power supply, 60 V DC", quantity: 2, note: "Mean Well LE-350-60" },
+        { name: "Power supply, 60 V DC", quantity: 2, note: "StepperOnline LE-350-60" },
+        { name: "Screw for the 60 V power supply", quantity: 8, note: "four for each, in the box with the supply from StepperOnline" },
       ],
       instructions: [
-        "The chains are done, so the electrics come next. They are built in their own box on the table.",
-        "Lay Frame-Electronic on the table.",
-        "Put the two 60 V power supplies side by side in the bottom of the frame, with their terminals to the front, and screw them on.",
-        "The one on the left is T1, for drive A; the one on the right is T2, for drive B.",
+        "Slide T1 into the left side of the frame from the open front, under the beams, with its terminals towards you.",
+        "Slide T2 into the right side in the same way. T1 is for drive A and T2 for drive B.",
+        "Tilt the frame so that you can reach underneath, and hold the supplies so that they do not slide out.",
+        "Line up the four holes under each supply with the holes in the frame.",
+        "Screw each supply on from underneath with the four screws that came with it. Put all four in loosely first, then tighten them.",
       ],
     },
     {
@@ -105,8 +221,8 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { name: "DC-DC converter, 5 V", quantity: 1, note: "EA50-5V on its DIN rail" },
       ],
       instructions: [
-        "Put the 24 V power supply (T3) above the 60 V supplies, with its terminals to the front, and screw it on.",
-        "Put the 5 V converter (T4) on its DIN rail beside it, and screw the rail on.",
+        "Put the 24 V power supply (T3) above the 60 V supplies, with its terminals to the front, and screw it to the heat inserts under it with M3 screws.",
+        "Put the 5 V converter (T4) beside it, and screw it to its heat inserts with M3 screws.",
       ],
     },
     {

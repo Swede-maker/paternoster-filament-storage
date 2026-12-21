@@ -7,13 +7,13 @@
  *
  * The STEP file is the whole "Electric Rack" design exported from the CAD program, so every part
  * is in its place. The opto module is a mesh in the CAD file, which STEP leaves out, so it is
- * drawn here as a plain board.
+ * drawn here as a plain board. The heat inserts, screws and tools are drawn here too.
  */
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { writeGlb } from "./glb.mjs"
-import { box } from "./shapes.mjs"
+import { box, collar, turned } from "./shapes.mjs"
 import { stlPart } from "./stl.mjs"
 
 const [input, output] = process.argv.slice(2)
@@ -171,6 +171,32 @@ const optoPart = (name, color, triangles) => {
   return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
 }
 parts.push(optoPart("elec-opto", colors.opto, board), optoPart("elec-opto-terminals", [0.2, 0.62, 0.36], terminals.flat()))
+
+/** Something drawn along x, stood on end at a point of the box, which it is measured from and turns around. */
+const upright = (name, color, triangles, at) => {
+  const origin = toModel(at)
+  const p = stlPart(name, color, triangles.map((t) => t.map(([x, y, z]) => [at[0] + y, at[1] + z, at[2] + x])), toModel)
+  return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
+}
+const again = (name, of, at) => ({ name, copyOf: of, origin: toModel(at) })
+
+// M3 x 5 x 4 mm heat inserts, flush with the top of the beams. lib/electrics-steps.ts has the same places for the iron.
+const INSERTS = [[-84.5, -86.3], [-58.1, -79], [-58.1, -37], [-84.5, -29.6], [-3.9, -25.6], [118.6, -110.6]].map(([x, y]) => [x, y, 26])
+parts.push(
+  upright("elec-insert-1", [0.86, 0.66, 0.24], collar(-4, 0, 1.5, 2.5, 16), INSERTS[0]),
+  ...INSERTS.slice(1).map((at, i) => again(`elec-insert-${i + 2}`, "elec-insert-1", at)),
+  upright("elec-iron", [0.85, 0.2, 0.18], turned([[0, 0], [0, 1.6], [9, 3], [45, 3], [45, 6.5], [62, 6.5], [62, 11], [190, 11], [196, 0]], 24), INSERTS[0]),
+)
+
+// The screws of the 60 V supplies go up through the bottom of the frame: 1 to 4 in T1, 5 to 8 in T2.
+const SCREWS = [[-77, -26], [43, 94]].flatMap(([a, b]) => [[a, -102.1], [b, -102.1], [b, 47.7], [a, 47.7]]).map(([x, y]) => [x, y, BOTTOM])
+const cross = [...box([-2.66, -2, -0.4], [-2.4, 2, 0.4]), ...box([-2.67, -0.4, -2], [-2.4, 0.4, 2])]
+parts.push(
+  upright("elec-screw-1", [0.85, 0.86, 0.88], [...turned([[-2.6, 0], [-2.6, 2.6], [-1.6, 3.8], [0, 3.8], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 2], [7.5, 2], [8, 0]], 16)], SCREWS[0]),
+  upright("elec-screw-1-cross", [0.05, 0.05, 0.06], cross, SCREWS[0]),
+  ...SCREWS.slice(1).flatMap((at, i) => [again(`elec-screw-${i + 2}`, "elec-screw-1", at), again(`elec-screw-${i + 2}-cross`, "elec-screw-1-cross", at)]),
+  upright("elec-screwdriver", [0.9, 0.45, 0.1], turned([[-2.5, 0], [-2.5, 1], [-6, 2.5], [-80, 2.5], [-80, 9], [-165, 9], [-170, 0]], 20), SCREWS[0]),
+)
 
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
 const { bytes } = writeGlb(output, parts)
