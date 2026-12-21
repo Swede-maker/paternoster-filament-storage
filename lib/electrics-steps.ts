@@ -804,6 +804,36 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       warning: "Upload with the ESP32 loose on the table, connected only to the computer. Never with the box's power on.",
     },
     {
+      title: "Install the software on the Raspberry Pi",
+      // Only the board: this too is done before it goes into the box.
+      shows: PI.boards,
+      hides: only(PI.boards),
+      camera: [0.3, 0.9, 1],
+      focus: PI.boards,
+      info: "This is done at a computer and on the Raspberry Pi itself, before the Pi goes into the box. There is plenty of help online on Raspberry Pi Imager if you get stuck.",
+      parts: [
+        { name: "microSD card", quantity: 1, note: "16 GB or more" },
+        { name: "USB-C power supply for the Raspberry Pi", quantity: 1, note: "only for this step; in the box, T4 powers it" },
+      ],
+      links: [
+        { text: "Raspberry Pi Imager", href: "https://www.raspberrypi.com/software/" },
+        { text: "The install command on GitHub", href: "https://github.com/Swede-maker/paternoster-filament-storage#1-install" },
+      ],
+      instructions: [
+        "Install Raspberry Pi Imager on your computer, and put the microSD card in the computer.",
+        "In Imager, choose your Raspberry Pi, Raspberry Pi OS (64-bit) and the card. Before it writes, edit the settings: a user name and password, your Wi-Fi, and turn on SSH.",
+        "Put the card in the Raspberry Pi and power it. Give it a few minutes to start the first time.",
+        "On your computer, open a terminal (PowerShell on Windows) and log in: ssh your-user-name@raspberrypi.local, or the name you gave it in Imager. Answer yes the first time, and type the password.",
+        "Run the install command from the README on GitHub. Copy it with the button at the right of the box:",
+        "curl -fsSL https://raw.githubusercontent.com/Swede-maker/paternoster-filament-storage/main/setup.sh | sudo bash",
+        "It asks what the Pi should be: pick Master, then Raspberry Pi, then with carousel. For the motors pick 2, closed-loop steppers, and for the ESP32 pick UART. Then enter the number of shelves.",
+        "It installs everything by itself, which takes a while. When it is done, it prints the app's address and the hotspot password: write the password down.",
+        "Restart the Pi once (sudo reboot), as the UART needs it. Then shut it down (sudo poweroff), wait until its light stops blinking, and unplug it.",
+      ],
+      pictures: [{ after: 5, src: "/manual/pi/1-install-command.webp", alt: "GitHub: the install command in the README, and its copy button", width: 1200, height: 658 }],
+      warning: "The install command runs as administrator on the Pi. Only run it on a Pi you set up for PAX.",
+    },
+    {
       title: "Melt the heat inserts into the PCB rack",
       adds: [RACK, ...RACK_INSERTS],
       // Only the rack: it is made ready beside the box.
