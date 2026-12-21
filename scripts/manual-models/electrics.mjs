@@ -142,6 +142,21 @@ const [esp32Holder, piHolder, optoHolder] = holders
 
 const [supplyB, supplyA] = pair("LE-350-60")
 const [driveB, driveA] = pair("CL86Y")
+// The ESP32 sits with its USB-C port to the back of the box, the other way round than in the CAD file.
+// Its holes are the same distance from the middle on every side, so it is turned about that.
+const ESP_MIDDLE = toModel([8.52, 31.16, 0])
+const turnedRound = (p) => ({
+  ...p,
+  origin: [2 * ESP_MIDDLE[0] - p.origin[0], p.origin[1], 2 * ESP_MIDDLE[2] - p.origin[2]],
+  position: p.position.map((v, i) => (i % 3 === 1 ? v : -v)),
+})
+// The USB-C port is the only body of about 8.9 x 6.8 x 4.1 mm.
+const espUsb = one("esp32").find((i) => {
+  const p = trianglesOf([i]).flat()
+  const size = [0, 1, 2].map((k) => Math.max(...p.map((q) => q[k])) - Math.min(...p.map((q) => q[k])))
+  return [8.9, 6.8, 4.1].every((v, k) => Math.abs(size[k] - v) < 0.5)
+})
+if (espUsb === undefined) throw new Error("no USB-C port on the ESP32")
 const parts = [
   part("elec-frame", colors.printed, one("Frame-Electronic")),
   part("elec-supply-60-a", colors.supply, supplyA, { cell: 1 }),
@@ -154,15 +169,16 @@ const parts = [
   part("elec-esp32-holder", colors.printed, [esp32Holder]),
   part("elec-pi-holder", colors.printed, [piHolder]),
   part("elec-opto-holder", colors.printed, [optoHolder]),
-  part("elec-esp32", colors.esp32, one("esp32"), { cell: 0.5, smallest: 6 }),
+  turnedRound(part("elec-esp32", colors.esp32, one("esp32").filter((i) => i !== espUsb), { cell: 0.5, smallest: 6 })),
+  turnedRound(part("elec-esp32-usb", [0.72, 0.73, 0.75], [espUsb], { cell: 0.3 })),
   part("elec-pi", colors.pi, one("Raspberry-Pi-5"), { cell: 0.8, smallest: 4 }),
   part("elec-wago", colors.wago, one("WAGO")),
 ]
 
-// The opto module: a 2-channel PC817 board, 45 x 32 mm, lying on its holder at the end towards -y.
-const OPTO = { x: [-14, 31], y: [-46, -14], z: 135 }
-const board = box([OPTO.x[0], OPTO.y[0], OPTO.z + 3], [OPTO.x[1], OPTO.y[1], OPTO.z + 4.6])
-const terminals = [OPTO.x[0] + 1, OPTO.x[1] - 9].map((x0) => box([x0, OPTO.y[0] + 3, OPTO.z + 4.6], [x0 + 8, OPTO.y[1] - 3, OPTO.z + 14]))
+// The opto module: a 2-channel PC817 board, 45 x 30 mm, lying on its holder at the end towards -y.
+const OPTO = { x: [-14, 31], y: [-47.5, -17.5], z: 135 }
+const board = box([OPTO.x[0], OPTO.y[0], OPTO.z], [OPTO.x[1], OPTO.y[1], OPTO.z + 1.6])
+const terminals = [OPTO.x[0] + 1, OPTO.x[1] - 9].map((x0) => box([x0, OPTO.y[0] + 7.5, OPTO.z + 1.6], [x0 + 8, OPTO.y[1] - 7.5, OPTO.z + 11]))
 const optoPart = (name, color, triangles) => {
   const p = stlPart(name, color, triangles, toModel)
   const lo = [0, 1, 2].map((k) => Math.min(...Array.from(p.position).filter((_, i) => i % 3 === k)))
@@ -235,6 +251,54 @@ parts.push(
   toBack("elec-rack-insert-1", [0.86, 0.66, 0.24], collar(-4, 0, 1.5, 2.5, 16), RACK_INSERTS[0]),
   ...RACK_INSERTS.slice(1).map((at, i) => again(`elec-rack-insert-${i + 2}`, "elec-rack-insert-1", at)),
   toBack("elec-rack-iron", [0.85, 0.2, 0.18], IRON, RACK_INSERTS[0]),
+)
+
+// The holders of the three boards. Their holes, in the same order as in lib/electrics-steps.ts: round from the front left.
+const corners = (x0, x1, y0, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+const ESP_HOLES = corners(-3.08, 20.12, 7.66, 54.66)
+const PI_HOLES = corners(-15.98, 33.02, 10.39, 68.39)
+const OPTO_HOLES = corners(-7.48, 24.52, -44, -21)
+const on = (holes, z) => holes.map(([x, y]) => [x, y, z])
+parts.push(
+  // The ESP32's go in from underneath, up to the shoulder in the hole; the others are flush with the top.
+  ...on(ESP_HOLES, 40.66).map((at, i) => again(`elec-esp-insert-${i + 1}`, "elec-insert-1", at)),
+  ...on(PI_HOLES, 83.6).map((at, i) => again(`elec-pi-insert-${i + 1}`, "elec-insert-1", at)),
+  ...on(OPTO_HOLES, 135).map((at, i) => again(`elec-opto-insert-${i + 1}`, "elec-insert-1", at)),
+  upright("elec-esp-iron", [0.85, 0.2, 0.18], IRON.map((t) => t.map(([x, y, z]) => [-4 - x, -y, z])), on(ESP_HOLES, 40.66)[0]),
+  again("elec-pi-iron", "elec-iron", on(PI_HOLES, 83.6)[0]),
+  again("elec-opto-iron", "elec-iron", on(OPTO_HOLES, 135)[0]),
+)
+// The other places on the opto module's holder, marked with a frame that lies on top of their holes.
+for (const i of [0, 1, 2]) {
+  const [x0, x1, y0, y1] = [-13, 30, -17 + 31 * i, 14 + 31 * i]
+  parts.push(optoPart(`elec-opto-extra-${i + 1}`, [0.95, 0.65, 0.1], [
+    ...box([x0, y0 + 0.8, 135.1], [x1, y0 + 2, 135.9]),
+    ...box([x0, y1 - 2, 135.1], [x1, y1 - 0.8, 135.9]),
+    ...box([x0, y0 + 2, 135.1], [x0 + 1.2, y1 - 2, 135.9]),
+    ...box([x1 - 1.2, y0 + 2, 135.1], [x1, y1 - 2, 135.9]),
+  ]))
+}
+// Screws on top of the boards: M3 x 12 mm for the ESP32, M3 x 6 mm button head for the Pi, M3 x 8 mm for the opto module.
+const socket = (r, top) => turned([[top - 1.3, 0], [top - 1.3, r], [top + 0.05, r], [top + 0.05, 0]], 6)
+const boardScrews = (name, triangles, hex, places) =>
+  places.flatMap((at, i) =>
+    i === 0
+      ? [upright(`${name}-1`, [0.2, 0.21, 0.23], triangles, at), upright(`${name}-1-socket`, [0.03, 0.03, 0.04], hex, at)]
+      : [again(`${name}-${i + 1}`, `${name}-1`, at), again(`${name}-${i + 1}-socket`, `${name}-1-socket`, at)],
+  )
+const shank = (length) => turned([[-length, 0], [-length, 1.5], [0.5, 1.5], [0.5, 0]], 16)
+const onEsp = on(ESP_HOLES, 48.26)
+const onPi = on(PI_HOLES, 85)
+const onOpto = on(OPTO_HOLES, 136.6)
+parts.push(
+  ...boardScrews("elec-esp-screw", [...turned([[0, 0], [0, 2.75], [3, 2.75], [3, 0]], 24), ...shank(12)], socket(1.45, 3), onEsp),
+  ...boardScrews("elec-pi-screw", [...turned([[0, 0], [0, 2.85], [0.5, 2.8], [1.2, 2.2], [1.65, 1.3], [1.65, 0]], 24), ...shank(6)], socket(1.15, 1.65), onPi),
+  ...onOpto.flatMap((at, i) => [again(`elec-opto-screw-${i + 1}`, "elec-m3-1", at), again(`elec-opto-screw-${i + 1}-socket`, "elec-m3-1-socket", at)]),
+  again("elec-esp-key", "elec-hex-key", onEsp[0]),
+  again("elec-opto-key", "elec-hex-key", onOpto[0]),
+  upright("elec-pi-key", [0.94, 0.45, 0.1], [...turned([[0.6, 0], [0.6, 1.15], [55, 1.15], [55, 0]], 6), ...box([53, -1, -1], [55, 18, 1])], onPi[0]),
+  // A 3 mm drill bit in its chuck, with its point on the hole.
+  upright("elec-drill-bit", [0.94, 0.45, 0.1], [...turned([[0, 0], [0.9, 1.5], [36, 1.5], [36, 0]], 12), ...turned([[36, 0], [36, 5], [44, 9], [66, 9], [66, 0]], 6)], onPi[0]),
 )
 
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
