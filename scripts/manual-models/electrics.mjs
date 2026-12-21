@@ -3,7 +3,7 @@
  * the power supplies, the two motor drives, and the rack with the ESP32, the Raspberry Pi and the
  * opto module for the sensors.
  *
- *   OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <out.glb>
+ *   OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <out.glb>
  *
  * The STEP file is the whole "Electric Rack" design exported from the CAD program, so every part
  * is in its place. The opto module is a mesh in the CAD file, which STEP leaves out, so it
@@ -18,19 +18,19 @@ import { box, collar, turned, wire } from "./shapes.mjs"
 import { stlPart } from "./stl.mjs"
 import { HOUSINGS, WIRES } from "./wires.mjs"
 
-const [input, optoInput, output] = process.argv.slice(2)
+const [input, optoInput, sensorInput, output] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <out.glb>")
+  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <out.glb>")
   process.exit(2)
 }
 
 const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
-const readStep = (file) => {
+const readStep = (file, deflection = 1.2, angle = 1) => {
   const result = occt.ReadStepFile(new Uint8Array(readFileSync(file)), {
     linearUnit: "millimeter",
     linearDeflectionType: "absolute_value",
-    linearDeflection: 1.2,
-    angularDeflection: 1,
+    linearDeflection: deflection,
+    angularDeflection: angle,
   })
   if (!result.success) throw new Error(`could not read ${file}`)
   return result
@@ -364,6 +364,29 @@ parts.push(
   again("elec-light-t2", "elec-light-drive-a", [-102.5, -130, -2]),
   upright("elec-light-pi", GREEN, ball(2), [23.2, 7, 86]),
   upright("elec-light-esp32", [1, 0.12, 0.1], ball(2), [-4, 4.4, 46]),
+)
+
+// The home sensor on the table in front of the box, at the end of its cable, for trying it. It is one body in the CAD file,
+// split here by the colours of its faces. Its cable leaves at -x, and it senses at the other end.
+const sensorAt = ([x, y, z]) => [-38 - z, -281.6 - x, y - 13.75]
+const sensorFaces = new Map()
+for (const { attributes, index, brep_faces, color } of readStep(sensorInput, 0.2, 0.4).meshes) {
+  const corner = (i) => sensorAt(attributes.position.array.slice(3 * i, 3 * i + 3))
+  for (const face of brep_faces) {
+    const key = (face.color ?? color).map((c) => c.toFixed(2)).join()
+    const { triangles } = sensorFaces.get(key) ?? sensorFaces.set(key, { color: face.color ?? color, triangles: [] }).get(key)
+    for (let t = face.first; t <= face.last; t++) triangles.push([0, 1, 2].map((k) => corner(index.array[3 * t + k])))
+  }
+}
+if (sensorFaces.size !== 5) throw new Error(`expected 5 colours in ${sensorInput}, found ${sensorFaces.size}`)
+;[...sensorFaces.values()].sort((a, b) => b.triangles.length - a.triangles.length).forEach(({ color, triangles }, i) => parts.push(drawn(`elec-sensor-body-${i + 1}`, color, triangles)))
+// The light of IN2, lit without metal and dark with it.
+const IN2_LIGHT = [8.6, -40.3, 137.6]
+parts.push(
+  drawn("elec-foil", [0.86, 0.87, 0.9], box([-56, -301.4, -17], [-20, -300.8, 14])),
+  upright("elec-light-sensor", [1, 0.12, 0.1], ball(2), [-38, -279, 3.4]),
+  upright("elec-light-in2", GREEN, ball(1.5), IN2_LIGHT),
+  upright("elec-in2-dark", [0.2, 0.22, 0.25], ball(1.5), IN2_LIGHT),
 )
 
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
