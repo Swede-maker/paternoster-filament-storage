@@ -30,7 +30,10 @@ const INSERTS = INSERT_AT.map((_, i) => `elec-insert-${i + 1}`)
 const SCREW_AT: [right: number, front: number][] = [0, 0.12].flatMap((x): [number, number][] => [[x, 0], [x + 0.051, 0], [x + 0.051, -0.1498], [x, -0.1498]])
 const screw = (i: number) => [`elec-screw-${i + 1}`, `elec-screw-${i + 1}-cross`]
 const SCREWS = SCREW_AT.flatMap((_, i) => screw(i))
-const BOX = [FRAME, ...INSERTS, ...SCREWS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...HOLDERS, ...BOARDS, WAGO]
+/** An M3 screw in each heat insert: the first four hold T4, the last two T3. */
+const m3 = (i: number) => [`elec-m3-${i + 1}`, `elec-m3-${i + 1}-socket`]
+const M3_SCREWS = INSERT_AT.flatMap((_, i) => m3(i))
+const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...HOLDERS, ...BOARDS, WAGO]
 
 /** From the front, where the terminals of the drives and the supplies are, a little from the right and above. */
 const FRONT: Direction = [0.55, 0.75, 1]
@@ -122,6 +125,62 @@ const SLIDE_IN: StepMotion = {
   reveals: [],
 }
 
+const EACH_M3 = 1.4
+const T3_COMES = 2 + 4 * EACH_M3 + 0.2
+/** The last screw is on the other side of T3; the camera needs a moment to get there. */
+const ROUND_T3 = 1
+const MOUNTED = T3_COMES + 1.8 + 2 * EACH_M3 + ROUND_T3 + 1.8
+const m3Start = (i: number) => (i < 4 ? 2 + i * EACH_M3 : T3_COMES + 1.8 + (i - 4) * (EACH_M3 + ROUND_T3))
+/** T4 is put in its place and screwed on, and then T3, one screw at a time. */
+const SCREW_ON_T4_AND_T3: StepMotion = {
+  seconds: MOUNTED,
+  views: [
+    { at: 0, glide: 0, camera: FRONT, focus: [FRAME] },
+    { at: 1.9, glide: 1, camera: [0.1, 1, 0.9], focus: [SUPPLY_5], span: 0.075 },
+    { at: T3_COMES + 0.9, glide: 0.9, camera: FRONT, focus: [FRAME] },
+    { at: T3_COMES + 1.9, glide: 0.8, camera: [-0.5, 1, 0.5], focus: ["elec-m3-5"], span: 0.055 },
+    { at: m3Start(5) + 0.1, glide: 1, camera: [0.9, 0.75, 0.6], focus: ["elec-m3-6"], span: 0.055 },
+    { at: MOUNTED - 0.1, glide: 1.2, camera: FRONT, focus: [FRAME] },
+  ],
+  tracks: [
+    ...[SUPPLY_5, SUPPLY_24].map((part, i) => ({
+      parts: [part],
+      keys: [
+        { at: 0.2 + i * (T3_COMES - 0.2), offset: [0, 0.16, 0] },
+        { at: 1.5 + i * (T3_COMES - 0.2), offset: [0, 0, 0] },
+        { at: MOUNTED, offset: [0, 0, 0] },
+      ] as MotionKey[],
+    })),
+    ...INSERT_AT.map((_, i) => {
+      const start = m3Start(i)
+      const keys: MotionKey[] = [
+        { at: start, offset: [0, 0.04, 0] },
+        { at: start + 0.4, offset: [0, 0.006, 0] },
+        { at: start + 0.5, offset: [0, 0.006, 0] },
+        { at: start + 1.2, offset: [0, 0, 0], spin: -4 },
+        { at: MOUNTED, offset: [0, 0, 0], spin: -4 },
+      ]
+      return { parts: m3(i), spinAxis: "y" as const, keys }
+    }),
+    // The key is there only while there is a screw to turn.
+    ...[[0, 1, 2, 3], [4, 5]].map((screws) => ({
+      parts: ["elec-hex-key"],
+      spinAxis: "y" as const,
+      keys: screws.flatMap((i): MotionKey[] => {
+        const start = m3Start(i)
+        const [x, z] = INSERT_AT[i]
+        const foot = i === 0 || i === 3 ? 0 : -0.001
+        return [
+          { at: start + 0.1, offset: [x, 0.055, z], spin: i * -4 },
+          { at: start + 0.5, offset: [x, 0.006 + foot, z], spin: i * -4 },
+          { at: start + 1.2, offset: [x, foot, z], spin: i * -4 - 4 },
+        ]
+      }),
+    })),
+  ],
+  reveals: [],
+}
+
 const SUPPLY_LABELS = [
   { part: "elec-supply-60-a", text: "T1 · 60 V" },
   { part: "elec-supply-60-b", text: "T2 · 60 V" },
@@ -141,7 +200,7 @@ const BOARD_LABELS = [
 export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "Power supply, 60 V DC", quantity: 2, note: "StepperOnline LE-350-60, T1 and T2, one for each motor drive; their screws are in the box" },
   { name: "Power supply, 24 V DC", quantity: 1, note: "Mean Well LRS-100-24, T3, for the sensors and T4" },
-  { name: "DC-DC converter, 5 V", quantity: 1, note: "EA50-5V on a DIN rail, T4, 12/24 V in" },
+  { name: "DC-DC converter, 5 V", quantity: 1, note: "EA50-5V, T4, 12/24 V in" },
   { name: "Closed-loop stepper drive", quantity: 2, note: "StepperOnline CL86Y" },
   { name: "Raspberry Pi 5", quantity: 1 },
   { name: "ESP32 DevKit, 30 pins, USB-C", quantity: 1 },
@@ -150,10 +209,11 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N, one for the shelves and one for home" },
   { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
   { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length, note: "the kind used in Voron printers, for Frame-Electronic" },
+  { name: "Socket head screw, M3 x 8 or M3 x 10 mm", quantity: M3_SCREWS.length / 2, note: "for T3 and T4" },
   { name: "PCB-Rack, ESP32-Frame, RPI-Frame and Opto-Frame", quantity: 1, note: "3D printed, one of each" },
 ]
 
-export const ELECTRICS_TOOLS = ["Screwdriver for the terminals", "Wire stripper and crimping tool with ferrules", "Multimeter"]
+export const ELECTRICS_TOOLS = ["Hex key, 2.5 mm", "Screwdriver for the terminals", "Wire stripper and crimping tool with ferrules", "Multimeter"]
 
 const MAINS_WARNING =
   "230 V can kill. Keep the box unplugged while you work on it. Let a qualified electrician do or check the mains wiring, and earth every power supply."
@@ -209,20 +269,24 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       ],
     },
     {
-      title: "Mount the 24 V and 5 V power supplies",
-      adds: [SUPPLY_24, SUPPLY_5],
-      from: FROM_ABOVE,
+      title: "Mount the 5 V and 24 V power supplies",
+      adds: [SUPPLY_5, SUPPLY_24, ...M3_SCREWS],
       hides: others,
+      motion: SCREW_ON_T4_AND_T3,
       camera: FRONT,
-      focus: [FRAME, SUPPLY_24, SUPPLY_5],
-      labels: SUPPLY_LABELS,
+      focus: [FRAME],
+      labels: SUPPLY_LABELS.slice(2),
       parts: [
+        { name: "DC-DC converter, 5 V", quantity: 1, note: "EA50-5V" },
         { name: "Power supply, 24 V DC", quantity: 1, note: "Mean Well LRS-100-24" },
-        { name: "DC-DC converter, 5 V", quantity: 1, note: "EA50-5V on its DIN rail" },
+        { name: "Socket head screw, M3 x 8 or M3 x 10 mm", quantity: M3_SCREWS.length / 2, note: "four for T4 and two for T3" },
       ],
       instructions: [
-        "Put the 24 V power supply (T3) above the 60 V supplies, with its terminals to the front, and screw it to the heat inserts under it with M3 screws.",
-        "Put the 5 V converter (T4) beside it, and screw it to its heat inserts with M3 screws.",
+        "Put the 5 V converter (T4) on the beams to the left, with its four holes over the four heat inserts.",
+        "Screw it on with four M3 screws, one at a time, with a 2.5 mm hex key.",
+        "Put the 24 V power supply (T3) on the beams to the right, with its terminals to the left and its two holes over the last two heat inserts.",
+        "Screw it on with two M3 screws in the same way.",
+        "Tighten the screws until the supplies sit still, but not harder: the inserts can be pulled out of the plastic.",
       ],
     },
     {

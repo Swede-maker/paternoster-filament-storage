@@ -198,6 +198,16 @@ parts.push(
   upright("elec-screwdriver", [0.9, 0.45, 0.1], turned([[-2.5, 0], [-2.5, 1], [-6, 2.5], [-80, 2.5], [-80, 9], [-165, 9], [-170, 0]], 20), SCREWS[0]),
 )
 
+// M3 x 8 mm socket head screws, down into the inserts: 1 to 4 hold T4, 5 and 6 hold T3. Their heads sit on the feet of the supplies.
+const FEET = [28, 27, 27, 28, 27, 27]
+const M3 = INSERTS.map(([x, y], i) => [x, y, FEET[i]])
+parts.push(
+  upright("elec-m3-1", [0.2, 0.21, 0.23], [...turned([[0, 0], [0, 2.75], [3, 2.75], [3, 0]], 24), ...turned([[-8, 0], [-8, 1.5], [0.5, 1.5], [0.5, 0]], 16)], M3[0]),
+  upright("elec-m3-1-socket", [0.03, 0.03, 0.04], turned([[2.5, 0], [2.5, 1.45], [3.05, 1.45], [3.05, 0]], 6), M3[0]),
+  ...M3.slice(1).flatMap((at, i) => [again(`elec-m3-${i + 2}`, "elec-m3-1", at), again(`elec-m3-${i + 2}-socket`, "elec-m3-1-socket", at)]),
+  upright("elec-hex-key", [0.94, 0.45, 0.1], [...turned([[1.2, 0], [1.2, 1.4], [70, 1.4], [70, 0]], 6), ...box([67.5, -1.25, -1.25], [70, 24, 1.25])], M3[0]),
+)
+
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
 const { bytes } = writeGlb(output, parts)
 console.log(`${output}: ${parts.length} parts, ${Math.round(bytes / 1024)} kB`)
