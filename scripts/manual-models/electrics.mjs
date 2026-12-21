@@ -140,7 +140,7 @@ const holders = allMeshes(rack.children.find((c) => c.name === "COMPOUND")).sort
 if (holders.length !== 3) throw new Error(`expected the ESP32, Pi and opto holders, found ${holders.length} bodies`)
 const [esp32Holder, piHolder, optoHolder] = holders
 
-const [supplyA, supplyB] = pair("LE-350-60")
+const [supplyB, supplyA] = pair("LE-350-60")
 const [driveB, driveA] = pair("CL86Y")
 const parts = [
   part("elec-frame", colors.printed, one("Frame-Electronic")),
@@ -189,7 +189,7 @@ parts.push(
 )
 
 // The screws of the 60 V supplies go up through the bottom of the frame: 1 to 4 in T1, 5 to 8 in T2.
-const SCREWS = [[-77, -26], [43, 94]].flatMap(([a, b]) => [[a, -102.1], [b, -102.1], [b, 47.7], [a, 47.7]]).map(([x, y]) => [x, y, BOTTOM])
+const SCREWS = [[43, 94], [-77, -26]].flatMap(([a, b]) => [[a, -102.1], [b, -102.1], [b, 47.7], [a, 47.7]]).map(([x, y]) => [x, y, BOTTOM])
 const cross = [...box([-2.66, -2, -0.4], [-2.4, 2, 0.4]), ...box([-2.67, -0.4, -2], [-2.4, 0.4, 2])]
 parts.push(
   upright("elec-screw-1", [0.85, 0.86, 0.88], [...turned([[-2.6, 0], [-2.6, 2.6], [-1.6, 3.8], [0, 3.8], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 2], [7.5, 2], [8, 0]], 16)], SCREWS[0]),
