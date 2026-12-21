@@ -569,6 +569,24 @@ const motorCables = (drive: "a" | "b"): Stage[] => {
 }
 const MOTOR_CABLES: Stage[] = [...motorCables("a"), ...motorCables("b")]
 
+/** The lights that show that everything has power. */
+const LIGHTS = ["t1", "t2", "drive-a", "drive-b", "pi", "esp32"].map((name) => `elec-light-${name}`)
+const LIGHT_VIEW = { camera: [0.05, 0.12, 1] as Direction, focus: [...LIGHTS.slice(2), "elec-esp32", "elec-pi"] }
+/** Past all the terminals once more, and then the lights come on. */
+const POWER_ON: StepMotion = {
+  seconds: 23,
+  views: [
+    { at: 0, glide: 0, camera: [0.15, 0.8, 1], focus: MAINS[1].wires.flatMap(partsOf), span: 0.08 },
+    { at: 4.2, glide: 1.4, camera: [0.1, 1, 0.8], focus: ["elec-24v-plus", "elec-24v-minus"], span: 0.06 },
+    { at: 8.2, glide: 1.4, camera: [-0.3, 0.4, 1], focus: MOTOR_CABLES[3].wires.flatMap(partsOf), span: 0.06 },
+    { at: 12.2, glide: 1.4, camera: [0.3, 0.4, 1], focus: MOTOR_CABLES[1].wires.flatMap(partsOf), span: 0.06 },
+    { at: 15.6, glide: 1.4, camera: FRONT, focus: BOX },
+    { at: 21, glide: 2, ...LIGHT_VIEW },
+  ],
+  tracks: [],
+  reveals: LIGHTS.map((part, i) => ({ part, from: i < 2 ? 17 : i < 4 ? 17.5 : 18 })),
+}
+
 const SUPPLY_LABELS = [
   { part: "elec-supply-60-a", text: "T1 · 60 V" },
   { part: "elec-supply-60-b", text: "T2 · 60 V" },
@@ -910,7 +928,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "From T4: + to PU+, DR+ and MF+ of drive A, and to PU+, DR+ and MF+ of drive B. Short jumpers between the three terminals of a drive are fine.",
         "The 24 V for the sensors comes from T3 too; it is wired with the sensors.",
       ],
-      warning: "Check with the multimeter that T4 gives 5 V before anything is connected to it. More than 5.25 V can destroy the Pi and the ESP32.",
+      warning: "Do not switch on the power yet. T4 is measured in the last step, before the Pi and the ESP32 get power from it: more than 5.25 V can destroy them.",
     }),
     wiring({
       title: "Connect the drives to the ESP32",
@@ -924,7 +942,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "Drive A: PU− to D25, DR− to D26, MF− to D27, ALM+ to D18 and ALM− to GND of the ESP32.",
         "Drive B: PU− to D32, DR− to D33, MF− to D14, ALM+ to D19 and ALM− to GND of the ESP32.",
         "The ESP32 has two GND pins, and later steps need them too. Join ground wires that share a pin, for example in a WAGO connector.",
-        "Leave Pend+ and Pend− empty. The encoder and motor terminals are wired in the last step.",
+        "Leave Pend+ and Pend− empty. The encoder and motor terminals are wired in a later step.",
         "In the app, pick the closed-loop stepper profile for the motor controller.",
       ],
     }),
@@ -998,5 +1016,33 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       ],
       warning: "Never connect or disconnect a motor or an encoder while the power is on. If the encoder of one motor goes to the other drive, the motors can jerk or run away.",
     }),
+    {
+      title: "Check everything once more and switch on the power",
+      shows: LIGHTS,
+      hides: others,
+      motion: POWER_ON,
+      ...LIGHT_VIEW,
+      labels: [
+        { part: "elec-light-drive-a", text: "Green", above: true },
+        { part: "elec-light-drive-b", text: "Green", above: true },
+        { part: "elec-light-pi", text: "Pi · green", above: true },
+        { part: "elec-light-esp32", text: "ESP32 · red", above: true },
+      ],
+      info: "Go through every wire one extra time before you switch on. Take the wiring diagrams of the steps before, one by one, and follow each wire with your finger from end to end. It is worth the time: one wrong wire can destroy the boards.",
+      instructions: [
+        "Unplugged: check L, N and earth on T1, T2 and T3, that the 115/230 V switches are right, and that no bare wire sticks out of a terminal.",
+        "Check + and − of the 60 V, the 24 V and the 5 V, that the 24 V goes to the input of T4 and not to its output, and that no 24 V goes to the ESP32.",
+        "Check with the multimeter that + and − of each supply's output are not shorted, and that earth has contact from the plug to the metal of T1, T2 and T3.",
+        "Loosen all the wires from the + output of T4 and keep their ends apart from everything. Close the covers over the mains terminals, move tools and loose wires away, and plug in.",
+        "Measure without touching anything else: about 60 V on T1 and T2, 24 V on T3 and 5 V, at most 5.25 V, on T4. Is something wrong, unplug at once and find out why.",
+        "Unplug and wait until all the lights are out. Then put the wires back on the + output of T4.",
+        "Plug in again and look at the lights. T1, T2 and T3: green. Both drives: green.",
+        "Raspberry Pi: green. It can blink, also when it has no SD card with a system yet. Steady red means that it is shut down.",
+        "ESP32: red, on the side of the board that faces down here. The blue light comes with the firmware: it blinks until the Pi has contact, and is then steady.",
+        "A red light on a drive is an alarm. It can come when its motor or encoder is not plugged in yet. Otherwise unplug, wait, and check the motor and encoder wires. Never plug them in with the power on.",
+        "No light, a smell, smoke or a hot part: unplug at once, and go through the wiring again.",
+      ],
+      warning: "230 V can kill, and the supplies keep their charge for a while after they are unplugged. Never touch the wiring while the power is on. Keep your fingers away from the motors: they can jerk when they get power. Let a qualified electrician check the mains wiring before you plug in.",
+    },
   ]
 }
