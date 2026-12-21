@@ -182,3 +182,58 @@ export function collar(x0, x1, inner, outer, sides = 32) {
   })
   return outward(triangles)
 }
+
+/**
+ * A wire through some points, with its corners rounded to `bend`. Its triangles run from the first point
+ * to the last, so that drawing only the first of them shows a part of the wire. `from` and `to` pick some
+ * of its sides, for a stripe.
+ */
+export function wire(points, radius, { bend = 5, sides = 8, from = 0, to = sides } = {}) {
+  const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k)
+  const less = (a, b) => add(a, b, -1)
+  const size = (a) => Math.hypot(...a)
+  const unit = (a) => a.map((v) => v / (size(a) || 1))
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const line = [points[0]]
+  for (let i = 1; i + 1 < points.length; i++) {
+    const [p, q, r] = [points[i - 1], points[i], points[i + 1]]
+    const reach = Math.min(bend, size(less(p, q)) / 2, size(less(r, q)) / 2)
+    const a = add(q, unit(less(p, q)), reach)
+    const b = add(q, unit(less(r, q)), reach)
+    for (let k = 0; k <= 5; k++) {
+      const t = k / 5
+      line.push(q.map((v, j) => (1 - t) ** 2 * a[j] + 2 * t * (1 - t) * v + t ** 2 * b[j]))
+    }
+  }
+  line.push(points.at(-1))
+  // Long straight pieces are cut up, so that the wire grows evenly.
+  const path = [line[0]]
+  for (const next of line.slice(1)) {
+    const last = path.at(-1)
+    const length = size(less(next, last))
+    if (length < 0.01) continue
+    const pieces = Math.ceil(length / 12)
+    for (let k = 1; k <= pieces; k++) path.push(last.map((v, j) => v + ((next[j] - v) * k) / pieces))
+  }
+  let side = null
+  const rings = path.map((p, i) => {
+    const along = unit(less(path[Math.min(i + 1, path.length - 1)], path[Math.max(i - 1, 0)]))
+    // Carried on from the ring before, so that the wire does not twist.
+    const start = side ?? (Math.abs(along[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])
+    side = unit(add(start, along, -dot(start, along)))
+    const other = cross(along, side)
+    return Array.from({ length: sides }, (_, k) => {
+      const a = (k / sides) * 2 * Math.PI
+      return add(add(p, side, radius * Math.cos(a)), other, radius * Math.sin(a))
+    })
+  })
+  const triangles = []
+  for (let i = 0; i + 1 < rings.length; i++) {
+    for (let k = from; k < to; k++) {
+      const [a, b, c, d] = [rings[i][k % sides], rings[i][(k + 1) % sides], rings[i + 1][(k + 1) % sides], rings[i + 1][k % sides]]
+      triangles.push([a, b, c], [a, c, d])
+    }
+  }
+  return triangles
+}

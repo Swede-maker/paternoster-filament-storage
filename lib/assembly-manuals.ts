@@ -47,6 +47,8 @@ export type StepMotion = {
   tracks: { parts: string[]; keys: MotionKey[]; /** The way the parts point, x without it. */ spinAxis?: "x" | "y" | "z" }[]
   /** Parts that appear or disappear along the way. */
   reveals: { part: string; from: number; to?: number }[]
+  /** Wires that are drawn from one end to the other. They are not there before. */
+  grows?: { parts: string[]; from: number; to: number }[]
 }
 
 /** Turned by `turn` radians round a line along x through `pivot`, then moved by `move`; in metres. */
@@ -257,8 +259,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 8694164,
-        sha256: "bd7473e102feb1f496ed8a10f707ee6488b021b795b2ffcbddd00e8768ae33af",
+        bytes: 8895488,
+        sha256: "ea3d9a65acfbc16178cc9bbf6f3ad49606c0ec6197208554ce006fb362a20f14",
       },
       {
         id: "100x201",
@@ -266,8 +268,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 8694416,
-        sha256: "f244de85e38d3c8b51c968b54f01697427465307ef19fe8bdb6730a3b7a2e272",
+        bytes: 8895736,
+        sha256: "06ac821e984d214a705edd4a66f817ed6da2daa9ddcdcff4533ce9d689487e33",
       },
       {
         id: "75x236",
@@ -275,8 +277,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 9216228,
-        sha256: "25380ebaafe9bdd690e3d87d4a74538146b13b149b2030a950ac2def371a97da",
+        bytes: 9417564,
+        sha256: "60db8f894b289d6ccff7d6642c0f59de5a63745a1265e30c6f55d0caab251c87",
       },
       {
         id: "100x236",
@@ -284,8 +286,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 9216476,
-        sha256: "3964df42558205f125041fbe62ed99e3ebd36c754896097c2c7e29515521a9bd",
+        bytes: 9417812,
+        sha256: "63dd158bec2bf97aec2448f7a0e9edb965a927c9eaba7957a8a61e3af6b33c9e",
       },
     ],
     shell: CABINET,

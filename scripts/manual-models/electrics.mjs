@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import path from "node:path"
 import { writeGlb } from "./glb.mjs"
-import { box, collar, turned } from "./shapes.mjs"
+import { box, collar, turned, wire } from "./shapes.mjs"
 import { stlPart } from "./stl.mjs"
 
 const [input, optoInput, output] = process.argv.slice(2)
@@ -338,6 +338,37 @@ parts.push(
   ...RACK_HEADS.slice(1).flatMap((at, i) => [again(`elec-rack-screw-${i + 2}`, "elec-rack-screw-1", at), again(`elec-rack-screw-${i + 2}-socket`, "elec-rack-screw-1-socket", at)]),
   toBack("elec-rack-key", [0.94, 0.45, 0.1], fromBehind([...turned([[-70, 0], [-70, 1.4], [-1.2, 1.4], [-1.2, 0]], 6), ...box([-70, 0, -1.25], [-67.5, 24, 1.25])]), RACK_HEADS[0]),
 )
+
+// The mains wires. Seen from the front, T1 and T2 have their terminals from the right: L, N, earth. T3 has them from the back.
+const CORES = [
+  { name: "l", t2: -3.85, t1: 116.15, t3: -35.7 },
+  { name: "n", t2: -13.4, t1: 106.6, t3: -45.2 },
+  { name: "pe", t2: -22.95, t1: 97.05, t3: -54.7 },
+]
+/** One core as one part, or for the earth wire two: green with a yellow stripe. */
+const core = (name, which, points) =>
+  which === "pe"
+    ? [
+        drawn(name, [0.2, 0.55, 0.12], wire(points, 1.4, { from: 0, to: 5 })),
+        drawn(`${name}-stripe`, [0.95, 0.85, 0.1], wire(points, 1.4, { from: 5, to: 8 })),
+      ]
+    : [drawn(name, which === "l" ? [0.42, 0.2, 0.07] : [0.1, 0.35, 0.85], wire(points, 1.4))]
+const IN = -126.5
+parts.push(drawn("elec-mains-cable", [0.1, 0.1, 0.11], wire([[-15.1, -250, -9], [-15.1, -168, -9]], 4)))
+CORES.forEach(({ name, t2, t1, t3 }, i) => {
+  // Two wires in each terminal of T2 and T1: the one that comes in to the left, the one that goes on to the right.
+  const side = 1.7
+  const lane = -139 - i * 3.4
+  const above = -121 - i * 3.4
+  const left = -22 + i * 4
+  parts.push(
+    ...core(`elec-mains-t2-${name}`, name, [[-13.1 - i * 2, -170, -9], [-13.1 - i * 2, -164, -9], [t2 - side, -152, 1], [t2 - side, IN, 1]]),
+    // Along the edge in front of the supplies, and up over the other two to its terminal.
+    ...core(`elec-mains-t1-${name}`, name, [[t2 + side, IN, 1], [t2 + side, lane, 1], [t2 + side, lane, -13.4], [t1 - side, lane, -13.4], [t1 - side, lane, 1], [t1 - side, IN, 1]]),
+    // Over the terminals of T1 and the sides of T1 and T2, in front of T3, and over the beams along its left side.
+    ...core(`elec-mains-t3-${name}`, name, [[t1 + side, IN, 1], [t1 + side, -137, 1], [t1 + side, -137, 17.5], [t1 + side, above, 17.5], [left, above, 17.5], [left, above, 30], [left, t3, 30], [left, t3, 40.5], [-3, t3, 40.5]]),
+  )
+})
 
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
 const { bytes } = writeGlb(output, parts)

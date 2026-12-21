@@ -478,6 +478,33 @@ const HANG_DRIVES: StepMotion = {
   reveals: [],
 }
 
+/** The mains wires to a supply: L, N and earth, which is green with a yellow stripe. */
+const mains = (to: string) => [["l"], ["n"], ["pe", "pe-stripe"]].map((names) => names.map((name) => `elec-mains-${to}-${name}`))
+const MAINS_CABLE = "elec-mains-cable"
+const MAINS_LEGS = ["t2", "t1", "t3"].map(mains)
+const MAINS_WIRES = [MAINS_CABLE, ...MAINS_LEGS.flat(2)]
+const LEG_STARTS = [1.6, 7, 14]
+const WIRE_TIMES = [1.3, 1.8, 2.2]
+const MAINS_DONE = 22.5
+/** The mains cable to T2, on to T1 and on to T3, one wire at a time. */
+const DRAW_MAINS: StepMotion = {
+  seconds: MAINS_DONE,
+  views: [
+    { at: 0, glide: 0, camera: [0.15, 0.8, 1], focus: MAINS_LEGS[0].flat(), span: 0.05 },
+    { at: LEG_STARTS[1] - 0.1, glide: 1.2, camera: [0.15, 0.75, 1], focus: MAINS_LEGS[1].flat(), span: 0.08 },
+    { at: LEG_STARTS[2] - 0.1, glide: 1.2, camera: [-0.45, 0.9, 1], focus: MAINS_LEGS[2].flat(), span: 0.08 },
+    { at: MAINS_DONE - 0.1, glide: 1.4, camera: FRONT, focus: BOX },
+  ],
+  tracks: [],
+  reveals: [],
+  grows: [
+    { parts: [MAINS_CABLE], from: 0.3, to: 1.5 },
+    ...MAINS_LEGS.flatMap((leg, i) =>
+      leg.map((parts, k) => ({ parts, from: LEG_STARTS[i] + k * WIRE_TIMES[i], to: LEG_STARTS[i] + (k + 1) * WIRE_TIMES[i] - 0.2 })),
+    ),
+  ],
+}
+
 const SUPPLY_LABELS = [
   { part: "elec-supply-60-a", text: "T1 · 60 V" },
   { part: "elec-supply-60-b", text: "T2 · 60 V" },
@@ -568,6 +595,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { name: "Screw for the 60 V power supply", quantity: 8, note: "four for each, in the box with the supply from StepperOnline" },
       ],
       instructions: [
+        "Set the 115/230 V switch on the side of both supplies to the voltage of your mains, 230 V in Europe. The wrong setting can destroy them.",
         "Slide T1 into the right side of the frame from the open front, under the beams, with its terminals towards you.",
         "Slide T2 into the left side in the same way. T1 is for drive A and T2 for drive B, so each supply sits on the same side as its drive.",
         "Tilt the frame so that you can reach underneath, and hold the supplies so that they do not slide out.",
@@ -771,6 +799,8 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     },
     wiring({
       title: "Wire the mains to the power supplies",
+      adds: MAINS_WIRES,
+      motion: DRAW_MAINS,
       diagram: MAINS_DIAGRAM,
       labels: SUPPLY_LABELS.slice(0, 3),
       parts: [
@@ -778,6 +808,8 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { name: "Set of mains wires, L, N and PE", quantity: 2, note: "T2 to T1, and T1 to T3" },
       ],
       instructions: [
+        "Be sure that the 115/230 V switches of T1 and T2 were set to the voltage of your mains before they went in. If you are not, take them out and look.",
+        "Find the terminals. T1 and T2, seen from the front: L, N and earth from the right. T3, seen from its terminals: L, N and earth from the left. Go by what is printed on yours.",
         "Connect the mains cable to T2: L to L, N to N, and PE, the green and yellow wire, to the earth terminal.",
         "Go on from T2 to T1 with three more wires: L to L, N to N and earth to earth.",
         "Go on from T1 to T3 in the same way.",
