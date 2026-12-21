@@ -550,7 +550,7 @@ const UART_LINK: Stage[] = [
 
 const SENSORS = ["shelf", "home"].map((name) => `elec-sensor-${name}`)
 const SENSOR_WIRES: Stage[] = [
-  { camera: [-0.5, 0.6, 1], wires: SENSORS.map((name) => wire(`${name}-cable`, 0.8)) },
+  { camera: [-0.3, 0.8, 1], wires: SENSORS.map((name) => wire(`${name}-cable`, 1.6)) },
   { camera: [-0.5, 0.6, 1], wires: [...SENSORS.map((name) => wire(`${name}-plus`)), ...SENSORS.map((name) => wire(`${name}-minus`))] },
   { camera: [-0.4, 0.8, 1], focus: ["elec-opto"], wires: SENSORS.map((name) => wire(`${name}-signal`, 1)) },
   { camera: [-0.5, 0.6, 1], wires: [wire("elec-opto-ground-in", 2), wire("elec-opto-ground-in-jumper", 0.7)] },
@@ -584,7 +584,7 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "WAGO holder", quantity: 1, note: "optional, for WAGO connectors above the PCB rack" },
   { name: "Heat insert, M3 x 5 x 4 mm, for the WAGO holder", quantity: WAGO_INSERTS.length, note: "optional" },
   { name: "Socket head screw, M3 x 14 or M3 x 16 mm", quantity: WAGO_SCREWS.length, note: "optional, for the WAGO holder" },
-  { name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N, one for the shelves and one for home" },
+  { name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N, one for home and one for the shelves; the shelf sensor is optional, not needed with closed-loop steppers" },
   { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
   { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length + RACK_INSERTS.length + HOLDER_INSERTS.length, note: "the kind used in Voron printers: 6 for Frame-Electronic, 4 for PCB-Rack and 12 for the holders of the boards" },
   { name: "Socket head screw, M3 x 8 or M3 x 10 mm", quantity: M3_SCREWS.length / 2, note: "for T3 and T4" },
@@ -938,8 +938,13 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       motion: drawWires(SENSOR_WIRES),
       diagram: SENSORS_DIAGRAM,
       labels: [{ part: "elec-opto", text: "Opto module" }, { part: "elec-esp32", text: "ESP32" }, SUPPLY_LABELS[2]],
-      parts: [{ name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N" }],
+      info: "Shelf sensor: not needed when using closed-loop steppers, only optional! Without it, leave out its three wires, and the wire from V1 to D4.",
+      parts: [
+        { name: "Home sensor, inductive, NPN, normally open", quantity: 1, note: "Heschen SN04-N" },
+        { name: "Shelf sensor, the same kind", quantity: 1, note: "optional, not needed with closed-loop steppers" },
+      ],
       instructions: [
+        "Bring the sensor cables in at the front of the box, beside the mains cable.",
         "Both sensors: brown to + of T3 (24 V), blue to − of T3.",
         "Black of the shelf sensor to IN1 of the opto module, and black of the home sensor to IN2.",
         "Both G terminals on the input side of the opto module to − of T3.",

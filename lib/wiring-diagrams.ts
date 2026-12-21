@@ -183,7 +183,7 @@ export const SENSORS_DIAGRAM: WiringDiagram = {
   caption: "The two sensors through the opto module to the ESP32",
   width: 640,
   devices: [
-    { id: "shelf", label: "Shelf sensor", sub: "SN04-N, NPN", x: 10, y: 10, w: 120, pins: { right: SENSOR_PINS } },
+    { id: "shelf", label: "Shelf sensor", sub: "SN04-N, optional", x: 10, y: 10, w: 120, pins: { right: SENSOR_PINS } },
     { id: "home", label: "Home sensor", sub: "SN04-N, NPN", x: 10, y: 130, w: 120, pins: { right: SENSOR_PINS } },
     { id: "t3", label: "T3", sub: "LRS-100-24 · 24 V", x: 10, y: 260, w: 120, fill: SUPPLY, pins: { right: ["+V", "−V"] } },
     { id: "opto", label: "Opto module", sub: "PC817, 2 channels", x: 260, y: 10, w: 130, fill: BOARD, pins: { left: ["IN1", "G", "IN2", "G#2"], right: ["V1", "G#3", "V2", "G#4"] } },

@@ -82,6 +82,8 @@ export type ManualStep = {
   holeGuide?: boolean
   /** Something that can break or hurt if it is missed. */
   warning?: string
+  /** Something good to know before the step, such as what can be left out. */
+  info?: string
   /** A 2D drawing of what is connected to what in this step. */
   diagram?: WiringDiagram
 }
@@ -259,8 +261,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 9687564,
-        sha256: "32f75a6dbad001d21dd48d92db61f4f7f8fd1d4a176d9b922605f972770c3d3b",
+        bytes: 9716068,
+        sha256: "d251e3037a242e5972361ebcf4c27391d336335cad073bc34f8589db8d5f3974",
       },
       {
         id: "100x201",
@@ -268,8 +270,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 9687816,
-        sha256: "c18c72710ea3220cfc3fadff33f8bb46ece512ccad6b84714b2b2ef5f5c97f50",
+        bytes: 9716320,
+        sha256: "f59d985160eadbc67bb1beffd1da383fed248ce1bbbd730e29774390c8f04ea7",
       },
       {
         id: "75x236",
@@ -277,8 +279,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 10209696,
-        sha256: "c3e72250edcc1b2b3249dfe654397c5e7c124c30e12185b19fc437233ce4a018",
+        bytes: 10238200,
+        sha256: "ce4532611cbfa2cb968465400978de88c8fb63b1fccae971eb5d427e71f2ff2f",
       },
       {
         id: "100x236",
@@ -286,8 +288,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 10209944,
-        sha256: "67fa3689f7a86c1ce90a844dead4d2a52afe4975cf2cbef04ab87badfb28351a",
+        bytes: 10238448,
+        sha256: "19239363b362e2307c93c1cf12cc0591ca41b25c6b489ee7abed0d84f34a95f5",
       },
     ],
     shell: CABINET,
