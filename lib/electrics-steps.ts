@@ -478,32 +478,84 @@ const HANG_DRIVES: StepMotion = {
   reveals: [],
 }
 
-/** The mains wires to a supply: L, N and earth, which is green with a yellow stripe. */
-const mains = (to: string) => [["l"], ["n"], ["pe", "pe-stripe"]].map((names) => names.map((name) => `elec-mains-${to}-${name}`))
-const MAINS_CABLE = "elec-mains-cable"
-const MAINS_LEGS = ["t2", "t1", "t3"].map(mains)
-const MAINS_WIRES = [MAINS_CABLE, ...MAINS_LEGS.flat(2)]
-const LEG_STARTS = [1.6, 7, 14]
-const WIRE_TIMES = [1.3, 1.8, 2.2]
-const MAINS_DONE = 22.5
-/** The mains cable to T2, on to T1 and on to T3, one wire at a time. */
-const DRAW_MAINS: StepMotion = {
-  seconds: MAINS_DONE,
-  views: [
-    { at: 0, glide: 0, camera: [0.15, 0.8, 1], focus: MAINS_LEGS[0].flat(), span: 0.05 },
-    { at: LEG_STARTS[1] - 0.1, glide: 1.2, camera: [0.15, 0.75, 1], focus: MAINS_LEGS[1].flat(), span: 0.08 },
-    { at: LEG_STARTS[2] - 0.1, glide: 1.2, camera: [-0.45, 0.9, 1], focus: MAINS_LEGS[2].flat(), span: 0.08 },
-    { at: MAINS_DONE - 0.1, glide: 1.4, camera: FRONT, focus: BOX },
-  ],
-  tracks: [],
-  reveals: [],
-  grows: [
-    { parts: [MAINS_CABLE], from: 0.3, to: 1.5 },
-    ...MAINS_LEGS.flatMap((leg, i) =>
-      leg.map((parts, k) => ({ parts, from: LEG_STARTS[i] + k * WIRE_TIMES[i], to: LEG_STARTS[i] + (k + 1) * WIRE_TIMES[i] - 0.2 })),
-    ),
-  ],
+/** A wire as it is drawn: its parts, how long it takes, and the housings that go on its pins, at its start and at its end. */
+type Drawn = { parts: string[]; seconds?: number; first?: string; last?: string }
+type Stage = { camera: Direction; focus?: string[]; span?: number; wires: Drawn[] }
+const partsOf = ({ parts, first, last }: Drawn) => [...parts, ...(first ? [first] : []), ...(last ? [last] : [])]
+const wiresOf = (stages: Stage[]) => stages.flatMap((stage) => stage.wires.flatMap(partsOf))
+/** One wire after the other. Every stage has its own view, and at the end the whole box is shown. */
+function drawWires(stages: Stage[]): StepMotion {
+  const views: StepMotion["views"] = []
+  const grows: NonNullable<StepMotion["grows"]> = []
+  const reveals: StepMotion["reveals"] = []
+  let time = 0
+  stages.forEach(({ camera, focus, span = 0.06, wires }, i) => {
+    // A glide ends at its time: it starts when the wires before it are done.
+    views.push({ at: i === 0 ? 0 : time + 1.2, glide: i === 0 ? 0 : 1.2, camera, focus: focus ?? wires.flatMap(partsOf), span })
+    time += i === 0 ? 0.6 : 1.3
+    for (const { parts, seconds = 1.6, first, last } of wires) {
+      if (first) reveals.push({ part: first, from: time })
+      grows.push({ parts, from: time, to: time + seconds })
+      time += seconds + 0.2
+      if (last) reveals.push({ part: last, from: time - 0.2 })
+    }
+    time += 0.6
+  })
+  views.push({ at: time + 1.4, glide: 1.4, camera: FRONT, focus: BOX })
+  return { seconds: time + 1.5, views, tracks: [], reveals, grows }
 }
+
+/** The mains wires to a supply: L, N and earth, which is green with a yellow stripe. */
+const mains = (to: string, seconds: number): Drawn[] =>
+  [["l"], ["n"], ["pe", "pe-stripe"]].map((names) => ({ parts: names.map((name) => `elec-mains-${to}-${name}`), seconds }))
+const MAINS: Stage[] = [
+  { camera: [0.15, 0.8, 1], focus: mains("t2", 0).flatMap(partsOf), span: 0.05, wires: [{ parts: ["elec-mains-cable"], seconds: 1.2 }, ...mains("t2", 1.1)] },
+  { camera: [0.15, 0.75, 1], span: 0.08, wires: mains("t1", 1.6) },
+  { camera: [-0.45, 0.9, 1], span: 0.08, wires: mains("t3", 2) },
+]
+
+const wire = (name: string, seconds?: number): Drawn => ({ parts: [name], seconds })
+/** A wire that ends on a pin of a board, with a housing. */
+const toPin = (name: string, seconds?: number): Drawn => ({ parts: [name], seconds, last: `${name}-pin` })
+
+const MOTOR_POWER: Stage[] = [
+  { camera: [0.5, 0.7, 1], wires: [wire("elec-60v-a-plus", 2.6), wire("elec-60v-a-minus", 2.6)] },
+  { camera: [0.35, 0.7, 1], wires: [wire("elec-60v-b-plus", 2.6), wire("elec-60v-b-minus", 2.6)] },
+]
+
+const LOW_VOLTAGE: Stage[] = [
+  { camera: [0.1, 1, 0.8], wires: [wire("elec-24v-plus"), wire("elec-24v-minus")] },
+  { camera: [-0.35, 0.6, 1], wires: [toPin("elec-5v-pi-plus", 2.4), toPin("elec-5v-pi-minus", 2.4)] },
+  { camera: [-0.3, 0.45, 1], wires: [wire("elec-5v-usb-plus", 0.6), wire("elec-5v-usb-minus", 0.6), { ...wire("elec-5v-usb-cable", 3), last: "elec-5v-usb-plug" }] },
+  { camera: [0.35, 0.4, 1], wires: [wire("elec-5v-a", 2.8), wire("elec-5v-a-jumper-1", 0.7), wire("elec-5v-a-jumper-2", 0.7)] },
+  { camera: [0.35, 0.4, 1], wires: [wire("elec-5v-b", 2.4), wire("elec-5v-b-jumper-1", 0.7), wire("elec-5v-b-jumper-2", 0.7)] },
+]
+
+const signals = (drive: "a" | "b") => [1, 2, 3, 4, 5].map((i) => toPin(`elec-signal-${drive}-${i}`, 2))
+const DRIVE_SIGNALS: Stage[] = [
+  { camera: [-0.15, 0.45, 1], wires: signals("a") },
+  { camera: [0.15, 0.45, 1], wires: signals("b") },
+]
+
+const UART_LINK: Stage[] = [
+  {
+    camera: [0.3, 0.6, 1],
+    wires: [
+      { ...wire("elec-uart-tx", 2.6), first: "elec-uart-tx-pin-pi", last: "elec-uart-tx-pin-esp" },
+      { ...wire("elec-uart-rx", 2.6), first: "elec-uart-rx-pin-pi", last: "elec-uart-rx-pin-esp" },
+      { ...wire("elec-uart-ground", 2.6), first: "elec-uart-ground-pin-pi" },
+    ],
+  },
+]
+
+const SENSORS = ["shelf", "home"].map((name) => `elec-sensor-${name}`)
+const SENSOR_WIRES: Stage[] = [
+  { camera: [-0.5, 0.6, 1], wires: SENSORS.map((name) => wire(`${name}-cable`, 0.8)) },
+  { camera: [-0.5, 0.6, 1], wires: [...SENSORS.map((name) => wire(`${name}-plus`)), ...SENSORS.map((name) => wire(`${name}-minus`))] },
+  { camera: [-0.4, 0.8, 1], focus: ["elec-opto"], wires: SENSORS.map((name) => wire(`${name}-signal`, 1)) },
+  { camera: [-0.5, 0.6, 1], wires: [wire("elec-opto-ground-in", 2), wire("elec-opto-ground-in-jumper", 0.7)] },
+  { camera: [0.45, 0.5, 1], wires: [toPin("elec-opto-v1", 2.4), toPin("elec-opto-v2", 2.4), wire("elec-opto-ground-out", 2.4), wire("elec-opto-ground-out-jumper", 0.7)] },
+]
 
 const SUPPLY_LABELS = [
   { part: "elec-supply-60-a", text: "T1 · 60 V" },
@@ -799,8 +851,8 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     },
     wiring({
       title: "Wire the mains to the power supplies",
-      adds: MAINS_WIRES,
-      motion: DRAW_MAINS,
+      adds: wiresOf(MAINS),
+      motion: drawWires(MAINS),
       diagram: MAINS_DIAGRAM,
       labels: SUPPLY_LABELS.slice(0, 3),
       parts: [
@@ -820,9 +872,12 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Wire 60 V to the motor drives",
+      adds: wiresOf(MOTOR_POWER),
+      motion: drawWires(MOTOR_POWER),
       diagram: MOTOR_POWER_DIAGRAM,
       labels: [...SUPPLY_LABELS.slice(0, 2), ...DRIVE_LABELS],
       instructions: [
+        "Find the terminals. T1 and T2, seen from the front: three for +V to the left, then three for −V. On a drive, the two AC terminals are the lowest.",
         "From T1: + to the upper AC terminal of drive A, and − to the lower AC terminal.",
         "From T2: + to the upper AC terminal of drive B, and − to the lower AC terminal.",
         "Use wire thick enough for the motor current, at least 1 mm².",
@@ -831,9 +886,12 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Wire 24 V and 5 V",
+      adds: wiresOf(LOW_VOLTAGE),
+      motion: drawWires(LOW_VOLTAGE),
       diagram: LOW_VOLTAGE_DIAGRAM,
       labels: [...SUPPLY_LABELS.slice(2), { part: "elec-pi", text: "Raspberry Pi 5" }, { part: "elec-esp32", text: "ESP32" }, ...DRIVE_LABELS],
       instructions: [
+        "Find the terminals. T3, seen from its terminals: the two for +V are furthest to the right, with −V next to them. T4, seen from its terminals: input + and −, then output − and +. The + of the output is last. Go by what is printed on yours.",
         "From T3 (24 V): + to the + input of T4, and − to the − input of T4.",
         "From T4 (5 V): + to pin 2 (5V) of the Pi's GPIO header, and − to a GND pin, such as pin 9.",
         "From T4: + and − to a USB-C cable for the ESP32, and plug it in.",
@@ -844,17 +902,24 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Connect the drives to the ESP32",
+      adds: wiresOf(DRIVE_SIGNALS),
+      motion: drawWires(DRIVE_SIGNALS),
       diagram: DRIVE_SIGNALS_DIAGRAM,
       labels: [...DRIVE_LABELS, { part: "elec-esp32", text: "ESP32" }],
       instructions: [
+        "The terminals of a drive from the top: PU+, PU−, DR+, DR−, MF+, MF−, Pend+, Pend−, ALM+ and ALM−.",
+        "The ESP32 lies with its underside up, so its pins are mirrored. Read the names on the board before you put a wire on.",
         "Drive A: PU− to D25, DR− to D26, MF− to D27, ALM+ to D18 and ALM− to GND of the ESP32.",
         "Drive B: PU− to D32, DR− to D33, MF− to D14, ALM+ to D19 and ALM− to GND of the ESP32.",
+        "The ESP32 has two GND pins, and later steps need them too. Join ground wires that share a pin, for example in a WAGO connector.",
         "Leave Pend+, Pend− and the encoder terminals for now; the encoder cables come with the motors.",
         "In the app, pick the closed-loop stepper profile for the motor controller.",
       ],
     }),
     wiring({
       title: "Connect the Pi to the ESP32",
+      adds: wiresOf(UART_LINK),
+      motion: drawWires(UART_LINK),
       diagram: UART_DIAGRAM,
       labels: [
         { part: "elec-pi", text: "Raspberry Pi 5" },
@@ -869,6 +934,8 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     }),
     wiring({
       title: "Connect the sensors through the opto module",
+      adds: wiresOf(SENSOR_WIRES),
+      motion: drawWires(SENSOR_WIRES),
       diagram: SENSORS_DIAGRAM,
       labels: [{ part: "elec-opto", text: "Opto module" }, { part: "elec-esp32", text: "ESP32" }, SUPPLY_LABELS[2]],
       parts: [{ name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N" }],
