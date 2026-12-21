@@ -228,7 +228,13 @@ const DRILLING: StepMotion = {
 /** The chains and then the electrics box are put together on a table, so what is already built is out of the picture. */
 function withChain(steps: ManualStep[]): ManualStep[] {
   const chain = [...steps, ...chainSteps(steps.flatMap((step) => step.adds ?? []))]
-  return [...chain, ...electricsSteps(chain.flatMap((step) => [...(step.adds ?? []), ...(step.shows ?? [])]))]
+  return [
+    ...chain,
+    ...electricsSteps(
+      chain.flatMap((step) => [...(step.adds ?? []), ...(step.shows ?? [])]),
+      steps.flatMap((step) => step.adds ?? []),
+    ),
+  ]
 }
 
 export const ASSEMBLY_MANUALS: AssemblyManual[] = [

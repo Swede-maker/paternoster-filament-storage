@@ -670,7 +670,44 @@ export const ELECTRICS_TOOLS = ["Hex keys, 2, 2.5 and 3 mm", "Soldering iron wit
 const MAINS_WARNING =
   "230 V can kill. Keep the box unplugged while you work on it. Let a qualified electrician do or check the mains wiring, and earth every power supply."
 
-export function electricsSteps(earlier: string[]): ManualStep[] {
+/** The left top sprocket, its hub and the bolt in the middle turn round the shaft, which runs along x. */
+const SPROCKET_CENTRE = ["top-wheel", "top-hub", "hub-bolt", "hub-bolt-socket", "hub-bolt-washer"]
+/** The five hub screws, 17.93 mm from the shaft; the first is straight down. In the model's axes: y up, z to the front. */
+const SPROCKET_SCREWS = [1, 2, 3, 4, 5].map((n) => {
+  const a = -Math.PI / 2 + ((n - 1) / 5) * 2 * Math.PI
+  const suffix = n === 1 ? "" : `-${n}`
+  return { parts: [`hub-screw${suffix}`, `hub-screw-cross${suffix}`], y: 0.01793 * Math.sin(a), z: -0.01793 * Math.cos(a) }
+})
+/** Four taps on the up arrow. Each turns the sprocket a little, the front up and the top backwards: a negative turn round x. Drawn larger than it is, about 2.3 degrees, so it can be seen. */
+const TAPS = [1.5, 3.2, 4.9, 6.6]
+const TAP_TURN = -0.03
+const TAP_SECONDS = 0.7
+function sprocketTaps(): StepMotion {
+  const seconds = 9.8
+  // The turn so far at a time, eased in each tap. Spin is mixed straight between keys, so there are many of them.
+  const turnAt = (time: number) =>
+    TAPS.reduce((sum, start) => {
+      const t = Math.min(1, Math.max(0, (time - start) / TAP_SECONDS))
+      return sum + TAP_TURN * t * t * (3 - 2 * t)
+    }, 0)
+  const times = [0, ...TAPS.flatMap((start) => Array.from({ length: 11 }, (_, i) => start + (i / 10) * TAP_SECONDS)), seconds]
+  const keysFor = (y: number, z: number): MotionKey[] =>
+    times.map((at) => {
+      const a = turnAt(at) * 2 * Math.PI
+      return { at, offset: [0, y * Math.cos(a) - z * Math.sin(a) - y, y * Math.sin(a) + z * Math.cos(a) - z], spin: turnAt(at) }
+    })
+  return {
+    seconds,
+    views: [{ at: 0, glide: 0, camera: [1, 0.3, 0.7], focus: ["top-wheel"], span: 0.3 }],
+    tracks: [
+      { parts: SPROCKET_CENTRE, keys: keysFor(0, 0) },
+      ...SPROCKET_SCREWS.map(({ parts, y, z }) => ({ parts, keys: keysFor(y, z) })),
+    ],
+    reveals: [],
+  }
+}
+
+export function electricsSteps(earlier: string[], cabinet: string[]): ManualStep[] {
   const others = earlier.filter((name) => !BOX.includes(name))
   const wiring = (step: Omit<ManualStep, "hides" | "camera" | "focus">): ManualStep => ({
     hides: others,
@@ -1127,7 +1164,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "Encoder cable, to the six terminals above those: yellow to EB+, green to EB−, black to EA+, blue to EA−, red to VCC and white to EGND.",
         "Do the same on the other drive. Both cables from motor A go to drive A, and both from motor B to drive B.",
         "Keep the encoder cables away from the motor cables and the mains where you can. The motor current can disturb them.",
-        "Pull on every wire to check that it is held. Plug the cables into the motors when the box is in its place.",
+        "Pull on every wire to check that it is held. They are plugged into the motors in the next step, before the power goes on.",
       ],
       warning: "Never connect or disconnect a motor or an encoder while the power is on. If the encoder of one motor goes to the other drive, the motors can jerk or run away.",
     }),
@@ -1149,13 +1186,14 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "Unplugged: check L, N and earth on T1, T2 and T3, that the 115/230 V switches are right, and that no bare wire sticks out of a terminal.",
         "Check + and − of the 60 V, the 24 V and the 5 V, that the 24 V goes to the input of T4 and not to its output, and that no 24 V goes to the ESP32.",
         "Check with the multimeter that + and − of each supply's output are not shorted, and that earth has contact from the plug to the metal of T1, T2 and T3.",
+        "Plug the motor cables and the encoder cables into both motors now, while the power is off: never with the power on.",
         "Loosen all the wires from the + output of T4 and keep their ends apart from everything. Close the covers over the mains terminals, move tools and loose wires away, and plug in.",
         "Measure without touching anything else: about 60 V on T1 and T2, 24 V on T3 and 5 V, at most 5.25 V, on T4. Is something wrong, unplug at once and find out why.",
         "Unplug and wait until all the lights are out. Then put the wires back on the + output of T4.",
         "Plug in again and look at the lights. T1, T2 and T3: green. Both drives: green.",
         "Raspberry Pi: green. It can blink, also when it has no SD card with a system yet. Steady red means that it is shut down.",
         "ESP32: red, on the side of the board that faces down here. The blue light comes with the firmware: it blinks until the Pi has contact, and is then steady.",
-        "A red light on a drive is an alarm. It can come when its motor or encoder is not plugged in yet. Otherwise unplug, wait, and check the motor and encoder wires. Never plug them in with the power on.",
+        "A red light on a drive is an alarm. Unplug, wait, and check the motor and encoder wires. Never plug them in with the power on.",
         "No light, a smell, smoke or a hot part: unplug at once, and go through the wiring again.",
       ],
       warning: "230 V can kill, and the supplies keep their charge for a while after they are unplugged. Never touch the wiring while the power is on. Keep your fingers away from the motors: they can jerk when they get power. Let a qualified electrician check the mains wiring before you plug in.",
@@ -1206,7 +1244,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         "Gear ratio: the ratio of the gearbox on the motors, 50 for a 1:50 gearbox.",
         "Pulse rate at 100 %: 10000 is a good start with 1600 pulses and a 1:50 gearbox. Look at the box At the sprocket, 100 %: it should show about 7.5 rpm. With other pulses or another gearbox, change the pulse rate until it does.",
         "Positioning: pick Shelf sensor if both the shelf sensor and the home sensor are installed. Pick Home only if only the home sensor is installed.",
-        "Do not click Calibrate, and do not home the carousel yet. That comes later, when the chains are in place.",
+        "Do not click Calibrate, and do not home the carousel yet.",
       ],
       pictures: [
         { after: 2, src: "/manual/app/1-setup.webp", alt: "Set up your storage: Carousel, shelves and slots, Closed-loop stepper CL86Y, and Build machine", width: 1000, height: 1830 },
@@ -1215,7 +1253,34 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { after: 8, src: "/manual/app/4-pulses.webp", alt: "1600 pulses per revolution, 10000 pulses/s and a 1:50 gear: 7.5 rpm at the sprocket", width: 942, height: 561 },
         { after: 9, src: "/manual/app/5-positioning.webp", alt: "Positioning: Shelf sensor or Home only", width: 942, height: 285 },
       ],
-      warning: "Wait with Calibrate and Home now. They make the carousel move, and it must not move before the chains and shelves are in place and you are ready to stop it.",
+      warning: "Wait with Calibrate and Home now. They make the carousel run on its own, and the motors are tested one at a time first.",
+    },
+    {
+      title: "Test motor A: jog the left sprocket",
+      // Back at the cabinet: the chains and the box are out of the picture, and so is the right side, to see the left sprocket from inside.
+      hides: [...earlier.filter((name) => !cabinet.includes(name)), ...BOX, ...insideView(cabinet)],
+      motion: sprocketTaps(),
+      camera: [1, 0.3, 0.7],
+      focus: ["top-wheel"],
+      labels: [{ part: "top-wheel", text: "Motor A · left sprocket", above: true }],
+      info: "One tap of 500 pulses turns the sprocket only about 2.3 degrees, so watch it closely. The animation shows it larger, to be seen.",
+      instructions: [
+        "Click Home, at the bottom left of the app. Pick the carousel's storage at the top if it is not already shown.",
+        "Scroll down the panel on the left to Servo Micro-Jog. Click 500, or type 500 in the box for pulses if it is not already chosen.",
+        "Click MOTOR A. The arrows below light up.",
+        "Click the up arrow, once at a time. The left sprocket moves a little each time.",
+        "Check the way it turns: the front of the sprocket goes up, and the top goes backwards, towards the back of the cabinet.",
+        "If it turns the other way, switch off the power, wait until the lights are out, and flip the direction switch among the DIP switches of drive A (SW1 on the CL86Y; check the table printed on the drive). Switch on again and test once more.",
+        "When it turns the right way, click Deselect.",
+      ],
+      pictures: [
+        { after: 1, src: "/manual/app/6-home.webp", alt: "Home: the Home button at the bottom left, and Servo Micro-Jog in the panel on the left", width: 1200, height: 938 },
+        { after: 4, src: "/manual/app/7-micro-jog.webp", alt: "Servo Micro-Jog: 500 pulses, MOTOR A and the up arrow", width: 430, height: 630 },
+      ],
+      warning: "The motor gets full power when you click an arrow. Keep your hands, tools and cables away from the sprockets, and only change DIP switches with the power off.",
     },
   ]
 }
+
+/** The right side and its motor unit, which are between the camera and the left sprocket when it is seen from inside. */
+const insideView = (cabinet: string[]) => cabinet.filter((name) => name.startsWith("right-") || name === "SideR" || name === "hole-right")
