@@ -3,11 +3,11 @@
  * the power supplies, the two motor drives, and the rack with the ESP32, the Raspberry Pi and the
  * opto module for the sensors.
  *
- *   OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <out.glb>
+ *   OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <Back.step> <out.glb>
  *
  * The STEP file is the whole "Electric Rack" design exported from the CAD program, so every part
  * is in its place. The opto module is a mesh in the CAD file, which STEP leaves out, so it
- * comes from a STEP file of its own. The heat inserts, screws and tools are drawn here too,
+ * comes from a STEP file of its own, and so does the back panel, with the slots the cables come in through. The heat inserts, screws and tools are drawn here too,
  * and the wires, which run as wires.mjs says.
  */
 import { readFileSync } from "node:fs"
@@ -18,9 +18,9 @@ import { box, collar, turned, wire } from "./shapes.mjs"
 import { stlPart } from "./stl.mjs"
 import { HOUSINGS, WIRES } from "./wires.mjs"
 
-const [input, optoInput, sensorInput, output] = process.argv.slice(2)
+const [input, optoInput, sensorInput, backInput, output] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <out.glb>")
+  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <Back.step> <out.glb>")
   process.exit(2)
 }
 
@@ -388,6 +388,10 @@ parts.push(
   upright("elec-light-in2", GREEN, ball(1.5), IN2_LIGHT),
   upright("elec-in2-dark", [0.2, 0.22, 0.25], ball(1.5), IN2_LIGHT),
 )
+
+// The back panel, in its place in front of the supplies: the cables from outside run through its two slots.
+const back = readStep(backInput)
+parts.push(drawn("elec-back", colors.printed, trianglesOf(back.meshes.map((_, i) => i), 0, back.meshes)))
 
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
 const { bytes } = writeGlb(output, parts)
