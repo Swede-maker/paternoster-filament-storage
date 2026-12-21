@@ -1004,8 +1004,9 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       instructions: [
         "Be sure that the 115/230 V switches of T1 and T2 were set to the voltage of your mains before they went in. If you are not, take them out and look.",
         "Find the terminals. T1 and T2, seen from the front: L, N and earth from the right. T3, seen from its terminals: L, N and earth from the left. Go by what is printed on yours.",
-        "Take Back, the panel with the two slots. Everything from outside comes in through them: the mains, the sensors and drive B's cables through the big one, and drive A's motor and encoder cables through the small one.",
-        "Push the mains cable through the right end of the big slot, from the outside, before you connect it. It is shown see-through from here on, so you can see what is behind it.",
+        "Take Back, the panel with the two slots. Do not fasten it yet: just stand it loose in front of the box. It is shown see-through from here on, so you can see what is behind it.",
+        "Every cable from outside goes through its slots: the mains, the sensors and drive B's cables through the big one, and drive A's motor and encoder cables through the small one. Thread each cable through before you connect it, so you do not have to undo the wiring to get Back on later.",
+        "Push the mains cable through the right end of the big slot, from the outside.",
         "Connect the mains cable to T2: L to L, N to N, and PE, the green and yellow wire, to the earth terminal.",
         "Go on from T2 to T1 with three more wires: L to L, N to N and earth to earth.",
         "Go on from T1 to T3 in the same way.",
@@ -1088,7 +1089,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { name: "Shelf sensor, the same kind", quantity: 1, note: "optional, not needed with closed-loop steppers" },
       ],
       instructions: [
-        "Bring the sensor cables in through the big slot of Back, at its left end: the shelf sensor's beside drive B's cables, the home sensor's furthest to the left.",
+        "Thread the sensor cables through the big slot of Back before you connect them, at its left end: the shelf sensor's beside drive B's cables, the home sensor's furthest to the left. Back is still loose.",
         "Both sensors: brown to + of T3 (24 V), blue to − of T3.",
         "Black of the shelf sensor to IN1 of the opto module, and black of the home sensor to IN2.",
         "Both G terminals on the input side of the opto module to − of T3.",
@@ -1121,7 +1122,7 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
         { name: "Encoder cable, 6 wires", quantity: 2, note: "one for each motor" },
       ],
       instructions: [
-        "Bring the cables in through Back. Those of drive A go through the small slot, the motor cable to the left of the encoder cable. Those of drive B go through the big slot, between the mains cable and the sensor cables. Mark them A and B at both ends.",
+        "Thread the cables through Back before you connect them; it is still loose. Those of drive A go through the small slot, the motor cable to the left of the encoder cable. Those of drive B go through the big slot, between the mains cable and the sensor cables. Mark them A and B at both ends.",
         "Motor cable, to the terminals above AC: black to A+, green to A−, red to B+ and blue to B−.",
         "Encoder cable, to the six terminals above those: yellow to EB+, green to EB−, black to EA+, blue to EA−, red to VCC and white to EGND.",
         "Do the same on the other drive. Both cables from motor A go to drive A, and both from motor B to drive B.",
