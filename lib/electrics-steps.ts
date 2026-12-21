@@ -20,7 +20,7 @@ const SUPPLY_24 = "elec-supply-24"
 const SUPPLY_5 = "elec-supply-5"
 const DRIVES = ["elec-drive-a", "elec-drive-b"]
 const HOLDERS = ["elec-esp32-holder", "elec-pi-holder", "elec-opto-holder"]
-const BOARDS = ["elec-esp32", "elec-esp32-usb", "elec-pi", "elec-opto", "elec-opto-terminals"]
+const BOARDS = ["elec-esp32", "elec-esp32-usb", "elec-pi", "elec-opto", "elec-opto-terminals", "elec-opto-chips", "elec-opto-small"]
 const RACK = "elec-pcb-rack"
 const WAGO = "elec-wago"
 /** Where the heat inserts are, in metres from the first: to the right, and to the front. The same places as in electrics.mjs. */
@@ -47,7 +47,7 @@ const holes = (across: number, deep: number): Direction[] => [[0, 0, 0], [across
 const four = (name: string) => [1, 2, 3, 4].map((i) => `${name}-${i}`)
 const ESP = { holder: HOLDERS[0], boards: ["elec-esp32", "elec-esp32-usb"], at: holes(0.0232, 0.047), inserts: four("elec-esp-insert"), screws: four("elec-esp-screw") }
 const PI = { holder: HOLDERS[1], boards: ["elec-pi"], at: holes(0.049, 0.058), inserts: four("elec-pi-insert"), screws: four("elec-pi-screw") }
-const OPTO = { holder: HOLDERS[2], boards: ["elec-opto", "elec-opto-terminals"], at: holes(0.032, 0.023), inserts: four("elec-opto-insert"), screws: four("elec-opto-screw") }
+const OPTO = { holder: HOLDERS[2], boards: ["elec-opto", "elec-opto-terminals", "elec-opto-chips", "elec-opto-small"], at: holes(0.032, 0.023), inserts: four("elec-opto-insert"), screws: four("elec-opto-screw") }
 type Tier = typeof ESP
 const TIERS: Tier[] = [ESP, PI, OPTO]
 const withSockets = (screws: string[]) => screws.flatMap((name) => [name, `${name}-socket`])
@@ -655,7 +655,6 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
       motion: mountBoard(OPTO, "elec-opto-key", [0.5, 1, 0.9]),
       camera: [0.5, 1, 0.9],
       focus: [OPTO.holder, ...OPTO.boards],
-      labels: [{ part: "elec-opto", text: "Opto module" }],
       parts: [
         { name: "Optocoupler module, PC817, 2 channels", quantity: 1 },
         { name: "Socket head screw, M3 x 8 mm", quantity: OPTO.screws.length },

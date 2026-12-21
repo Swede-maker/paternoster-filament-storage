@@ -3,11 +3,11 @@
  * the power supplies, the two motor drives, and the rack with the ESP32, the Raspberry Pi and the
  * opto module for the sensors.
  *
- *   OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <out.glb>
+ *   OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <out.glb>
  *
  * The STEP file is the whole "Electric Rack" design exported from the CAD program, so every part
- * is in its place. The opto module is a mesh in the CAD file, which STEP leaves out, so it is
- * drawn here as a plain board. The heat inserts, screws and tools are drawn here too.
+ * is in its place. The opto module is a mesh in the CAD file, which STEP leaves out, so it
+ * comes from a STEP file of its own. The heat inserts, screws and tools are drawn here too.
  */
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
@@ -16,20 +16,24 @@ import { writeGlb } from "./glb.mjs"
 import { box, collar, turned } from "./shapes.mjs"
 import { stlPart } from "./stl.mjs"
 
-const [input, output] = process.argv.slice(2)
+const [input, optoInput, output] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <out.glb>")
+  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <out.glb>")
   process.exit(2)
 }
 
 const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
-const { success, root, meshes } = occt.ReadStepFile(new Uint8Array(readFileSync(input)), {
-  linearUnit: "millimeter",
-  linearDeflectionType: "absolute_value",
-  linearDeflection: 1.2,
-  angularDeflection: 1,
-})
-if (!success) throw new Error(`could not read ${input}`)
+const readStep = (file) => {
+  const result = occt.ReadStepFile(new Uint8Array(readFileSync(file)), {
+    linearUnit: "millimeter",
+    linearDeflectionType: "absolute_value",
+    linearDeflection: 1.2,
+    angularDeflection: 1,
+  })
+  if (!result.success) throw new Error(`could not read ${file}`)
+  return result
+}
+const { root, meshes } = readStep(input)
 
 /** CAD millimetres, Z up, to glTF metres, Y up: on the floor, in front of the cabinet. */
 const FLOOR = -1.006
@@ -44,7 +48,6 @@ const colors = {
   drive: [0.78, 0.16, 0.14],
   pi: [0.15, 0.5, 0.28],
   esp32: [0.12, 0.12, 0.14],
-  opto: [0.1, 0.55, 0.32],
   wago: [0.9, 0.55, 0.15],
 }
 
@@ -69,10 +72,10 @@ const lowestZ = (i) => {
 }
 
 /** The triangles of some meshes, in CAD millimetres, leaving out meshes smaller than `smallest` across. */
-function trianglesOf(ids, smallest = 0) {
+function trianglesOf(ids, smallest = 0, from = meshes) {
   const triangles = []
   for (const i of ids) {
-    const p = meshes[i].attributes.position.array
+    const p = from[i].attributes.position.array
     const at = (v) => [p[3 * v], p[3 * v + 1], p[3 * v + 2]]
     const lo = [Infinity, Infinity, Infinity]
     const hi = [-Infinity, -Infinity, -Infinity]
@@ -81,7 +84,7 @@ function trianglesOf(ids, smallest = 0) {
       hi[k % 3] = Math.max(hi[k % 3], p[k])
     }
     if (Math.hypot(...hi.map((v, k) => v - lo[k])) < smallest) continue
-    const index = meshes[i].index.array
+    const index = from[i].index.array
     for (let k = 0; k < index.length; k += 3) triangles.push([at(index[k]), at(index[k + 1]), at(index[k + 2])])
   }
   return triangles
@@ -175,18 +178,30 @@ const parts = [
   part("elec-wago", colors.wago, one("WAGO")),
 ]
 
-// The opto module: a 2-channel PC817 board, 45 x 30 mm, lying on its holder at the end towards -y.
-const OPTO = { x: [-14, 31], y: [-47.5, -17.5], z: 135 }
-const board = box([OPTO.x[0], OPTO.y[0], OPTO.z], [OPTO.x[1], OPTO.y[1], OPTO.z + 1.6])
-const terminals = [OPTO.x[0] + 1, OPTO.x[1] - 9].map((x0) => box([x0, OPTO.y[0] + 7.5, OPTO.z + 1.6], [x0 + 8, OPTO.y[1] - 7.5, OPTO.z + 11]))
-const optoPart = (name, color, triangles) => {
+/** Some triangles in CAD millimetres as a part, measured from the middle of its bounding box. */
+const drawn = (name, color, triangles) => {
   const p = stlPart(name, color, triangles, toModel)
   const lo = [0, 1, 2].map((k) => Math.min(...Array.from(p.position).filter((_, i) => i % 3 === k)))
   const hi = [0, 1, 2].map((k) => Math.max(...Array.from(p.position).filter((_, i) => i % 3 === k)))
   const origin = lo.map((v, k) => (v + hi[k]) / 2)
   return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
 }
-parts.push(optoPart("elec-opto", colors.opto, board), optoPart("elec-opto-terminals", [0.2, 0.62, 0.36], terminals.flat()))
+
+// The opto module: a 2-channel PC817 board with holes 32 x 23 mm apart, on the four posts of its holder at the end towards -y.
+const opto = readStep(optoInput)
+const optoNode = opto.root.children[0]
+const optoAt = ([x, y, z]) => [x - 10.48, y - 18, z + 135]
+const optoPart = (name, color, which) => {
+  const ids = optoNode.children.filter((c) => which.test(c.name)).flatMap(allMeshes)
+  if (!ids.length) throw new Error(`no ${which} in ${optoInput}`)
+  return drawn(name, color, simplified(trianglesOf(ids, 0, opto.meshes), 0.3).map((t) => t.map(optoAt)))
+}
+parts.push(
+  optoPart("elec-opto", [0.05, 0.3, 0.66], /^COMPOUND$/),
+  optoPart("elec-opto-terminals", [0.2, 0.62, 0.36], /^J\d/),
+  optoPart("elec-opto-chips", [0.9, 0.9, 0.9], /^U\d/),
+  optoPart("elec-opto-small", [0.16, 0.17, 0.19], /^(H|R|LED)\d/),
+)
 
 /** Something drawn along x, stood on end at a point of the box, which it is measured from and turns around. */
 const upright = (name, color, triangles, at) => {
@@ -271,7 +286,7 @@ parts.push(
 // The other places on the opto module's holder, marked with a frame that lies on top of their holes.
 for (const i of [0, 1, 2]) {
   const [x0, x1, y0, y1] = [-13, 30, -17 + 31 * i, 14 + 31 * i]
-  parts.push(optoPart(`elec-opto-extra-${i + 1}`, [0.95, 0.65, 0.1], [
+  parts.push(drawn(`elec-opto-extra-${i + 1}`, [0.95, 0.65, 0.1], [
     ...box([x0, y0 + 0.8, 135.1], [x1, y0 + 2, 135.9]),
     ...box([x0, y1 - 2, 135.1], [x1, y1 - 0.8, 135.9]),
     ...box([x0, y0 + 2, 135.1], [x0 + 1.2, y1 - 2, 135.9]),
