@@ -42,6 +42,8 @@ const M4_AT: Direction[] = [[0, 0, 0], [0.14, 0, 0], [0, 0.1387, -0.001], [0.14,
 /** The heat inserts in the back of the rack, in metres from the first. The same places as in electrics.mjs. */
 const RACK_INSERT_AT: Direction[] = [[0, 0, 0], [-0.0782, 0, 0], [-0.0751, 0.10403, 0], [-0.00309, 0.08752, 0]]
 const RACK_INSERTS = RACK_INSERT_AT.map((_, i) => `elec-rack-insert-${i + 1}`)
+/** The screws through the back of the frame, one into each of them. */
+const RACK_SCREWS = RACK_INSERT_AT.map((_, i) => `elec-rack-screw-${i + 1}`)
 /** The four holes of a board, round from the front left, in metres from the first. The same places as in electrics.mjs. */
 const holes = (across: number, deep: number): Direction[] => [[0, 0, 0], [across, 0, 0], [across, 0, -deep], [0, 0, -deep]]
 const four = (name: string) => [1, 2, 3, 4].map((i) => `${name}-${i}`)
@@ -61,7 +63,7 @@ const EXTRA_PLACES = [1, 2, 3].map((i) => `elec-opto-extra-${i}`)
 const WAGO_AT: Direction[] = [[0, 0, 0], [-0.038, 0, 0]]
 const WAGO_INSERTS = ["elec-wago-insert-1", "elec-wago-insert-2"]
 const WAGO_SCREWS = ["elec-wago-screw-1", "elec-wago-screw-2"]
-const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...M4_SCREWS, ...NUTS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...RACK_INSERTS, ...HOLDERS, ...BOARDS, ...HOLDER_INSERTS, ...BOARD_SCREWS, WAGO, ...WAGO_INSERTS, ...withSockets(WAGO_SCREWS)]
+const BOX = [FRAME, ...INSERTS, ...SCREWS, ...M3_SCREWS, ...M4_SCREWS, ...NUTS, ...SUPPLIES_60, SUPPLY_24, SUPPLY_5, ...DRIVES, RACK, ...RACK_INSERTS, ...withSockets(RACK_SCREWS), ...HOLDERS, ...BOARDS, ...HOLDER_INSERTS, ...BOARD_SCREWS, WAGO, ...WAGO_INSERTS, ...withSockets(WAGO_SCREWS)]
 
 /** From the front, where the terminals of the drives and the supplies are, a little from the right and above. */
 const FRONT: Direction = [0.55, 0.75, 1]
@@ -147,15 +149,19 @@ const ON_THE_TABLE: ManualStep["bend"] = {
 }
 
 const EACH_BOARD_SCREW = 1.5
-/** Some screws, one at a time, and the key that turns them. They come from above, or else from the front. */
+/** Some screws, one at a time, and the key that turns them. `side` is where they come from. */
 const fastenTracks = (
   { screws, at }: Pick<Tier, "screws" | "at">,
   key: string,
   begin: number,
   seconds: number,
-  spinAxis: "y" | "z" = "y",
+  side: "top" | "front" | "back" = "top",
 ): StepMotion["tracks"] => {
-  const off = (distance: number, [x, y, z]: Direction = [0, 0, 0]): Direction => (spinAxis === "y" ? [x, y + distance, z] : [x, y, z + distance])
+  const spinAxis: "y" | "z" = side === "top" ? "y" : "z"
+  // Clockwise as seen from the side they come from.
+  const turn = side === "back" ? 4 : -4
+  const out = ({ top: [0, 1, 0], front: [0, 0, 1], back: [0, 0, -1] } satisfies Record<string, Direction>)[side]
+  const off = (distance: number, [x, y, z]: Direction = [0, 0, 0]): Direction => [x + out[0] * distance, y + out[1] * distance, z + out[2] * distance]
   return [
     ...screws.map((name, i) => {
       const start = begin + i * EACH_BOARD_SCREW
@@ -163,8 +169,8 @@ const fastenTracks = (
         { at: start, offset: off(0.035) },
         { at: start + 0.4, offset: off(0.004) },
         { at: start + 0.5, offset: off(0.004) },
-        { at: start + 1.3, offset: [0, 0, 0], spin: -4 },
-        { at: seconds, offset: [0, 0, 0], spin: -4 },
+        { at: start + 1.3, offset: [0, 0, 0], spin: turn },
+        { at: seconds, offset: [0, 0, 0], spin: turn },
       ]
       return { parts: withSockets([name]), spinAxis, keys }
     }),
@@ -174,9 +180,9 @@ const fastenTracks = (
       keys: at.flatMap((place, i): MotionKey[] => {
         const start = begin + i * EACH_BOARD_SCREW
         return [
-          { at: start + 0.1, offset: off(0.05, place), spin: i * -4 },
-          { at: start + 0.5, offset: off(0.004, place), spin: i * -4 },
-          { at: start + 1.3, offset: off(0, place), spin: i * -4 - 4 },
+          { at: start + 0.1, offset: off(0.05, place), spin: i * turn },
+          { at: start + 0.5, offset: off(0.004, place), spin: i * turn },
+          { at: start + 1.3, offset: off(0, place), spin: (i + 1) * turn },
         ]
       }),
     },
@@ -263,19 +269,26 @@ const SLIDE_HOLDERS: StepMotion = {
   reveals: [],
 }
 
-/** The rack comes down into the frame with everything in it. */
-const LOWER_RACK: StepMotion = {
-  seconds: 2.4,
-  views: [{ at: 0, glide: 0, camera: FRONT, focus: BOX }],
+const RACK_SCREWED = 3.6 + RACK_SCREWS.length * EACH_BOARD_SCREW
+const RACK_DONE = RACK_SCREWED + 1.8
+/** The rack comes down into the frame with everything in it, and is screwed on from the back. */
+const MOUNT_RACK: StepMotion = {
+  seconds: RACK_DONE,
+  views: [
+    { at: 0, glide: 0, camera: FRONT, focus: BOX },
+    { at: 3.5, glide: 1.3, camera: [0.5, 0.4, -1], focus: RACK_INSERTS },
+    { at: RACK_DONE - 0.1, glide: 1.3, camera: FRONT, focus: BOX },
+  ],
   tracks: [
     {
       parts: [RACK, ...RACK_INSERTS, ...TIERS.flatMap(whole)],
       keys: [
         { at: 0.4, offset: [0, 0.18, 0] },
         { at: 2, offset: [0, 0, 0] },
-        { at: 2.4, offset: [0, 0, 0] },
+        { at: RACK_DONE, offset: [0, 0, 0] },
       ],
     },
+    ...fastenTracks({ screws: RACK_SCREWS, at: RACK_INSERT_AT }, "elec-rack-key", 3.6, RACK_DONE, "back"),
   ],
   reveals: [],
 }
@@ -301,7 +314,7 @@ const MOUNT_WAGO: StepMotion = {
         { at: WAGO_DONE, offset: [0, 0, 0] },
       ],
     },
-    ...fastenTracks({ screws: WAGO_SCREWS, at: WAGO_AT }, "elec-wago-key", WAGO_COMES + 2, WAGO_DONE, "z"),
+    ...fastenTracks({ screws: WAGO_SCREWS, at: WAGO_AT }, "elec-wago-key", WAGO_COMES + 2, WAGO_DONE, "front"),
   ],
   reveals: [],
 }
@@ -499,6 +512,7 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "Socket head screw, M3 x 12 mm", quantity: ESP.screws.length, note: "for the ESP32" },
   { name: "Button head screw, M3 x 6 mm", quantity: PI.screws.length, note: "for the Raspberry Pi" },
   { name: "Socket head screw, M3 x 8 mm", quantity: OPTO.screws.length, note: "for the opto module" },
+  { name: "Socket head screw, M3 x 10 mm", quantity: RACK_SCREWS.length, note: "for PCB-Rack" },
   { name: "Socket head screw, M4 x 12 mm", quantity: 4, note: "for the motor drives" },
   { name: "Nut, M4", quantity: NUTS.length, note: "for the motor drives" },
   { name: "PCB-Rack, ESP32-Frame, RPI-Frame and Opto-Frame", quantity: 1, note: "3D printed, one of each" },
@@ -722,12 +736,17 @@ export function electricsSteps(earlier: string[]): ManualStep[] {
     },
     {
       title: "Mount the rack in the frame",
-      motion: LOWER_RACK,
+      adds: withSockets(RACK_SCREWS),
+      motion: MOUNT_RACK,
       hides: others,
       camera: FRONT,
       focus: BOX,
+      parts: [{ name: "Socket head screw, M3 x 10 mm", quantity: RACK_SCREWS.length }],
       instructions: [
-        "Stand the rack in the middle of the frame, between the two drives, and screw it on from the back of the frame with M3 screws into the four heat inserts.",
+        "Stand the rack in the middle of the frame, between the two drives, with its back against the frame.",
+        "Line up the four holes in the back of the frame with the heat inserts in the rack.",
+        "Screw the rack on from the back with four M3 x 10 mm screws and a 2.5 mm hex key. Their heads sink into the frame.",
+        "Put all four in loosely first, then tighten them.",
       ],
     },
     {

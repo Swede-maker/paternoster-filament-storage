@@ -329,6 +329,16 @@ parts.push(
   toBack("elec-wago-key", [0.94, 0.45, 0.1], [...turned([[-70, 0], [-70, 1.4], [-1.2, 1.4], [-1.2, 0]], 6), ...box([-70, 0, -1.25], [-67.5, 24, 1.25])], WAGO_HEADS[0]),
 )
 
+// M3 x 10 mm screws through the back of the frame into the rack, their heads sunk into the frame.
+const fromBehind = (triangles) => triangles.map((t) => t.map(([x, y, z]) => [-x, -y, z]))
+const RACK_HEADS = RACK_INSERTS.map(([x, , z]) => [x, 88.4, z])
+parts.push(
+  toBack("elec-rack-screw-1", [0.2, 0.21, 0.23], fromBehind([...turned([[-3, 0], [-3, 2.75], [0, 2.75], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 1.5], [10, 1.5], [10, 0]], 16)]), RACK_HEADS[0]),
+  toBack("elec-rack-screw-1-socket", [0.03, 0.03, 0.04], fromBehind(turned([[-3.05, 0], [-3.05, 1.45], [-2.5, 1.45], [-2.5, 0]], 6)), RACK_HEADS[0]),
+  ...RACK_HEADS.slice(1).flatMap((at, i) => [again(`elec-rack-screw-${i + 2}`, "elec-rack-screw-1", at), again(`elec-rack-screw-${i + 2}-socket`, "elec-rack-screw-1-socket", at)]),
+  toBack("elec-rack-key", [0.94, 0.45, 0.1], fromBehind([...turned([[-70, 0], [-70, 1.4], [-1.2, 1.4], [-1.2, 0]], 6), ...box([-70, 0, -1.25], [-67.5, 24, 1.25])]), RACK_HEADS[0]),
+)
+
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
 const { bytes } = writeGlb(output, parts)
 console.log(`${output}: ${parts.length} parts, ${Math.round(bytes / 1024)} kB`)
