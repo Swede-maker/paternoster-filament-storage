@@ -27,3 +27,6 @@ dist/
 *.stp
 *.stl
 *.glb
+
+# The assembly manuals built as a web page (scripts/manual-site)
+/.manual-site/

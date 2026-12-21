@@ -12,6 +12,9 @@ The server tracks filament usage **in the background** — as long as the app is
 running it keeps polling your printers and deducting filament from the active spool, even
 when no phone or computer has the app open. See [Background filament tracking](#background-filament-tracking).
 
+Building the carousel? The **[Assembly Manual](https://swede-maker.github.io/paternoster-filament-storage/)** opens
+in your browser, step by step with wiring diagrams, on a computer, tablet or phone.
+
 ---
 
 ## 1. Install
