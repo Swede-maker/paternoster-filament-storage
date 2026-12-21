@@ -101,7 +101,7 @@ function Drawing({ diagram }: { diagram: WiringDiagram }) {
     Math.max(
       ...diagram.devices.map((d) => d.y + height(d)),
       ...(diagram.switches ? [diagram.switches.y + 96] : []),
-    ) + 12;
+    ) + (diagram.below ?? 12);
   return (
     <svg
       viewBox={`0 0 ${diagram.width} ${bottom}`}
@@ -181,6 +181,16 @@ function Drawing({ diagram }: { diagram: WiringDiagram }) {
               const p = pinAt(device, name);
               return (
                 <g key={`${side}-${name}`}>
+                  {device.through && side === "left" && (
+                    <line
+                      x1={device.x}
+                      x2={device.x + device.w}
+                      y1={p.y}
+                      y2={p.y}
+                      stroke="#94a3b8"
+                      strokeWidth={1.4}
+                    />
+                  )}
                   <circle
                     cx={p.x}
                     cy={p.y}
@@ -189,16 +199,32 @@ function Drawing({ diagram }: { diagram: WiringDiagram }) {
                     stroke="#334155"
                     strokeWidth={1.4}
                   />
-                  <text
-                    x={p.x - p.out * 8}
-                    y={p.y}
-                    textAnchor={side === "left" ? "start" : "end"}
-                    dominantBaseline="middle"
-                    fontSize={10.5}
-                    fill="#0f172a"
-                  >
-                    {name.replace(/#\d+$/, "")}
-                  </text>
+                  {!(device.through && side === "right") && (
+                    <text
+                      x={
+                        device.through
+                          ? device.x + device.w / 2
+                          : p.x - p.out * 8
+                      }
+                      y={p.y}
+                      textAnchor={
+                        device.through
+                          ? "middle"
+                          : side === "left"
+                            ? "start"
+                            : "end"
+                      }
+                      dominantBaseline="middle"
+                      fontSize={10.5}
+                      fill="#0f172a"
+                      // Clears the line that joins the two sides.
+                      stroke={device.through ? device.fill : undefined}
+                      strokeWidth={device.through ? 6 : undefined}
+                      paintOrder="stroke"
+                    >
+                      {name.replace(/#\d+$/, "")}
+                    </text>
+                  )}
                 </g>
               );
             }),

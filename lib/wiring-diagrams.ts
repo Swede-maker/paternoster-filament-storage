@@ -13,6 +13,8 @@ export type WiringDevice = {
   w: number
   fill?: string
   pins: { left?: string[]; right?: string[] }
+  /** The pins on the right are the same terminals as those on the left: drawn joined, and named once. */
+  through?: boolean
 }
 
 export type Wire = {
@@ -28,6 +30,8 @@ export type Wire = {
 export type WiringDiagram = {
   caption: string
   width: number
+  /** Empty space at the bottom, where the button to enlarge it would cover something. */
+  below?: number
   devices: WiringDevice[]
   wires: Wire[]
   legend: { color: string; text: string }[]
@@ -53,22 +57,28 @@ const SUPPLY = "#e2e8f0"
 const DRIVE = "#fee2e2"
 const BOARD = "#dcfce7"
 
+/** From the mains to T2, on to T1 and on to T3. A supply is wired on from the same terminals as it is fed at. */
+const MAINS_CHAIN = ["mains", "t2", "t1", "t3"]
 export const MAINS_DIAGRAM: WiringDiagram = {
-  caption: "Mains L, N and PE to T1, T2 and T3",
-  width: 420,
+  caption: "Mains L, N and PE to T2, from T2 to T1 and from T1 to T3",
+  width: 455,
+  below: 36,
   devices: [
-    { id: "mains", label: "Mains", sub: "230 V", x: 10, y: 120, w: 90, pins: { right: ["L", "N", "PE"] } },
+    { id: "mains", label: "Mains", sub: "230 V", x: 10, y: 10, w: 60, pins: { right: ["L#2", "N#2", "PE#2"] } },
     ...[
-      ["t1", "T1", "LE-350-60 · 60 V", 10],
-      ["t2", "T2", "LE-350-60 · 60 V", 130],
-      ["t3", "T3", "LRS-100-24 · 24 V", 250],
-    ].map(([id, label, sub, y]) => ({ id: id as string, label: label as string, sub: sub as string, x: 280, y: y as number, w: 130, fill: SUPPLY, pins: { left: ["L", "N", "PE"] } })),
+      ["t2", "T2", "LE-350-60 · 60 V"],
+      ["t1", "T1", "LE-350-60 · 60 V"],
+      ["t3", "T3", "LRS-100-24 · 24 V"],
+    ].map(([id, label, sub], i, { length }): WiringDevice => {
+      const last = i === length - 1
+      return { id, label, sub, x: 100 + i * 125, y: 10, w: 95, fill: SUPPLY, through: !last, pins: { left: ["L", "N", "PE"], right: last ? [] : ["L#2", "N#2", "PE#2"] } }
+    }),
   ],
-  wires: ["t1", "t2", "t3"].flatMap((t) => [
-    { from: ["mains", "L"], to: [t, "L"], color: COLOR.live, lane: 160 },
-    { from: ["mains", "N"], to: [t, "N"], color: COLOR.neutral, lane: 190 },
-    { from: ["mains", "PE"], to: [t, "PE"], color: COLOR.earth, dashed: true, lane: 220 },
-  ]) as Wire[],
+  wires: MAINS_CHAIN.slice(1).flatMap((to, i): Wire[] => [
+    { from: [MAINS_CHAIN[i], "L#2"], to: [to, "L"], color: COLOR.live },
+    { from: [MAINS_CHAIN[i], "N#2"], to: [to, "N"], color: COLOR.neutral },
+    { from: [MAINS_CHAIN[i], "PE#2"], to: [to, "PE"], color: COLOR.earth, dashed: true },
+  ]),
   legend: [
     { color: COLOR.live, text: "L, live (brown)" },
     { color: COLOR.neutral, text: "N, neutral (blue)" },
