@@ -639,7 +639,6 @@ export function axleCoverStep(cabinet: string[]): ManualStep {
   return {
     title: "Glue the Axle-Covers onto the hubs",
     adds: ["top-hub", ...AXLE_COVER, ...right(["top-hub", ...AXLE_COVER])],
-    shows: GLUE_BOTTLE,
     // Only one of them is shown, on its own on the table.
     hides: [...cabinet, ...sides, ...right(sides), ...right(["top-hub", ...AXLE_COVER])],
     motion: GLUE_ON_HUB,
