@@ -257,23 +257,23 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
     },
     {
       title: "Glue on the foil and mount the home sensor",
-      adds: [FOIL, ...HOME_SENSOR, ...SENSOR_SCREWS],
+      adds: onSide("right", [FOIL, ...HOME_SENSOR, ...SENSOR_SCREWS]),
       hides: away,
       bend: { ...PLACED, groups: bothHung },
       motion: {
         seconds: SENSOR_SECONDS,
         views: [
-          // From outside, through the side panel: the foil is on the side of the plate towards it.
-          { at: 0, glide: 0, camera: [-1, 0.1, 0.6], focus: [FOIL], span: 0.1 },
-          { at: 2.6, glide: 1.6, camera: [1, 0.25, 0.55], focus: ["home-sensor-body-1", "top-wheel"], span: 0.14 },
+          // The foil is on the edge of the plate that faces away from the sprocket.
+          { at: 0, glide: 0, camera: inward("right", [0.4, 0.15, 1]), focus: onSide("right", [FOIL]), span: 0.08 },
+          { at: 2.6, glide: 1.6, camera: inward("right", [1, 0.25, 0.55]), focus: onSide("right", ["home-sensor-body-1", "top-wheel"]), span: 0.14 },
         ],
         tracks: [
           // The foil onto the plate, the sensor down to just above the chain, and its two screws.
-          { parts: [FOIL], keys: [{ at: 0.5, offset: [-0.003, 0, 0.03] }, { at: 1.6, offset: [0, 0, 0] }, { at: SENSOR_SECONDS, offset: [0, 0, 0] }] },
+          { parts: onSide("right", [FOIL]), keys: [{ at: 0.5, offset: [0, 0, 0.03] }, { at: 1.6, offset: [0, 0, 0] }, { at: SENSOR_SECONDS, offset: [0, 0, 0] }] },
           {
-            parts: HOME_SENSOR,
+            parts: onSide("right", HOME_SENSOR),
             keys: [
-              { at: 4.4, offset: [0.06, 0.06, 0] },
+              { at: 4.4, offset: inward("right", [0.06, 0.06, 0]) },
               { at: 5.6, offset: [0, 0.06, 0] },
               { at: 6.6, offset: [0, 0, 0] },
               { at: SENSOR_SECONDS, offset: [0, 0, 0] },
@@ -282,9 +282,9 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
           ...[1, 2].map((i): Track => {
             const at = 7 + (i - 1) * 1.4
             return {
-              parts: [`home-sensor-screw-${i}`, `home-sensor-screw-${i}-cross`],
+              parts: onSide("right", [`home-sensor-screw-${i}`, `home-sensor-screw-${i}-cross`]),
               keys: [
-                { at, offset: [0.03, 0, 0], spin: 0 },
+                { at, offset: inward("right", [0.03, 0, 0]), spin: 0 },
                 { at: at + 1.1, offset: [0, 0, 0], spin: 7 },
                 { at: SENSOR_SECONDS, offset: [0, 0, 0], spin: 7 },
               ],
@@ -293,22 +293,48 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         ],
         reveals: [],
       },
-      camera: [1, 0.25, 0.55],
-      focus: ["home-sensor-body-1", "top-wheel"],
-      labels: [{ part: "home-sensor-body-1", text: "Home sensor", above: true }],
+      camera: inward("right", [1, 0.25, 0.55]),
+      focus: onSide("right", ["home-sensor-body-1", "top-wheel"]),
+      labels: [{ part: "right-home-sensor-body-1", text: "Home sensor", above: true }],
       parts: [
-        { name: "Aluminium foil", quantity: 1, note: "a small piece" },
+        { name: "Aluminium foil", quantity: 1, note: "a small strip" },
         { name: "Home sensor, inductive, NPN, normally open", quantity: 1, note: "Heschen SN04-N, already wired" },
         { name: "Wood screw, 3 x 25 mm, pan head", quantity: 2, note: "longer ones can come out through the 18 mm side panel" },
       ],
       info: "With the optional shelf sensor, every section of the chain needs a piece of foil, one for each shelf, as that is how it counts the shelves. With closed-loop steppers, as here, only this one piece for the home sensor is needed.",
       warning: "The power is on. Keep your hands away from the chain and the sprockets when you use Servo Micro-Jog.",
       instructions: [
-        "Glue a small piece of aluminium foil onto one link of the left chain: on the dark outer plate of a link with the plate for the shelf arms, on its side towards the side panel.",
-        "Hold the home sensor flat against the inside of the left side panel, straight above the top of the left sprocket, with its cable upwards and its end pointing down at the chain. It is screwed straight onto the panel, without a mount.",
+        "The home sensor goes on the right side. It would work on either side, but this is how the carousel was built.",
+        "Glue a strip of aluminium foil onto one link of the right chain: along the edge of the dark outer plate of a link with the plate for the shelf arms, the edge that faces away from the sprocket. That edge passes right under the sensor.",
+        "Hold the home sensor flat against the inside of the right side panel, straight above the top of the right sprocket, with its cable upwards and its end pointing down at the chain. It is screwed straight onto the panel, without a mount.",
         "Put it close to the links that pass under it, closer than you think: a millimetre or two, as long as nothing touches it. The slots in the sensor let you move it up or down.",
         "Screw it on with two 3 x 25 mm wood screws through the slots. The sensor is 13.4 mm thick there, so a 25 mm screw goes 11.6 mm into the panel without coming out on the other side.",
         "Move the chain with Servo Micro-Jog until the foil passes under the sensor. Its light comes on when the foil is there; if it does not, move the sensor a little closer.",
+      ],
+    },
+    {
+      title: "Put both chains in the same phase",
+      hides: away,
+      adds: ["level-line"],
+      bend: { ...PLACED, groups: bothHung },
+      motion: {
+        seconds: 6,
+        views: [
+          { at: 0, glide: 0, camera: [0, 0.15, 1], focus: ["level-line"], span: 0.4 },
+          { at: 1.5, glide: 2, camera: [0, 0.1, 1], focus: ["level-line", "hanger-screw", "right-hanger-screw"], span: 0.4 },
+        ],
+        tracks: [{ parts: ["level-line"], keys: [{ at: 1, offset: [0, 0.03, 0] }, { at: 2.4, offset: [0, 0, 0] }, { at: 6, offset: [0, 0, 0] }] }],
+        reveals: [],
+      },
+      camera: [0, 0.1, 1],
+      focus: ["level-line"],
+      warning: "The motors get full power when you click an arrow. Keep your hands away from the chains and the sprockets.",
+      instructions: [
+        "The two chains must be in the same phase: every pair of arms on the left at the same height as the matching pair on the right, so that the shelves hang level.",
+        "Use the arms as the reference. Look at the screws where a shelf will hang, on the left and on the right: they must be level with each other.",
+        "If they are not, line them up: in Servo Micro-Jog, select only the motor of the side that is behind, MOTOR A for the left or MOTOR B for the right, and click the arrows until the arms are level.",
+        "Check a few pairs of arms along the chains, not only one.",
+        "Click Deselect when they are level.",
       ],
     },
   ]
