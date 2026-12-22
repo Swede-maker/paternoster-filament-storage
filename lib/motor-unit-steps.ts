@@ -353,6 +353,38 @@ const BUILD_SPROCKET: StepMotion = {
   reveals: [],
 }
 
+/** Glued over the hub before the sprocket goes on it. */
+const AXLE_COVER = ["axle-glue", "axle-cover"]
+const GLUE_BOTTLE = ["glue-bottle", "glue-tip"]
+/** The bottle runs along the top of the hub from its end towards the wide end, and the glue follows it. */
+const GLUE_ALONG = 0.019
+const GLUE_ON_HUB: StepMotion = {
+  seconds: 12,
+  views: [
+    { at: 0, glide: 0, camera: [0.6, 0.55, 1], focus: ["top-hub"], span: 0.11 },
+    { at: 7.4, glide: 1.4, camera: [0.9, 0.3, 1], focus: ["top-hub", "axle-cover"], span: 0.12 },
+  ],
+  tracks: [
+    {
+      parts: GLUE_BOTTLE,
+      keys: [
+        { at: 0.6, offset: [0, 0.09, 0] },
+        { at: 1.8, offset: [0, 0, 0] },
+        { at: 2, offset: [0, 0, 0] },
+        { at: 5, offset: [GLUE_ALONG, 0, 0] },
+        { at: 6.2, offset: [GLUE_ALONG, 0.09, 0] },
+      ],
+    },
+    // On from the narrow end of the hub, the end with the flat last, until the flat stops against the hub.
+    arrives(["axle-cover"], [-0.055, 0, 0], 7, 10.6, 12),
+  ],
+  reveals: [
+    ...GLUE_BOTTLE.map((part) => ({ part, from: 0.6, to: 6.2 })),
+    { part: "axle-cover", from: 7 },
+  ],
+  grows: [{ parts: ["axle-glue"], from: 2, to: 5 }],
+}
+
 const CENTRE_BOLT = ["hub-bolt", "hub-bolt-socket", "hub-bolt-washer"]
 /** 27.6 mm from the head to the end of the shaft, with the washer, so the last 12.4 mm are in the thread. */
 const AT_SHAFT = 0.0124
@@ -364,7 +396,7 @@ const SPROCKET_ON_SHAFT: StepMotion = {
     { at: 12, glide: 1.6, camera: [1, 0.3, 0.7], focus: ["top-wheel"] },
   ],
   tracks: [
-    arrives(TOP_SPROCKET, [0.07, 0, 0], 0.5, 3, 12),
+    arrives([...TOP_SPROCKET, ...AXLE_COVER], [0.07, 0, 0], 0.5, 3, 12),
     arrives(["hub-bolt-washer"], [0.07, 0, 0], 3.2, 4.2, 12),
     {
       parts: ["hub-bolt", "hub-bolt-socket"],
@@ -392,9 +424,15 @@ const SPROCKET_ON_SHAFT: StepMotion = {
 const centreBolt: ManualItem = { name: "Hex socket bolt, M6 x 40 mm", quantity: 2, note: "one for each top sprocket, into the end of the shaft" }
 const centreWasher: ManualItem = { name: "Washer, M6", quantity: 2, note: "under the bolt in the middle of each top sprocket" }
 
+const hubPart: ManualItem = { name: "Hub for the top sprocket", quantity: 2, note: "18 mm hole with a slot for the key" }
+const coverParts: ManualItem[] = [
+  hubPart,
+  { name: "Axle-Cover", quantity: 2, note: "3D printed for your hole saw, green in the picture" },
+  { name: "CA glue (super glue) or 2-component epoxy", quantity: 1 },
+]
 const sprocketParts: ManualItem[] = [
   { name: "Top sprocket", quantity: 2, note: "19 teeth, yellow in the picture" },
-  { name: "Hub for the top sprocket", quantity: 2, note: "18 mm hole with a slot for the key" },
+  hubPart,
   { name: "Cross recess screw, M5 x 20 mm, DIN 7985", quantity: 10, note: "five for each top sprocket" },
 ]
 
@@ -426,12 +464,13 @@ const woodScrews: ManualItem = {
 
 export const MOTOR_UNIT_PARTS: ManualItem[] = [
   ...sprocketParts,
+  ...coverParts.slice(1),
   centreBolt,
   centreWasher,
   ...[...Object.values(perUnit), woodScrews].map((item) => ({ ...item, quantity: item.quantity * 2 })),
 ]
 
-export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Torx bit for the wood screws", "Phillips screwdriver, PH2", "Water pump pliers, if the Hole-Guide sits tight", "Press, clamp or soft mallet for the gearbox shaft"]
+export const MOTOR_UNIT_TOOLS = ["Circlip pliers", "5 mm hex key", "10 mm wrench", "Torx bit for the wood screws", "Phillips screwdriver, PH2", "Water pump pliers, if the Hole-Guide sits tight", "Gloves, for the glue", "Press, clamp or soft mallet for the gearbox shaft"]
 
 /** @param cabinet what stands in the way while this is done on a table */
 export function motorUnitSteps(cabinet: string[]): ManualStep[] {
@@ -594,17 +633,51 @@ export function mountingSteps(): ManualStep[] {
 }
 
 /** The wheel and the hub are screwed together on a table, before they go on the shaft. */
-export function topSprocketStep(cabinet: string[]): ManualStep {
+/** The Axle-Cover keeps the long key on the shaft from sliding out past the end of the hub. */
+export function axleCoverStep(cabinet: string[]): ManualStep {
   const sides = [...UNIT, ...WALL_SCREWS.flatMap(wallScrew), "shaft-in-hole"]
   return {
+    title: "Glue the Axle-Covers onto the hubs",
+    adds: ["top-hub", ...AXLE_COVER, ...right(["top-hub", ...AXLE_COVER])],
+    shows: GLUE_BOTTLE,
+    // Only one of them is shown, on its own on the table.
+    hides: [...cabinet, ...sides, ...right(sides), ...right(["top-hub", ...AXLE_COVER])],
+    motion: GLUE_ON_HUB,
+    axleCover: true,
+    camera: [0.9, 0.3, 1],
+    focus: ["top-hub", "axle-cover"],
+    labels: [
+      { part: "top-hub", text: "Hub" },
+      { part: "axle-cover", text: "Axle-Cover" },
+    ],
+    info: "The long key on the motor shaft reaches past the end of the hub. The Axle-Cover goes over the hub and covers that end of the key, so the key cannot slide out. Pick your hole saw below: the cover is made to fit through its hole.",
+    parts: coverParts,
+    instructions: [
+      "Print two Axle-Covers for your hole saw, standing up, without supports.",
+      "Do this on a table. Inside one end of the cover there is a flat. Try the cover on the hub first, dry: push it on over the narrow end of the hub, the end without the flat first, until the flat stops against the end of the hub.",
+      "Turn the cover so that the flat lines up with the slot for the key inside the hub. Pull it off again.",
+      "Spread a thin layer of CA glue or epoxy all round the narrow part of the hub. Keep it away from the end of the hub and from the slot for the key.",
+      "Push the cover on at once, the same way as when you tried it, until the flat stops against the hub. Check that the flat still lines up with the slot.",
+      "Wipe off any glue that comes out, and let it set as long as the glue says before you go on.",
+      "Do the same with the other hub.",
+    ],
+    warning: "CA glue bonds skin in seconds. Wear gloves, and keep the glue out of the hole of the hub and the slot for the key: the hub must still slide onto the shaft.",
+  }
+}
+
+export function topSprocketStep(cabinet: string[]): ManualStep {
+  const sides = [...UNIT, ...WALL_SCREWS.flatMap(wallScrew), "shaft-in-hole"]
+  const covered = ["top-hub", ...AXLE_COVER]
+  return {
     title: "Put the top sprockets together",
-    adds: [...TOP_SPROCKET, ...right(TOP_SPROCKET)],
+    // The hubs came with their covers in the step before.
+    adds: [...TOP_SPROCKET.filter((name) => name !== "top-hub"), ...right(TOP_SPROCKET.filter((name) => name !== "top-hub"))],
     // Only one of them is shown, without what is already on the cabinet.
-    hides: [...cabinet, ...sides, ...right(sides), ...right(TOP_SPROCKET)],
+    hides: [...cabinet, ...sides, ...right(sides), ...right([...TOP_SPROCKET, ...covered])],
     motion: BUILD_SPROCKET,
     camera: [1, 0.4, 1],
     focus: ["top-wheel", "top-hub"],
-    parts: sprocketParts,
+    parts: [sprocketParts[0], { name: "Hub with its Axle-Cover", quantity: 2, note: "from the step before" }, sprocketParts[2]],
     instructions: [
       "Do this on a table. The two top sprockets are put together in the same way.",
       "Place the sprocket against the wide, flat end of the hub. The side with the shallow ring in the middle faces the hub.",
@@ -618,7 +691,7 @@ export function topSprocketStep(cabinet: string[]): ManualStep {
 
 /** Each sprocket goes on its shaft from inside the cabinet, held by a bolt into the end of the shaft. */
 export function sprocketOnShaftStep(): ManualStep {
-  const rightSide = right([...UNIT, ...WALL_SCREWS.flatMap(wallScrew), "shaft-in-hole", ...TOP_SPROCKET, ...CENTRE_BOLT])
+  const rightSide = right([...UNIT, ...WALL_SCREWS.flatMap(wallScrew), "shaft-in-hole", ...TOP_SPROCKET, ...AXLE_COVER, ...CENTRE_BOLT])
   return {
     title: "Put the top sprockets on the shafts",
     // The sprockets were put together in the step before; a part is mounted in one step only.

@@ -137,6 +137,7 @@ export function ManualBook({
                 </p>
               )}
               {step.holeGuide && <HoleGuidePicker value={saw} onPick={pickSaw} />}
+              {step.axleCover && <HoleGuidePicker value={saw} onPick={pickSaw} parts={["axle-cover"]} />}
               {stepParts.length > 0 && <ItemList title="Parts for this step" items={stepParts} />}
               {step.diagram && <WiringDiagramView diagram={step.diagram} />}
               {step.links && (
@@ -174,7 +175,16 @@ export function ManualBook({
               <p className="text-base leading-relaxed text-pretty">{manual.description}</p>
               <p className="text-sm text-muted-foreground">Cabinet outside: {size.measures} (width x height x depth)</p>
               <ShelfPicker min={manual.minShelves} max={size.maxShelves} value={shelves} onPick={pickShelves} />
-              {manual.steps.some((s) => s.holeGuide) && <HoleGuidePicker value={saw} onPick={pickSaw} />}
+              {manual.steps.some((s) => s.holeGuide || s.axleCover) && (
+                <HoleGuidePicker
+                  value={saw}
+                  onPick={pickSaw}
+                  parts={[
+                    ...(manual.steps.some((s) => s.holeGuide) ? ["hole-guide" as const] : []),
+                    ...(manual.steps.some((s) => s.axleCover) ? ["axle-cover" as const] : []),
+                  ]}
+                />
+              )}
               <ItemList
                 title={`Parts for ${shelves} shelves${manual.unfinished ? " so far" : ""}`}
                 items={manual.parts(size, shelves)}

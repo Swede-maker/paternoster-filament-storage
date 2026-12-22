@@ -11,7 +11,7 @@
 import { CHAIN_TOOLS, chainInModel, chainParts, chainSteps } from "./chain-steps"
 import { ELECTRICS_PARTS, ELECTRICS_TOOLS, electricsSteps } from "./electrics-steps"
 import type { WiringDiagram } from "./wiring-diagrams"
-import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, mountingSteps, sprocketOnShaftStep, topSprocketStep } from "./motor-unit-steps"
+import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, axleCoverStep, mountingSteps, sprocketOnShaftStep, topSprocketStep } from "./motor-unit-steps"
 
 export type ManualItem = {
   name: string
@@ -86,6 +86,8 @@ export type ManualStep = {
   parts?: ManualItem[] | ((shelves: number) => ManualItem[])
   /** Lets the user download the Hole-Guide for their hole saw. */
   holeGuide?: boolean
+  /** Lets the user download the Axle-Cover for their hole saw. */
+  axleCover?: boolean
   /** Something that can break or hurt if it is missed. */
   warning?: string
   /** Something good to know before the step, such as what can be left out. */
@@ -277,8 +279,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 10311016,
-        sha256: "96f40b165108c864f9cc0885b3fd25858efda26010d56aaae9ec7dfeabc2aef5",
+        bytes: 10418708,
+        sha256: "81d7a2fd1278bfa649aeeeedd97ca2524e72d4ac42039253784137a81114c913",
       },
       {
         id: "100x201",
@@ -286,8 +288,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 10311264,
-        sha256: "76aad9a0f7119086cc854904db61c8423e5bd156e4a04de6283b57211d958969",
+        bytes: 10418976,
+        sha256: "d38d7fd8a75a9a39670c4509aaf4ae507dd1d48dad6e208fc2906910995eff95",
       },
       {
         id: "75x236",
@@ -295,8 +297,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 10833248,
-        sha256: "f3b75d96db92416f1877faea52ceb3f6b89c9c5df7ea6d0f1fb984a7a3bbc809",
+        bytes: 10940948,
+        sha256: "69275275ff51d27a870d0165ce27fe22f199a97e4f16bc1a709f5d3aeb531ea0",
       },
       {
         id: "100x236",
@@ -304,8 +306,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 10833496,
-        sha256: "9ca1f2800c931e603dbc0b44d051978f21c689feff496e4021172bb8cf8d3b83",
+        bytes: 10941216,
+        sha256: "f4d0573ec6a97f763b29ec04932d75001b6e06d1d44b782a9b7d481118194954",
       },
     ],
     shell: CABINET,
@@ -360,6 +362,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       },
       ...motorUnitSteps([...CABINET, "hole-left", "hole-right"]),
       ...mountingSteps(),
+      axleCoverStep([...CABINET, "hole-left", "hole-right"]),
       topSprocketStep([...CABINET, "hole-left", "hole-right"]),
       sprocketOnShaftStep(),
     ]),
