@@ -1,17 +1,42 @@
 "use client"
 
 import { Download } from "lucide-react"
-import { HOLE_SAWS, holeGuide, toStl } from "@/lib/hole-guide"
+import { axleCover } from "@/lib/axle-cover"
+import { HOLE_SAWS, holeGuide, toStl, type Triangle } from "@/lib/hole-guide"
 import { cn } from "@/lib/utils"
 import { Button } from "./ui/button"
 
-/** Picks the hole saw and downloads the Hole-Guide that fits its hole, ready to print. */
-export function HoleGuidePicker({ value, onPick }: { value: number; onPick: (saw: number) => void }) {
-  function download() {
-    const url = URL.createObjectURL(new Blob([toStl(holeGuide(value))], { type: "model/stl" }))
+/** The printed parts whose outside is made to fit the hole. */
+export type HolePart = "hole-guide" | "axle-cover"
+const PARTS: Record<HolePart, { name: string; make: (saw: number) => Triangle[]; about: string }> = {
+  "hole-guide": {
+    name: "Hole-Guide",
+    make: holeGuide,
+    about: "The Hole-Guide keeps the motor shaft in the middle of the hole while the motor is screwed on.",
+  },
+  "axle-cover": {
+    name: "Axle-Cover",
+    make: axleCover,
+    about: "The Axle-Cover is glued over the sprocket's hub, and keeps the key on the motor shaft in place.",
+  },
+}
+
+/** Picks the hole saw and downloads the printed parts that fit its hole. */
+export function HoleGuidePicker({
+  value,
+  onPick,
+  parts = ["hole-guide"],
+}: {
+  value: number
+  onPick: (saw: number) => void
+  parts?: HolePart[]
+}) {
+  function download(part: HolePart) {
+    const { name, make } = PARTS[part]
+    const url = URL.createObjectURL(new Blob([toStl(make(value))], { type: "model/stl" }))
     const link = document.createElement("a")
     link.href = url
-    link.download = `Hole-Guide-${value}mm.stl`
+    link.download = `${name}-${value}mm.stl`
     link.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
@@ -41,12 +66,17 @@ export function HoleGuidePicker({ value, onPick }: { value: number; onPick: (saw
         ))}
       </div>
       <p className="text-sm text-muted-foreground text-pretty">
-        In mm. The Hole-Guide is printed to fit the hole it makes, and keeps the motor shaft in the middle. Print one, standing up, without supports.
+        In mm. {parts.length > 1 ? "These parts are" : `The ${PARTS[parts[0]].name} is`} printed to fit the hole the saw makes.{" "}
+        {parts.map((part) => PARTS[part].about).join(" ")} Print {parts.length > 1 ? "them" : "it"} standing up, without supports.
         {value === 25 && " 25 mm is a very tight fit for the sprocket's hub. 26 mm or larger is easier."}
       </p>
-      <Button variant="outline" className="self-start" onClick={download}>
-        <Download className="h-4 w-4" /> Download Hole-Guide for {value} mm (STL)
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {parts.map((part) => (
+          <Button key={part} variant="outline" onClick={() => download(part)}>
+            <Download className="h-4 w-4" /> Download {PARTS[part].name} for {value} mm (STL)
+          </Button>
+        ))}
+      </div>
     </fieldset>
   )
 }

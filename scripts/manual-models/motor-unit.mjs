@@ -13,6 +13,7 @@ import { createRequire } from "node:module"
 import path from "node:path"
 import { bounds, writeGlb } from "./glb.mjs"
 import { holeGuide } from "../../lib/hole-guide.ts"
+import { axleCover } from "../../lib/axle-cover.ts"
 import { box, collar, keyedShaft, parallelKey, turned } from "./shapes.mjs"
 import { readStl, stlPart } from "./stl.mjs"
 
@@ -123,6 +124,31 @@ const footBolt = (prefix, y, into) => {
 const GUIDE_END = -354.6
 const guide = holeGuide(25.5).map((t) => t.map(([x, y, z]) => [GUIDE_END - z, AXIS[1] - y, AXIS[2] - x]))
 
+// The Axle-Cover is glued over the hub of the top sprocket. The flat inside it stops against the end of the hub,
+// over the key, so its end with the flat reaches 8.5 mm past the hub towards the gearbox.
+// The model's hole is 26 mm; the cover is drawn 0.4 mm smaller, as the guide is.
+const HUB_END = -382.7
+const COVER_START = HUB_END - 8.5
+const axleCoverPlaced = axleCover(25.6).map((t) => t.map(([x, y, z]) => [COVER_START + z, AXIS[1] - y, AXIS[2] + x]))
+// The glue on the hub, from its end towards the sprocket, in rings so that it can be drawn along the hub.
+const glue = (() => {
+  const triangles = []
+  const [from, to, r, sides, steps] = [HUB_END + 1, -362, 12.14, 48, 24]
+  const at = (i, k) => {
+    const a = (k / sides) * 2 * Math.PI
+    return [from + ((to - from) * i) / steps, AXIS[1] + r * Math.sin(a), AXIS[2] + r * Math.cos(a)]
+  }
+  for (let i = 0; i < steps; i++)
+    for (let k = 0; k < sides; k++) {
+      triangles.push([at(i, k), at(i + 1, k), at(i + 1, k + 1)], [at(i, k), at(i + 1, k + 1), at(i, k + 1)])
+    }
+  return triangles
+})()
+// A bottle of glue, standing on its tip just above the top of the hub.
+const glueAt = [HUB_END + 2, AXIS[1], AXIS[2] + 13.5]
+const glueBottle = (profile) =>
+  turned(profile, 32).map((t) => t.map(([x, y, z]) => [glueAt[0] + y, glueAt[1] - z, glueAt[2] - x]))
+
 // A wood screw through the base of the mount, into the side panel.
 const screwAt = [MOUNT[0] - 6, MOUNT[1] + 120.25, MOUNT[2] + 119.1]
 const atScrew = on(screwAt)
@@ -200,6 +226,10 @@ const parts = [
   ...footBolt("mount", MOUNT[1] + 25, 1),
   ...footBolt("rear", MOUNT[1] + 156.2, -1),
   part("guide", [0.62, 0.42, 0.82], guide, AXIS),
+  part("axle-cover", [0.2, 0.62, 0.55], axleCoverPlaced, AXIS),
+  part("axle-glue", [0.98, 0.93, 0.62], glue, AXIS),
+  part("glue-bottle", [0.92, 0.92, 0.9], glueBottle([[-62, 0], [-62, 9], [-16, 9], [-12, 3.5], [-12, 0]]), glueAt),
+  part("glue-tip", [0.86, 0.2, 0.18], glueBottle([[-12, 0], [-12, 3.5], [0, 0.8], [0, 0]]), glueAt),
   part("wall-screw", [0.88, 0.8, 0.5], atScrew([...turned([[-2.6, 0], [-2.6, 2.6], [-1.6, 4.4], [0, 4.4], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 2], [20, 2], [25, 0]], 16)]), screwAt),
   part("wall-screw-socket", [0.05, 0.05, 0.06], atScrew(turned([[-2.65, 0], [-2.65, 1.9], [-2.5, 1.9], [-2.5, 0]], 6)), screwAt),
   part("top-wheel", [0.95, 0.78, 0.2], trianglesOf(wheel), AXIS),
