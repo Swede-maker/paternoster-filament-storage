@@ -307,9 +307,11 @@ const inSection = (k: number, name: string) => (k === 1 ? name : `section-${k}-$
 
 /** The model has a row of sections; only as many as there are shelves are shown. The last one's joint screw closes the loop, in a step that bends them into a ring. */
 export function chainInModel(name: string, shelves: number, step: ManualStep) {
-  const match = SECTION_PREFIX.exec(name)
+  // The right chain is the left one mirrored, with the same names after its prefix.
+  const left = name.startsWith("right-") ? name.slice("right-".length) : name
+  const match = SECTION_PREFIX.exec(left)
   const k = match ? Number(match[1]) : 1
-  const own = match ? match[2] : name
+  const own = match ? match[2] : left
   if (k > shelves) return false
   return !own.startsWith(JOINT_SCREW) || k < shelves || Boolean(step.bend)
 }
