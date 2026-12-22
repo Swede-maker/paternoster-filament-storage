@@ -14,7 +14,7 @@ import { mkdirSync, renameSync } from "node:fs"
 import path from "node:path"
 import { drillingParts } from "./drilling.mjs"
 import { bounds, readGlb, writeGlb } from "./glb.mjs"
-import { collar, turned } from "./shapes.mjs"
+import { box, collar, turned } from "./shapes.mjs"
 import { stlPart } from "./stl.mjs"
 
 const [input, tool, alignmentTool, motorUnit, chain, electrics, idleUnit, outDir] = process.argv.slice(2)
@@ -177,6 +177,12 @@ function hangerParts(shift) {
     part("hanger-bushing", [0.86, 0.86, 0.88], collar(0, 8, 2.6, 4.5, 32)),
     part("hanger-screw", [0.12, 0.12, 0.13], [...turned([[-17, 0], [-17, 2.5], [8, 2.5], [8, 0]], 16), ...turned([[8, 0], [8, 4.25], [12.6, 4.25], [13, 3.85], [13, 0]], 32)]),
     part("hanger-screw-socket", [0.03, 0.03, 0.03], collar(12.95, 13.02, 0, 2.3, 6)),
+    // A piece of aluminium foil for the home sensor, on the side towards the panel of the dark plate of the
+    // link with the plate for the arms, link 4.
+    {
+      ...stlPart("chain-foil", [0.86, 0.87, 0.9], box([-0.3, -11, -7], [0, 11, 7]), (p) => p.map((v) => v / 1000)),
+      origin: [-0.3515 - shift, 0.5813, 0.3952],
+    },
   ]
 }
 const SECTION_LENGTH = 0.34565
@@ -207,6 +213,12 @@ function idleParts(wide) {
   return [...left, ...right]
 }
 
+/** The electrics box stands on the floor; the home sensor in it is on the left side panel, above the top sprocket. */
+const electricsParts = (wide, tall) =>
+  readGlb(electrics).map((part) =>
+    part.name.startsWith("home-sensor") ? { ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1] + (tall ? TALLER : 0), part.origin[2]] } : part,
+  )
+
 /** Gives a side panel its real thickness by moving its inner surface. */
 function thickened(part) {
   if (!part.name.startsWith("Side")) return part
@@ -223,7 +235,7 @@ mkdirSync(outDir, { recursive: true })
 for (const [size, wide, tall] of [["75x201", false, false], ["100x201", true, false], ["75x236", false, true], ["100x236", true, true]]) {
   const resized = resize(parts, wide, tall)
   const temporary = path.join(outDir, `${size}.tmp`)
-  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall), ...idleParts(wide), ...readGlb(electrics)])
+  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall), ...idleParts(wide), ...electricsParts(wide, tall)])
   renameSync(temporary, path.join(outDir, `pax-cabinet-carousel-${size}-${sha256.slice(0, 8)}.glb`))
   const all = resized.map((p) => bounds(p.position))
   const outside = [0, 1, 2].map((k) => Math.round((Math.max(...all.map((b) => b[1][k])) - Math.min(...all.map((b) => b[0][k]))) * 10000) / 10)

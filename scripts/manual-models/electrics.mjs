@@ -371,7 +371,7 @@ parts.push(
 const sensorAt = ([x, y, z]) => [-38 - z, -281.6 - x, y - 13.75]
 const sensorFaces = new Map()
 for (const { attributes, index, brep_faces, color } of readStep(sensorInput, 0.2, 0.4).meshes) {
-  const corner = (i) => sensorAt(attributes.position.array.slice(3 * i, 3 * i + 3))
+  const corner = (i) => Array.from(attributes.position.array.slice(3 * i, 3 * i + 3))
   for (const face of brep_faces) {
     const key = (face.color ?? color).map((c) => c.toFixed(2)).join()
     const { triangles } = sensorFaces.get(key) ?? sensorFaces.set(key, { color: face.color ?? color, triangles: [] }).get(key)
@@ -379,7 +379,33 @@ for (const { attributes, index, brep_faces, color } of readStep(sensorInput, 0.2
   }
 }
 if (sensorFaces.size !== 5) throw new Error(`expected 5 colours in ${sensorInput}, found ${sensorFaces.size}`)
-;[...sensorFaces.values()].sort((a, b) => b.triangles.length - a.triangles.length).forEach(({ color, triangles }, i) => parts.push(drawn(`elec-sensor-body-${i + 1}`, color, triangles)))
+const sensorColours = [...sensorFaces.values()].sort((a, b) => b.triangles.length - a.triangles.length)
+sensorColours.forEach(({ color, triangles }, i) => parts.push(drawn(`elec-sensor-body-${i + 1}`, color, triangles.map((t) => t.map(sensorAt)))))
+
+// The same sensor as the home sensor in the cabinet, without a mount: flat against the inside of the left side panel
+// (x -356 mm, 201 cm cabinet) with its flat side, straight above the left top sprocket, its cable up and its sensing
+// end down, 2 mm above the highest the chain's plates come (114 mm above the sprocket's middle at 773.6 mm). Its slots
+// are 13.4 mm deep, so 3 x 25 mm wood screws reach 11.6 mm into the 18 mm panel. Model metres; sizes moves it.
+const HOME_SENSOR = { panel: -356, end: 773.6 + 114 + 2, z: 290.2, length: 17.2, slots: 13.36 }
+const onWall = ([x, y, z]) => [(HOME_SENSOR.panel + y) / 1000, (HOME_SENSOR.end + HOME_SENSOR.length - x) / 1000, (HOME_SENSOR.z + z) / 1000]
+const centred = (p) => {
+  const lo = [0, 1, 2].map((k) => Math.min(...Array.from(p.position).filter((_, i) => i % 3 === k)))
+  const hi = [0, 1, 2].map((k) => Math.max(...Array.from(p.position).filter((_, i) => i % 3 === k)))
+  const origin = lo.map((v, k) => (v + hi[k]) / 2)
+  return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
+}
+sensorColours.forEach(({ color, triangles }, i) => parts.push(centred(stlPart(`home-sensor-body-${i + 1}`, color, triangles, onWall))))
+// A pan head wood screw in the middle of each slot, from the sensor into the panel.
+;[5.8, -5.8].forEach((z, i) => {
+  const at = [-10.8, HOME_SENSOR.slots, z]
+  const along = (triangles) => triangles.map((t) => t.map(([a, b, c]) => onWall([at[0] + b, at[1] - a, at[2] + c])))
+  const origin = onWall(at)
+  const place = (p) => ({ ...p, origin, position: p.position.map((v, k) => v - origin[k % 3]) })
+  parts.push(
+    place(stlPart(`home-sensor-screw-${i + 1}`, [0.88, 0.8, 0.5], along([...turned([[-2.4, 0], [-2.4, 2.9], [0, 2.9], [0, 0]], 24), ...turned([[-0.5, 0], [-0.5, 1.5], [21, 1.5], [25, 0]], 16)]), (p) => p)),
+    place(stlPart(`home-sensor-screw-${i + 1}-cross`, [0.05, 0.05, 0.06], along([...box([-2.45, -1.8, -0.35], [-2.2, 1.8, 0.35]), ...box([-2.46, -0.35, -1.8], [-2.2, 0.35, 1.8])]), (p) => p)),
+  )
+})
 // The light of IN2, lit without metal and dark with it.
 const IN2_LIGHT = [8.6, -40.3, 137.6]
 parts.push(
