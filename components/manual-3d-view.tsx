@@ -25,6 +25,8 @@ type Part = {
   /** Where a bend moves it from: its home, unless the step says it starts bent somewhere else. */
   start: THREE.Vector3
   startTurn: THREE.Quaternion
+  /** Where a bend with frames has it in each frame, in order. */
+  frames?: { place: THREE.Vector3; turn: THREE.Quaternion }[]
 }
 
 type Scene = {
@@ -308,6 +310,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
 
   const run = (step: number, motion: StepMotion, start: number, resumed: boolean, bend?: ManualStep["bend"]) => {
     const bent = [...parts.values()].filter((part) => !part.place.equals(part.start) || !part.turn.equals(part.startTurn))
+    const framed = [...parts.values()].filter((part) => part.frames)
     playing = { step, start }
     if (!resumed) steered = false
     const moving = new Set(motion.tracks.flatMap((track) => track.parts))
@@ -324,7 +327,17 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
           part.mesh.quaternion.copy(part.turn)
         } else if (moving.has(name)) part.mesh.visible = false
       }
-      if (!done && bend) {
+      if (!done && bend?.frames) {
+        // Straight through the frames, one after the other, at an even speed.
+        const at = THREE.MathUtils.clamp((time - bend.from) / (bend.to - bend.from), 0, 1)
+        for (const part of framed) {
+          const all = part.frames!
+          const k = at * (all.length - 1)
+          const i = Math.min(Math.floor(k), all.length - 2)
+          part.mesh.position.lerpVectors(all[i].place, all[i + 1].place, k - i)
+          part.mesh.quaternion.slerpQuaternions(all[i].turn, all[i + 1].turn, k - i)
+        }
+      } else if (!done && bend) {
         const t = THREE.MathUtils.smoothstep(time, bend.from, bend.to)
         for (const part of bent) {
           part.mesh.position.lerpVectors(part.start, part.place, t)
@@ -373,6 +386,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         part.turn.identity()
         part.start.copy(part.home)
         part.startTurn.identity()
+        part.frames = undefined
       }
       const rise = current.bend?.rise
       const lift = rise ? (parts.get(rise.part)?.home.y ?? rise.y) - rise.y : 0
@@ -390,6 +404,20 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       }
       bendTo(current.bend?.groups(shelves) ?? [], "place", "turn")
       bendTo(current.bend?.before?.(shelves) ?? [], "start", "startTurn")
+      // A bend with frames: each part's place and turn in every frame, for the motion to go through.
+      for (const [i, groups] of (current.bend?.frames?.(shelves) ?? []).entries()) {
+        for (const { parts: names, pivot, turn, move } of groups) {
+          const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), turn)
+          const centre = new THREE.Vector3(...pivot)
+          for (const name of names) {
+            const part = parts.get(name)
+            if (!part) continue
+            part.frames ??= []
+            const place = part.home.clone().sub(centre).applyQuaternion(round).add(centre).add(new THREE.Vector3(move[0], move[1] + lift, move[2]))
+            part.frames[i] = { place, turn: round }
+          }
+        }
+      }
       const motion = typeof current.motion === "function" ? current.motion(shelves) : current.motion
       cancelAnimationFrame(frame)
       // Wires that were being drawn when the step was left.

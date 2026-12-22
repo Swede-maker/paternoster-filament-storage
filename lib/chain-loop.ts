@@ -68,7 +68,14 @@ export type Loop = {
  * The chain for this many shelves, 10 links each. The idle sprocket hangs as far down as it
  * takes to close the loop, and the chain is moved along it until the pins sit between the top sprocket's teeth.
  */
+const loops = new Map<number, Loop>()
+/** Worked out once for each number of shelves. */
 export function chainLoop(shelves: number): Loop {
+  if (!loops.has(shelves)) loops.set(shelves, solveLoop(shelves))
+  return loops.get(shelves)!
+}
+
+function solveLoop(shelves: number): Loop {
   const links = shelves * 10
   const R = PITCH_RADIUS
   let start = 0
