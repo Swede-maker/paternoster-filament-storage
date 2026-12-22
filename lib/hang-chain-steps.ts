@@ -25,6 +25,11 @@ const jogged = (links: number) => (shelves: number) => {
   return [...moved("left"), ...moved("right")]
 }
 
+/** The chain guides on each side panel, three on top of each other in each run, and their screws. */
+const GUIDES = ["front", "back"].flatMap((run) => ["lower", "middle", "upper"].map((level) => `guide-${run}-${level}`))
+const GUIDE_SCREWS = (guide: string) => [`${guide}-screws`, `${guide}-sockets`]
+const GUIDE_SECONDS = 9
+
 /** When the chains are jogged two links on between these times, the top sprockets turn two teeth with them, ending where they are drawn. */
 const JOG = { from: 1.6, to: 4.4, links: 2 }
 const topSprocketsJogged = (shelves: number) => {
@@ -336,7 +341,8 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
     {
       title: "Put both chains in the same phase",
       hides: away,
-      adds: ["level-line"],
+      // Only while the chains are lined up.
+      shows: ["level-line"],
       bend: { ...PLACED, groups: bothHung },
       motion: {
         seconds: 6,
@@ -389,6 +395,53 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "If it does not come on, loosen the two screws, move the sensor a little closer to the chain and tighten them again. Closer than you think, as long as nothing touches it. Then try again.",
         "Jog the foil past the sensor a few times. The light must come on every time the foil is under it, and go out when it has passed.",
         "Click Deselect when it works.",
+      ],
+    },
+    {
+      title: "Screw on the chain guides",
+      adds: (["left", "right"] as Side[]).flatMap((side) => onSide(side, GUIDES.flatMap((g) => [g, ...GUIDE_SCREWS(g)]))),
+      hides: away,
+      bend: { ...PLACED, groups: bothHung },
+      motion: {
+        seconds: 2 * GUIDE_SECONDS,
+        views: (["left", "right"] as Side[]).map((side, k) => ({
+          at: k * GUIDE_SECONDS,
+          glide: k ? 1.2 : 0,
+          camera: inward(side, [1, 0.15, 0.35]),
+          focus: onSide(side, GUIDES),
+          span: 0.9,
+        })),
+        tracks: (["left", "right"] as Side[]).flatMap((side, k) =>
+          GUIDES.flatMap((guide, i): Track[] => {
+            // Each guide in against the panel, then its screws.
+            const placed = k * GUIDE_SECONDS + 0.5 + i * 0.5
+            const screwed = k * GUIDE_SECONDS + 4 + i * 0.7
+            const end = 2 * GUIDE_SECONDS
+            return [
+              { parts: onSide(side, [guide]), keys: [{ at: placed, offset: inward(side, [0.05, 0, 0]) }, { at: placed + 0.6, offset: [0, 0, 0] }, { at: end, offset: [0, 0, 0] }] },
+              {
+                parts: onSide(side, GUIDE_SCREWS(guide)),
+                keys: [{ at: screwed, offset: inward(side, [0.03, 0, 0]), spin: 0 }, { at: screwed + 0.6, offset: [0, 0, 0], spin: 4 }, { at: end, offset: [0, 0, 0], spin: 4 }],
+              },
+            ]
+          }),
+        ),
+        reveals: [],
+      },
+      camera: [1, 0.15, 0.35],
+      focus: GUIDES,
+      parts: [
+        { name: "Chain guide, 3D printed", quantity: 12, note: "an upper, a middle and a lower one for each run of the chain, six on each side" },
+        { name: "Double-sided tape", quantity: 1, note: "small pieces" },
+        { name: "Torx wood screw with a flat underside, 4 x 20 mm", quantity: 68, note: "one in every hole: 17 for each run of the chain" },
+      ],
+      instructions: [
+        "The guides go on the side panels, inside each run of the chain: three on top of each other behind the front run, and three in front of the back run. The curved ends point in towards the sprockets, and the rib faces the chain.",
+        "Put a few small pieces of double-sided tape on the back of each guide.",
+        "Press each guide against the panel, pushed a little against the chain: the chain must slide on the rib, pressed slightly against it.",
+        "Line the pieces up so that the rib runs straight from one guide to the next, with no edge where the chain could catch.",
+        "Screw them on with a 4 x 20 mm wood screw with a flat underside in every hole. Not the 25 mm screws of the motor mounts: the guide is only 6 mm thick at the holes, so a 25 mm screw would go 19 mm into the 18 mm panel and come out on the outside. A 20 mm one goes 14 mm in.",
+        "Do the same on the right side panel, mirrored.",
       ],
     },
   ]
