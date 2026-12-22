@@ -4,7 +4,7 @@
  * idle sprocket that goes in the bottom of the loop. The model has the right side's parts as `right-<name>`.
  */
 import type { Bend, Direction, ManualStep, MotionKey, StepMotion } from "./assembly-manuals"
-import { chainOnSprockets, FOIL, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, idleOnSprocket, LOOP_PARTS, TOP } from "./chain-loop"
+import { chainOnSprockets, FOIL, foilUnderSensor, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, idleOnSprocket, LOOP_PARTS, TOP } from "./chain-loop"
 
 type Track = StepMotion["tracks"][number]
 
@@ -309,7 +309,6 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Hold the home sensor flat against the inside of the right side panel, straight above the top of the right sprocket, with its cable upwards and its end pointing down at the chain. It is screwed straight onto the panel, without a mount.",
         "Put it close to the links that pass under it, closer than you think: a millimetre or two, as long as nothing touches it. The slots in the sensor let you move it up or down.",
         "Screw it on with two 3 x 25 mm wood screws through the slots. The sensor is 13.4 mm thick there, so a 25 mm screw goes 11.6 mm into the panel without coming out on the other side.",
-        "Move the chain with Servo Micro-Jog until the foil passes under the sensor. Its light comes on when the foil is there; if it does not, move the sensor a little closer.",
       ],
     },
     {
@@ -335,6 +334,40 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "If they are not, line them up: in Servo Micro-Jog, select only the motor of the side that is behind, MOTOR A for the left or MOTOR B for the right, and click the arrows until the arms are level.",
         "Check a few pairs of arms along the chains, not only one.",
         "Click Deselect when they are level.",
+      ],
+    },
+    {
+      title: "Check that the home sensor sees the foil",
+      adds: ["right-home-sensor-light"],
+      hides: away,
+      // The chains moved on, both together, until the foil is under the sensor.
+      bend: {
+        ...PLACED,
+        groups: (shelves) => {
+          const moved = (side: Side) => sideBends(side, (n) => [...chainOnSprockets(n, foilUnderSensor(n)), ...idleOnSprocket(n)])(shelves)
+          return [...moved("left"), ...moved("right")]
+        },
+      },
+      motion: {
+        seconds: 6,
+        views: [
+          { at: 0, glide: 0, camera: [-1, 0.3, 0.6], focus: ["right-top-wheel"], span: 0.2 },
+          { at: 1, glide: 2, camera: [-0.4, 0.15, 1], focus: ["right-home-sensor-body-1", "right-chain-foil"], span: 0.05 },
+        ],
+        tracks: [],
+        reveals: [{ part: "right-home-sensor-light", from: 3.4 }],
+      },
+      camera: [-0.4, 0.15, 1],
+      focus: ["right-home-sensor-body-1", "right-chain-foil"],
+      labels: [{ part: "right-home-sensor-body-1", text: "Light on: the foil is seen", above: true }],
+      warning: "The motors get full power when you click an arrow. Keep your hands away from the chains, the sprockets and the sensor.",
+      instructions: [
+        "In Servo Micro-Jog, click BOTH (A + B), so that the two chains stay in phase.",
+        "Click the arrows until the foil is right under the home sensor.",
+        "The light on the sensor comes on when it senses the foil.",
+        "If it does not come on, loosen the two screws, move the sensor a little closer to the chain and tighten them again. Closer than you think, as long as nothing touches it. Then try again.",
+        "Jog the foil past the sensor a few times. The light must come on every time the foil is under it, and go out when it has passed.",
+        "Click Deselect when it works.",
       ],
     },
   ]

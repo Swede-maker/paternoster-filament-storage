@@ -130,8 +130,11 @@ const inSection = (k: number, name: string) => (k === 1 ? name : `section-${k}-$
 export type LoopBend = { parts: string[]; pivot: [number, number, number]; turn: number; move: [number, number, number] }
 
 /** How the chain built on the table, standing straight up, is turned and moved link by link to hang in the loop. */
-export function chainOnSprockets(shelves: number): LoopBend[] {
-  const { pins } = chainLoop(shelves)
+export function chainOnSprockets(shelves: number, forward = 0): LoopBend[] {
+  const loop = chainLoop(shelves).pins
+  const links = shelves * 10
+  /** Moved this many links along the loop, as the motors would move it. */
+  const pins = Array.from({ length: links + 1 }, (_, i) => loop[(i + forward) % links])
   const home = (pin: number): Pin => ({ y: FIRST_PIN.y + pin * PITCH, z: FIRST_PIN.z })
   const bends: LoopBend[] = []
   const rigid = (parts: string[], from: Pin, to: Pin, turn: number) =>
@@ -160,6 +163,21 @@ export function chainOnSprockets(shelves: number): LoopBend[] {
     rigid(UPPER_ARM.map((name) => inSection(next, name)), home(upperPin), B, Math.atan2(H.z - B.z, H.y - B.y) - homeAngle.upper)
   }
   return bends
+}
+
+/** How many links the chain must move for the foil, on link 4 of the first section, to be right under the home sensor above the sprocket. */
+export function foilUnderSensor(shelves: number) {
+  const { pins } = chainLoop(shelves)
+  const links = shelves * 10
+  let best = 0
+  for (let forward = 0; forward < links; forward++) {
+    const [a, b] = [pins[(3 + forward) % links], pins[(4 + forward) % links]]
+    const mid = { y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }
+    const [c, d] = [pins[(3 + best) % links], pins[(4 + best) % links]]
+    const was = { y: (c.y + d.y) / 2, z: (c.z + d.z) / 2 }
+    if (mid.y - Math.abs(mid.z - TOP.z) > was.y - Math.abs(was.z - TOP.z)) best = forward
+  }
+  return best
 }
 
 /** The idle sprocket and its mount are drawn for 9 shelves; for other counts they are moved. */
