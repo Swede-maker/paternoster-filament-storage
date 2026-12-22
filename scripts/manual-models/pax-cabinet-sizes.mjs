@@ -1,10 +1,11 @@
 /**
  * Makes the models of the four PAX cabinet sizes from the 75 x 201 cm cabinet.
  *
- *   node scripts/manual-models/pax-cabinet-sizes.mjs <cabinet.glb> <Tool.stl> <Motor-Axle-Alignment-Tool.stl> <motor-unit.glb> <chain.glb> <electrics.glb> <out folder>
+ *   node scripts/manual-models/pax-cabinet-sizes.mjs <cabinet.glb> <Tool.stl> <Motor-Axle-Alignment-Tool.stl> <motor-unit.glb> <chain.glb> <electrics.glb> <idle-unit.glb> <out folder>
  *
  * The motor unit comes from motor-unit.mjs, the piece of chain from chain.mjs and the
- * electrics box, which stands on the floor in front of the cabinet, from electrics.mjs.
+ * electrics box, which stands on the floor in front of the cabinet, from electrics.mjs, and the
+ * idle sprocket with its mount from idle-unit.mjs.
  * Writes <manual id>-<size>-<start of the checksum>.glb and prints the lines
  * for lib/assembly-manuals.ts. A changed model gets a new name, which is how
  * the app knows that a downloaded one is outdated.
@@ -14,9 +15,9 @@ import path from "node:path"
 import { drillingParts } from "./drilling.mjs"
 import { bounds, readGlb, writeGlb } from "./glb.mjs"
 
-const [input, tool, alignmentTool, motorUnit, chain, electrics, outDir] = process.argv.slice(2)
+const [input, tool, alignmentTool, motorUnit, chain, electrics, idleUnit, outDir] = process.argv.slice(2)
 if (!outDir) {
-  console.error("usage: node scripts/manual-models/pax-cabinet-sizes.mjs <cabinet.glb> <Tool.stl> <Motor-Axle-Alignment-Tool.stl> <motor-unit.glb> <chain.glb> <electrics.glb> <out folder>")
+  console.error("usage: node scripts/manual-models/pax-cabinet-sizes.mjs <cabinet.glb> <Tool.stl> <Motor-Axle-Alignment-Tool.stl> <motor-unit.glb> <chain.glb> <electrics.glb> <idle-unit.glb> <out folder>")
   process.exit(2)
 }
 
@@ -173,6 +174,9 @@ function chainPiece(wide, tall) {
   return [...piece, ...more]
 }
 
+/** The idle sprocket and its mount, against the left side panel. The manual moves them up and down. */
+const idleParts = (wide) => readGlb(idleUnit).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
+
 /** Gives a side panel its real thickness by moving its inner surface. */
 function thickened(part) {
   if (!part.name.startsWith("Side")) return part
@@ -189,7 +193,7 @@ mkdirSync(outDir, { recursive: true })
 for (const [size, wide, tall] of [["75x201", false, false], ["100x201", true, false], ["75x236", false, true], ["100x236", true, true]]) {
   const resized = resize(parts, wide, tall)
   const temporary = path.join(outDir, `${size}.tmp`)
-  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall), ...readGlb(electrics)])
+  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall), ...idleParts(wide), ...readGlb(electrics)])
   renameSync(temporary, path.join(outDir, `pax-cabinet-carousel-${size}-${sha256.slice(0, 8)}.glb`))
   const all = resized.map((p) => bounds(p.position))
   const outside = [0, 1, 2].map((k) => Math.round((Math.max(...all.map((b) => b[1][k])) - Math.min(...all.map((b) => b[0][k]))) * 10000) / 10)

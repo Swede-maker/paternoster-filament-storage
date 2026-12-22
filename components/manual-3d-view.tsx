@@ -369,13 +369,15 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         part.place.copy(part.home)
         part.turn.identity()
       }
+      const rise = current.bend?.rise
+      const lift = rise ? (parts.get(rise.part)?.home.y ?? rise.y) - rise.y : 0
       for (const { parts: names, pivot, turn, move } of current.bend?.groups(shelves) ?? []) {
         const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), turn)
         const centre = new THREE.Vector3(...pivot)
         for (const name of names) {
           const part = parts.get(name)
           if (!part) continue
-          part.place.copy(part.home).sub(centre).applyQuaternion(round).add(centre).add(new THREE.Vector3(...move))
+          part.place.copy(part.home).sub(centre).applyQuaternion(round).add(centre).add(new THREE.Vector3(move[0], move[1] + lift, move[2]))
           part.turn.copy(round)
         }
       }

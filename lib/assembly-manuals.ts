@@ -10,6 +10,7 @@
  */
 import { CHAIN_TOOLS, chainInModel, chainParts, chainSteps } from "./chain-steps"
 import { ELECTRICS_PARTS, ELECTRICS_TOOLS, electricsSteps } from "./electrics-steps"
+import { HANG_CHAIN_TOOLS, hangChainSteps } from "./hang-chain-steps"
 import type { WiringDiagram } from "./wiring-diagrams"
 import { MOTOR_UNIT_PARTS, MOTOR_UNIT_TOOLS, motorUnitSteps, axleCoverStep, mountingSteps, sprocketOnShaftStep, topSprocketStep } from "./motor-unit-steps"
 
@@ -77,7 +78,8 @@ export type ManualStep = {
   /** Plays when the step is opened, and again when the user asks for it. */
   motion?: StepMotion | ((shelves: number) => StepMotion)
   /** Groups of parts turned round the x axis into new places, such as a chain laid in a ring, between two moments of the motion. */
-  bend?: { from: number; to: number; groups: (shelves: number) => Bend[] }
+  /** `rise`: a part that stands higher in the taller cabinet; the groups, worked out for the 201 cm one at height `y`, rise with it. */
+  bend?: { from: number; to: number; groups: (shelves: number) => Bend[]; rise?: { part: string; y: number } }
   /** Where to look from. The view stays as the user left it without it. */
   camera?: Direction
   /** Goes with `camera`: the parts to look at. The whole model without it. */
@@ -229,14 +231,11 @@ const DRILLING: StepMotion = {
 
 /** The chains and then the electrics box are put together on a table, so what is already built is out of the picture. */
 function withChain(steps: ManualStep[]): ManualStep[] {
-  const chain = [...steps, ...chainSteps(steps.flatMap((step) => step.adds ?? []))]
-  return [
-    ...chain,
-    ...electricsSteps(
-      chain.flatMap((step) => [...(step.adds ?? []), ...(step.shows ?? [])]),
-      steps.flatMap((step) => step.adds ?? []),
-    ),
-  ]
+  const cabinet = steps.flatMap((step) => step.adds ?? [])
+  const shown = (some: ManualStep[]) => some.flatMap((step) => [...(step.adds ?? []), ...(step.shows ?? [])])
+  const chain = [...steps, ...chainSteps(cabinet)]
+  const electrics = [...chain, ...electricsSteps(shown(chain), cabinet)]
+  return [...electrics, ...hangChainSteps(shown(electrics), cabinet)]
 }
 
 export const ASSEMBLY_MANUALS: AssemblyManual[] = [
@@ -259,6 +258,9 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       ...chainParts(shelves),
       { name: "Idle sprocket", quantity: 2, note: "19 teeth, at the bottom" },
       { name: "Bearing 6001-2RS", quantity: 2, note: "12 x 28 x 8 mm, one in each idle sprocket" },
+      { name: "Idle-Axle mountLower", quantity: 2, note: "3D printed, one for each idle sprocket" },
+      { name: "Hexagon bolt, M12 x 25 mm", quantity: 2, note: "the axle of each idle sprocket" },
+      { name: "Shaft collar, 12 mm", quantity: 2, note: "30 mm across and 10 mm wide, with its two screws" },
       ...MOTOR_UNIT_PARTS,
       ...ELECTRICS_PARTS,
     ],
@@ -270,6 +272,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       "3D printed: 2 x Tool, 1 x Motor-Axle-Alignment-Tool and 1 x Hole-Guide",
       ...MOTOR_UNIT_TOOLS,
       ...CHAIN_TOOLS,
+      ...HANG_CHAIN_TOOLS,
       ...ELECTRICS_TOOLS,
     ],
     sizes: [
@@ -279,8 +282,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 10418708,
-        sha256: "81d7a2fd1278bfa649aeeeedd97ca2524e72d4ac42039253784137a81114c913",
+        bytes: 10868840,
+        sha256: "769eed027b649b8f7701c36ad56325f4f0637a71b05fce4c72016f277e34610c",
       },
       {
         id: "100x201",
@@ -288,8 +291,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 10418976,
-        sha256: "d38d7fd8a75a9a39670c4509aaf4ae507dd1d48dad6e208fc2906910995eff95",
+        bytes: 10869108,
+        sha256: "898e440ea22e143e1bfc8050e6373e32bfec773e22a306837b4fc54eb94652ed",
       },
       {
         id: "75x236",
@@ -297,8 +300,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 10940948,
-        sha256: "69275275ff51d27a870d0165ce27fe22f199a97e4f16bc1a709f5d3aeb531ea0",
+        bytes: 11391060,
+        sha256: "4fbbb0ea9eac29e1b7f8be611b7d17243ade3ee98a6ff4d67dd231fdee114286",
       },
       {
         id: "100x236",
@@ -306,8 +309,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 10941216,
-        sha256: "f4d0573ec6a97f763b29ec04932d75001b6e06d1d44b782a9b7d481118194954",
+        bytes: 11391324,
+        sha256: "572d058ec54972911e66625ea734a3accb0f80c2546a41a566e1cbc117913efd",
       },
     ],
     shell: CABINET,
