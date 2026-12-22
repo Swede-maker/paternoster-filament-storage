@@ -395,6 +395,8 @@ const centred = (p) => {
   return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
 }
 sensorColours.forEach(({ color, triangles }, i) => parts.push(centred(stlPart(`home-sensor-body-${i + 1}`, color, triangles, onWall))))
+// Its light, on top of the bump on its flat side: on while it senses metal.
+parts.push(centred(stlPart("home-sensor-light", [1, 0.12, 0.1], ball(2).map((t) => t.map(([x, y, z]) => [x - 2.6, y + 17.15, z])), onWall)))
 // A pan head wood screw in the middle of each slot, from the sensor into the panel.
 ;[5.8, -5.8].forEach((z, i) => {
   const at = [-10.8, HOME_SENSOR.slots, z]
