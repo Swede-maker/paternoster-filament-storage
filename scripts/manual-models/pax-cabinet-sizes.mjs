@@ -14,6 +14,8 @@ import { mkdirSync, renameSync } from "node:fs"
 import path from "node:path"
 import { drillingParts } from "./drilling.mjs"
 import { bounds, readGlb, writeGlb } from "./glb.mjs"
+import { collar, turned } from "./shapes.mjs"
+import { stlPart } from "./stl.mjs"
 
 const [input, tool, alignmentTool, motorUnit, chain, electrics, idleUnit, outDir] = process.argv.slice(2)
 if (!outDir) {
@@ -160,10 +162,27 @@ function motorUnits(wide, tall) {
 
 /** The piece of chain against the left side panel, where the assembly steps show it. */
 /** One section of chain, 10 links, for each shelf; in a row, as many as fit in the tallest of these cabinets. */
-const SECTION = /^(chain-|shelf-arm-|arm-insert-)/
+const SECTION = /^(chain-|shelf-arm-|arm-insert-|hanger-)/
+/**
+ * Where the shelf hangs between two arms, in the first section: the insert in the upper arm, on the side
+ * towards the panel. An M5 x 25 mm hex socket screw comes in from the middle of the cabinet, through the
+ * bushing that the shelf's bearing later sits behind, into it. Millimetres.
+ */
+const HANGER = { y: 408.4, z: 445.2, arms: -308.5 }
+function hangerParts(shift) {
+  const at = [HANGER.arms / 1000 - shift, HANGER.y / 1000, HANGER.z / 1000]
+  // Millimetres from there, + x into the cabinet.
+  const part = (name, color, triangles) => ({ ...stlPart(name, color, triangles, (p) => p.map((v) => v / 1000)), origin: at })
+  return [
+    part("hanger-bushing", [0.86, 0.86, 0.88], collar(0, 8, 2.6, 4.5, 32)),
+    part("hanger-screw", [0.12, 0.12, 0.13], [...turned([[-17, 0], [-17, 2.5], [8, 2.5], [8, 0]], 16), ...turned([[8, 0], [8, 4.25], [12.6, 4.25], [13, 3.85], [13, 0]], 32)]),
+    part("hanger-screw-socket", [0.03, 0.03, 0.03], collar(12.95, 13.02, 0, 2.3, 6)),
+  ]
+}
 const SECTION_LENGTH = 0.34565
 function chainPiece(wide, tall) {
   const piece = readGlb(chain).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
+  piece.push(...hangerParts(wide ? WIDER / 2 : 0))
   const sections = tall ? 11 : 9
   const more = []
   for (let k = 2; k <= sections; k++) {

@@ -4,7 +4,7 @@
  * idle sprocket that goes in the bottom of the loop. The model has the right side's parts as `right-<name>`.
  */
 import type { Bend, Direction, ManualStep, MotionKey, StepMotion } from "./assembly-manuals"
-import { chainOnSprockets, IDLE_STILL, IDLE_TURNING, idleOnSprocket, LOOP_PARTS, TOP } from "./chain-loop"
+import { chainOnSprockets, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, idleOnSprocket, LOOP_PARTS, TOP } from "./chain-loop"
 
 type Track = StepMotion["tracks"][number]
 
@@ -87,6 +87,31 @@ function fasten(side: Side): StepMotion {
     ],
     reveals: [],
   }
+}
+
+const ARMS_SECONDS = 10
+const ARMS_VIEW: Direction = [1, 0.2, 0.7]
+/** One of the shelves' joints, close enough to see its screw; there are at least four shelves. */
+const ARMS_FOCUS = ["section-3-hanger-screw", "section-3-shelf-arm-upper"]
+/** The bushing onto each joint, then the screw a few turns in after it, on one side. */
+const armScrews = (side: Side, start: number): Track[] => {
+  const [bushing, ...screw] = HANGER_SCREW
+  const all = (name: string) => onSide(side, HANGER_PARTS.filter((part) => part.endsWith(name)))
+  return [
+    {
+      parts: all(bushing),
+      keys: [{ at: start, offset: inward(side, [0.05, 0, 0]) }, { at: start + 1.1, offset: [0, 0, 0] }, { at: ARMS_SECONDS, offset: [0, 0, 0] }],
+    },
+    {
+      parts: screw.flatMap(all),
+      keys: [
+        { at: start + 1.2, offset: inward(side, [0.06, 0, 0]), spin: 0 },
+        { at: start + 2, offset: inward(side, [0.008, 0, 0]), spin: 0 },
+        { at: start + 3, offset: [0, 0, 0], spin: 4 },
+        { at: ARMS_SECONDS, offset: [0, 0, 0], spin: 4 },
+      ],
+    },
+  ]
 }
 
 /**
@@ -193,5 +218,38 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
   const left = [...IDLE, ...SCREWS, ...TOOL]
   const everything = [...earlier, ...loops, ...left, ...onSide("right", left)]
   const leftHung = (shelves: number) => [...chainOnSprockets(shelves), ...idleOnSprocket(shelves)]
-  return [...sideSteps("left", away, everything, () => []), ...sideSteps("right", away, everything, leftHung)]
+  const bothHung = (shelves: number) => [...leftHung(shelves), ...sideBends("right", leftHung)(shelves)]
+  return [
+    ...sideSteps("left", away, everything, () => []),
+    ...sideSteps("right", away, everything, leftHung),
+    {
+      title: "Screw the shelf arms together loosely",
+      adds: [...HANGER_PARTS, ...onSide("right", HANGER_PARTS)],
+      hides: away,
+      bend: { ...PLACED, groups: bothHung },
+      motion: {
+        seconds: ARMS_SECONDS,
+        views: [
+          { at: 0, glide: 0, camera: inward("left", ARMS_VIEW), focus: ARMS_FOCUS, span: 0.12 },
+          { at: 4.2, glide: 1.2, camera: inward("right", ARMS_VIEW), focus: onSide("right", ARMS_FOCUS), span: 0.12 },
+        ],
+        tracks: [...armScrews("left", 0.5), ...armScrews("right", 5.6)],
+        reveals: [],
+      },
+      camera: inward("left", ARMS_VIEW),
+      focus: ARMS_FOCUS,
+      parts: (shelves) => [
+        { name: "Hex socket screw, M5 x 25 mm, DIN 912", quantity: shelves * 2, note: "one for each shelf on each chain" },
+        { name: "Bushing in front of the 625 bearing", quantity: shelves * 2, note: "the ones the shelves are hung with later" },
+      ],
+      warning: "The power is on. Keep your hands away from the chains and the sprockets when you use Servo Micro-Jog.",
+      instructions: (shelves) => [
+        "Where the upper arm of one section meets the lower arm of the next, the ends of the two arms lie over each other. That is where a shelf hangs later.",
+        "Put a bushing on an M5 x 25 mm hex socket screw: the bushing that goes in front of the 625 bearing when the shelves are hung. It can sit on the screw already now.",
+        "Hold the two arm ends together with their holes in line. Push the screw through both from the inside of the cabinet, and screw it a few turns into the heat insert in the upper arm.",
+        "Leave it loose. It only holds the arms together until the shelves are hung.",
+        `Do this at every pair of arms on both chains: ${shelves} on each side.`,
+      ],
+    },
+  ]
 }
