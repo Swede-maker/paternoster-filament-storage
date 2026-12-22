@@ -170,7 +170,8 @@ export function turnPerLink(shelves: number) {
   const { pins } = chainLoop(shelves)
   const top = pins.slice(0, -1).reduce((best, pin, i) => (pin.y > pins[best].y ? i : best), 0)
   const d = angleOf(pins[top + 1], TOP) - angleOf(pins[top], TOP)
-  return Math.sign(Math.atan2(Math.sin(d), Math.cos(d))) * TOOTH
+  // angleOf goes from z towards y; a turn round x goes from y towards z.
+  return -Math.sign(Math.atan2(Math.sin(d), Math.cos(d))) * TOOTH
 }
 
 /** How many links the chain must move for the foil, on link 4 of the first section, to be right under the home sensor above the sprocket. */
