@@ -670,27 +670,35 @@ export const ELECTRICS_TOOLS = ["Hex keys, 2, 2.5 and 3 mm", "Soldering iron wit
 const MAINS_WARNING =
   "230 V can kill. Keep the box unplugged while you work on it. Let a qualified electrician do or check the mains wiring, and earth every power supply."
 
-/** The left top sprocket, its hub and the bolt in the middle turn round the shaft, which runs along x. */
-const SPROCKET_CENTRE = ["top-wheel", "top-hub", "hub-bolt", "hub-bolt-socket", "hub-bolt-washer"]
+/** A top sprocket, its hub, its Axle-Cover and the bolt in the middle turn round the shaft, which runs along x. The right ones are named right-. */
+const SPROCKET_CENTRE = ["top-wheel", "top-hub", "axle-cover", "axle-glue", "hub-bolt", "hub-bolt-socket", "hub-bolt-washer"]
 /** The five hub screws, 17.93 mm from the shaft; the first is straight down. In the model's axes: y up, z to the front. */
 const SPROCKET_SCREWS = [1, 2, 3, 4, 5].map((n) => {
   const a = -Math.PI / 2 + ((n - 1) / 5) * 2 * Math.PI
   const suffix = n === 1 ? "" : `-${n}`
   return { parts: [`hub-screw${suffix}`, `hub-screw-cross${suffix}`], y: 0.01793 * Math.sin(a), z: -0.01793 * Math.cos(a) }
 })
-/** Four taps on the up arrow. Each turns the sprocket a little, the front up and the top backwards: a negative turn round x. Drawn larger than it is, about 2.3 degrees, so it can be seen. */
-const TAPS = [1.5, 3.2, 4.9, 6.6]
+type Sprocket = "left" | "right"
+const onSide = (side: Sprocket, names: string[]) => (side === "left" ? names : names.map((name) => `right-${name}`))
+/** Seen from inside the cabinet, from the other side. */
+const sprocketView = (side: Sprocket, at: number, glide: number): StepMotion["views"][number] => ({
+  at,
+  glide,
+  camera: [side === "left" ? 1 : -1, 0.3, 0.7],
+  focus: onSide(side, ["top-wheel"]),
+  span: 0.3,
+})
+/** Taps on the up arrow. Each turns the sprockets a little, the front up and the top backwards: a negative turn round x. Drawn larger than it is, about 2.3 degrees, so it can be seen. */
 const TAP_TURN = -0.03
 const TAP_SECONDS = 0.7
-function sprocketTaps(): StepMotion {
-  const seconds = 9.8
+function sprocketTaps(sides: Sprocket[], taps: number[], views: StepMotion["views"], seconds: number): StepMotion {
   // The turn so far at a time, eased in each tap. Spin is mixed straight between keys, so there are many of them.
   const turnAt = (time: number) =>
-    TAPS.reduce((sum, start) => {
+    taps.reduce((sum, start) => {
       const t = Math.min(1, Math.max(0, (time - start) / TAP_SECONDS))
       return sum + TAP_TURN * t * t * (3 - 2 * t)
     }, 0)
-  const times = [0, ...TAPS.flatMap((start) => Array.from({ length: 11 }, (_, i) => start + (i / 10) * TAP_SECONDS)), seconds]
+  const times = [0, ...taps.flatMap((start) => Array.from({ length: 11 }, (_, i) => start + (i / 10) * TAP_SECONDS)), seconds]
   const keysFor = (y: number, z: number): MotionKey[] =>
     times.map((at) => {
       const a = turnAt(at) * 2 * Math.PI
@@ -698,11 +706,11 @@ function sprocketTaps(): StepMotion {
     })
   return {
     seconds,
-    views: [{ at: 0, glide: 0, camera: [1, 0.3, 0.7], focus: ["top-wheel"], span: 0.3 }],
-    tracks: [
-      { parts: SPROCKET_CENTRE, keys: keysFor(0, 0) },
-      ...SPROCKET_SCREWS.map(({ parts, y, z }) => ({ parts, keys: keysFor(y, z) })),
-    ],
+    views,
+    tracks: sides.flatMap((side) => [
+      { parts: onSide(side, SPROCKET_CENTRE), keys: keysFor(0, 0) },
+      ...SPROCKET_SCREWS.map(({ parts, y, z }) => ({ parts: onSide(side, parts), keys: keysFor(y, z) })),
+    ]),
     reveals: [],
   }
 }
@@ -1259,7 +1267,7 @@ export function electricsSteps(earlier: string[], cabinet: string[]): ManualStep
       title: "Test motor A: jog the left sprocket",
       // Back at the cabinet: the chains and the box are out of the picture, and so is the right side, to see the left sprocket from inside.
       hides: [...earlier.filter((name) => !cabinet.includes(name)), ...BOX, ...insideView(cabinet)],
-      motion: sprocketTaps(),
+      motion: sprocketTaps(["left"], [1.5, 3.2, 4.9, 6.6], [sprocketView("left", 0, 0)], 9.8),
       camera: [1, 0.3, 0.7],
       focus: ["top-wheel"],
       labels: [{ part: "top-wheel", text: "Motor A · left sprocket", above: true }],
@@ -1282,6 +1290,38 @@ export function electricsSteps(earlier: string[], cabinet: string[]): ManualStep
         { after: 4, src: "/manual/app/7-micro-jog.webp", alt: "Servo Micro-Jog: 500 pulses, MOTOR A and the up arrow", width: 430, height: 630 },
       ],
       warning: "The motor gets full power when you click an arrow. Keep your hands, tools and cables away from the sprockets, and only change DIP switches with the power off.",
+    },
+    {
+      title: "Test both motors together",
+      // Both sprockets, each seen from inside: the side panels are drawn see-through.
+      hides: [...earlier.filter((name) => !cabinet.includes(name)), ...BOX],
+      glass: ["SideL", "SideR"],
+      motion: sprocketTaps(
+        ["left", "right"],
+        [1.5, 3.1, 6.4, 8],
+        [sprocketView("left", 0, 0), sprocketView("right", 5.6, 1.6)],
+        11,
+      ),
+      camera: [1, 0.3, 0.7],
+      focus: ["top-wheel"],
+      labels: [
+        { part: "top-wheel", text: "Motor A · left", above: true },
+        { part: "right-top-wheel", text: "Motor B · right", above: true },
+      ],
+      info: "Motor A turns the right way since the step before. Now both run together, and motor B must turn the same way as motor A.",
+      instructions: [
+        "In Servo Micro-Jog, keep 500 pulses and click BOTH (A + B).",
+        "Click the up arrow, once at a time. Both sprockets move a little each time.",
+        "Check that both turn the same way: the front of each sprocket goes up, and the top goes backwards, towards the back of the cabinet. Look at one sprocket and then the other.",
+        "If motor B turns the other way: open Settings, then Storage units, and click the switch Mirror motor B direction to flip it. It is on from the start, as the two motors face each other, so it is usually turned off here. Go back to Home and test again.",
+        "If motor B does not move at all, check drive B and its cables the same way as for motor A in the step before.",
+        "When both turn the same way, click Deselect.",
+      ],
+      pictures: [
+        { after: 1, src: "/manual/app/8-micro-jog-both.webp", alt: "Servo Micro-Jog: 500 pulses, BOTH and the up arrow", width: 430, height: 630 },
+        { after: 4, src: "/manual/app/9-mirror-motor-b.webp", alt: "Settings, Storage units: the switch Mirror motor B direction", width: 880, height: 190 },
+      ],
+      warning: "Both motors get full power when you click an arrow. Keep your hands, tools and cables away from both sprockets.",
     },
   ]
 }
