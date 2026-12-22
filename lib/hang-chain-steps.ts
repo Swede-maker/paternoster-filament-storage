@@ -4,7 +4,8 @@
  * idle sprocket that goes in the bottom of the loop. The model has the right side's parts as `right-<name>`.
  */
 import type { Bend, Direction, ManualStep, MotionKey, StepMotion } from "./assembly-manuals"
-import { chainOnSprockets, FOIL, foilUnderSensor, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, idleOnSprocket, LOOP_PARTS, TOP } from "./chain-loop"
+import { chainOnSprockets, FOIL, foilUnderSensor, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, idleOnSprocket, LOOP_PARTS, TOP, turnPerLink } from "./chain-loop"
+import { sprocketTracks } from "./electrics-steps"
 
 type Track = StepMotion["tracks"][number]
 
@@ -18,8 +19,22 @@ const PLACED = { from: -2, to: -1, rise: RISE }
 /** Both chains, with their idle sprockets, jogged so that the foil is `links` links past the home sensor. */
 const jogged = (links: number) => (shelves: number) => {
   const forward = (foilUnderSensor(shelves) + links + shelves * 10) % (shelves * 10)
-  const moved = (side: Side) => sideBends(side, (n) => [...chainOnSprockets(n, forward), ...idleOnSprocket(n)])(shelves)
+  // The idle sprockets turn with it, a tooth for each link.
+  const idle = (n: number) => idleOnSprocket(n).map((g) => (g.parts === IDLE_TURNING ? { ...g, turn: g.turn + forward * turnPerLink(n) } : g))
+  const moved = (side: Side) => sideBends(side, (n) => [...chainOnSprockets(n, forward), ...idle(n)])(shelves)
   return [...moved("left"), ...moved("right")]
+}
+
+/** When the chains are jogged two links on between these times, the top sprockets turn two teeth with them, ending where they are drawn. */
+const JOG = { from: 1.6, to: 4.4, links: 2 }
+const topSprocketsJogged = (shelves: number) => {
+  const turns = (JOG.links * turnPerLink(shelves)) / (2 * Math.PI)
+  const times = [0, ...Array.from({ length: 21 }, (_, i) => JOG.from + (i / 20) * (JOG.to - JOG.from)), 7]
+  const eased = (time: number) => {
+    const t = Math.min(1, Math.max(0, (time - JOG.from) / (JOG.to - JOG.from)))
+    return turns * (t * t * (3 - 2 * t) - 1)
+  }
+  return sprocketTracks(["left", "right"], eased, times)
 }
 
 type Side = "left" | "right"
@@ -350,19 +365,19 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       // Both chains jogged on together, two links, until the foil is under the sensor.
       bend: {
         ...PLACED,
-        from: 1.6,
-        to: 4.4,
+        from: JOG.from,
+        to: JOG.to,
         groups: jogged(0),
-        before: jogged(-2),
+        before: jogged(-JOG.links),
       },
-      motion: {
+      motion: (shelves) => ({
         seconds: 7,
         views: [
           { at: 0, glide: 0, camera: [-0.4, 0.15, 1], focus: ["right-home-sensor-body-1"], span: 0.05 },
         ],
-        tracks: [],
+        tracks: topSprocketsJogged(shelves),
         reveals: [{ part: "right-home-sensor-light", from: 4.3 }],
-      },
+      }),
       camera: [-0.4, 0.15, 1],
       focus: ["right-home-sensor-body-1"],
       labels: [{ part: "right-home-sensor-body-1", text: "Light comes on at the foil", above: true }],

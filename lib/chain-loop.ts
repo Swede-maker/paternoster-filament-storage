@@ -165,6 +165,14 @@ export function chainOnSprockets(shelves: number, forward = 0): LoopBend[] {
   return bends
 }
 
+/** How far the sprockets turn, in radians round x, when the chain moves one link on: one tooth, the way the chain runs. */
+export function turnPerLink(shelves: number) {
+  const { pins } = chainLoop(shelves)
+  const top = pins.slice(0, -1).reduce((best, pin, i) => (pin.y > pins[best].y ? i : best), 0)
+  const d = angleOf(pins[top + 1], TOP) - angleOf(pins[top], TOP)
+  return Math.sign(Math.atan2(Math.sin(d), Math.cos(d))) * TOOTH
+}
+
 /** How many links the chain must move for the foil, on link 4 of the first section, to be right under the home sensor above the sprocket. */
 export function foilUnderSensor(shelves: number) {
   const { pins } = chainLoop(shelves)

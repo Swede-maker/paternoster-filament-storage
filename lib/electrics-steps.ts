@@ -699,20 +699,20 @@ function sprocketTaps(sides: Sprocket[], taps: number[], views: StepMotion["view
       return sum + TAP_TURN * t * t * (3 - 2 * t)
     }, 0)
   const times = [0, ...taps.flatMap((start) => Array.from({ length: 11 }, (_, i) => start + (i / 10) * TAP_SECONDS)), seconds]
+  return { seconds, views, tracks: sprocketTracks(sides, turnAt, times), reveals: [] }
+}
+
+/** The top sprockets, their hubs and hub screws, turned round the shaft by `turnAt(time)` turns at each of `times`. */
+export function sprocketTracks(sides: Sprocket[], turnAt: (time: number) => number, times: number[]): StepMotion["tracks"] {
   const keysFor = (y: number, z: number): MotionKey[] =>
     times.map((at) => {
       const a = turnAt(at) * 2 * Math.PI
       return { at, offset: [0, y * Math.cos(a) - z * Math.sin(a) - y, y * Math.sin(a) + z * Math.cos(a) - z], spin: turnAt(at) }
     })
-  return {
-    seconds,
-    views,
-    tracks: sides.flatMap((side) => [
-      { parts: onSide(side, SPROCKET_CENTRE), keys: keysFor(0, 0) },
-      ...SPROCKET_SCREWS.map(({ parts, y, z }) => ({ parts: onSide(side, parts), keys: keysFor(y, z) })),
-    ]),
-    reveals: [],
-  }
+  return sides.flatMap((side) => [
+    { parts: onSide(side, SPROCKET_CENTRE), keys: keysFor(0, 0) },
+    ...SPROCKET_SCREWS.map(({ parts, y, z }) => ({ parts: onSide(side, parts), keys: keysFor(y, z) })),
+  ])
 }
 
 export function electricsSteps(earlier: string[], cabinet: string[]): ManualStep[] {
