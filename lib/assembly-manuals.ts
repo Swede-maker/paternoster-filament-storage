@@ -79,8 +79,9 @@ export type ManualStep = {
   motion?: StepMotion | ((shelves: number) => StepMotion)
   /** Groups of parts turned round the x axis into new places, such as a chain laid in a ring, between two moments of the motion. */
   /** `before`: groups the parts start in instead of their home, such as a chain one link back. */
+  /** `frames`: poses the parts go through one after the other, at an even speed, such as a chain going round; every part in every frame. */
   /** `rise`: a part that stands higher in the taller cabinet; the groups, worked out for the 201 cm one at height `y`, rise with it. */
-  bend?: { from: number; to: number; groups: (shelves: number) => Bend[]; before?: (shelves: number) => Bend[]; rise?: { part: string; y: number } }
+  bend?: { from: number; to: number; groups: (shelves: number) => Bend[]; before?: (shelves: number) => Bend[]; frames?: (shelves: number) => Bend[][]; rise?: { part: string; y: number } }
   /** Where to look from. The view stays as the user left it without it. */
   camera?: Direction
   /** Goes with `camera`: the parts to look at. The whole model without it. */

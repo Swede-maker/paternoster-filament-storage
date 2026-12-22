@@ -17,8 +17,10 @@ const RISE = { part: "top-wheel", y: TOP.y }
 const PLACED = { from: -2, to: -1, rise: RISE }
 
 /** Both chains, with their idle sprockets, jogged so that the foil is `links` links past the home sensor. */
-const jogged = (links: number) => (shelves: number) => {
-  const forward = (foilUnderSensor(shelves) + links + shelves * 10) % (shelves * 10)
+const jogged = (links: number) => (shelves: number) => chainsAt((foilUnderSensor(shelves) + links + shelves * 10) % (shelves * 10))(shelves)
+
+/** Both chains moved `forward` links on from where they were hung, the idle sprockets turned with them. */
+const chainsAt = (forward: number) => (shelves: number) => {
   // The idle sprockets turn with it, a tooth for each link.
   const idle = (n: number) => idleOnSprocket(n).map((g) => (g.parts === IDLE_TURNING ? { ...g, turn: g.turn + forward * turnPerLink(n) } : g))
   const moved = (side: Side) => sideBends(side, (n) => [...chainOnSprockets(n, forward), ...idle(n)])(shelves)
@@ -30,6 +32,25 @@ const jogged = (links: number) => (shelves: number) => {
 const GUIDES = ["front", "back"].flatMap((run) => ["lower", "middle", "middle-2", "upper"].map((level) => `guide-${run}-${level}`))
 const GUIDE_SCREWS = (guide: string) => [`${guide}-screws`, `${guide}-sockets`]
 const GUIDE_SECONDS = 9
+
+/** Calibration: the carousel goes round until the home sensor sees the foil, then a whole turn more, counting. */
+const CALIBRATION = { from: 1.5, to: 17.5 }
+const calibration = (shelves: number) => {
+  const links = shelves * 10
+  const home = foilUnderSensor(shelves)
+  const total = home + links
+  const { to } = CALIBRATION
+  const timeAt = (link: number) => CALIBRATION.from + (link / total) * (to - CALIBRATION.from)
+  return { home, total, to, timeAt, seconds: to + 2 }
+}
+/** The top sprockets during calibration, a tooth for each link, ending where they are drawn. */
+const topSprocketsCalibrating = (shelves: number) => {
+  const { total, to, seconds } = calibration(shelves)
+  const turns = (total * turnPerLink(shelves)) / (2 * Math.PI)
+  const times = [0, ...Array.from({ length: 201 }, (_, i) => CALIBRATION.from + (i / 200) * (to - CALIBRATION.from)), seconds]
+  const turned = (time: number) => turns * (Math.min(1, Math.max(0, (time - CALIBRATION.from) / (to - CALIBRATION.from))) - 1)
+  return sprocketTracks(["left", "right"], turned, times)
+}
 
 /** When the chains are jogged two links on between these times, the top sprockets turn two teeth with them, ending where they are drawn. */
 const JOG = { from: 1.6, to: 4.4, links: 2 }
@@ -367,7 +388,8 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
     },
     {
       title: "Check that the home sensor sees the foil",
-      adds: ["right-home-sensor-light"],
+      // Lit only in this step and while the carousel is calibrated.
+      shows: ["right-home-sensor-light"],
       hides: away,
       // Both chains jogged on together, two links, until the foil is under the sensor.
       bend: {
@@ -443,6 +465,45 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Line the pieces up so that the rib runs straight from one guide to the next, with no edge where the chain could catch.",
         "Screw them on with a 4 x 20 mm wood screw with a flat underside in every hole. Not the 25 mm screws of the motor mounts: the guide is only 6 mm thick at the holes, so a 25 mm screw would go 19 mm into the 18 mm panel and come out on the outside. A 20 mm one goes 14 mm in.",
         "Do the same on the right side panel, mirrored.",
+      ],
+    },
+    {
+      title: "Calibrate the carousel",
+      hides: away,
+      shows: ["right-home-sensor-light"],
+      // Round from where the chains hang until the foil is under the sensor, then a whole turn more.
+      bend: {
+        ...PLACED,
+        from: CALIBRATION.from,
+        to: CALIBRATION.to,
+        groups: (shelves) => chainsAt(calibration(shelves).total)(shelves),
+        frames: (shelves) => Array.from({ length: calibration(shelves).total + 1 }, (_, f) => chainsAt(f)(shelves)),
+      },
+      motion: (shelves) => {
+        const { home, total, timeAt, seconds } = calibration(shelves)
+        return {
+          seconds,
+          // From inside, at the right chain with the home sensor.
+          views: [{ at: 0, glide: 0, camera: [-1, 0.15, 0.5], focus: ["right-top-wheel", "right-idle-sprocket"], span: 0.75 }],
+          tracks: topSprocketsCalibrating(shelves),
+          // The sensor's light: on while the foil passes it, the first time and at the end.
+          reveals: [
+            { part: "right-home-sensor-light", from: timeAt(home - 0.4), to: timeAt(home + 0.4) },
+            { part: "right-home-sensor-light", from: timeAt(total - 0.4) },
+          ],
+        }
+      },
+      camera: [-1, 0.15, 0.5],
+      focus: ["right-top-wheel", "right-idle-sprocket"],
+      labels: [{ part: "right-home-sensor-body-1", text: "Home sensor", above: true }],
+      info: "Skip this step if the carousel has the shelf sensor instead: it counts the shelves and needs no calibration.",
+      warning: "The carousel turns on its own now, perhaps twice round. Keep your hands and everything else away from it, and be ready to stop it.",
+      instructions: [
+        "In the app, go to Settings, Storage units, and click Calibrate.",
+        "The carousel turns until the home sensor sees the foil: that is its home.",
+        "Then it goes a whole turn more and counts the motor's pulses for one turn.",
+        "So it is normal that it goes round almost twice before it stops.",
+        "Wait until it has stopped and the app says the calibration is done.",
       ],
     },
   ]
