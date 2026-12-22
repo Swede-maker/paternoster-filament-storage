@@ -26,7 +26,8 @@ const jogged = (links: number) => (shelves: number) => {
 }
 
 /** The chain guides on each side panel, three on top of each other in each run, and their screws. */
-const GUIDES = ["front", "back"].flatMap((run) => ["lower", "middle", "upper"].map((level) => `guide-${run}-${level}`))
+/** The taller cabinet has a second middle guide in each run; the lower one has none of those parts. */
+const GUIDES = ["front", "back"].flatMap((run) => ["lower", "middle", "middle-2", "upper"].map((level) => `guide-${run}-${level}`))
 const GUIDE_SCREWS = (guide: string) => [`${guide}-screws`, `${guide}-sockets`]
 const GUIDE_SECONDS = 9
 
@@ -431,12 +432,12 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       camera: [1, 0.15, 0.35],
       focus: GUIDES,
       parts: [
-        { name: "Chain guide, 3D printed", quantity: 12, note: "an upper, a middle and a lower one for each run of the chain, six on each side" },
+        { name: "Chain guide, 3D printed", quantity: 12, note: "an upper, a middle and a lower one for each run of the chain; 16 in the 236 cm cabinet, with two middle ones" },
         { name: "Double-sided tape", quantity: 1, note: "small pieces" },
-        { name: "Torx wood screw with a flat underside, 4 x 20 mm", quantity: 68, note: "one in every hole: 17 for each run of the chain" },
+        { name: "Torx wood screw with a flat underside, 4 x 20 mm", quantity: 68, note: "one in every hole: 17 for each run of the chain; 88 in the 236 cm cabinet" },
       ],
       instructions: [
-        "The guides go on the side panels, inside each run of the chain: three on top of each other behind the front run, and three in front of the back run. The curved ends point in towards the sprockets, and the rib faces the chain.",
+        "The guides go on the side panels, inside each run of the chain: three on top of each other behind the front run, and three in front of the back run. In the 236 cm cabinet there are four: two middle guides between the lower and the upper one. The curved ends point in towards the sprockets, and the rib faces the chain.",
         "Put a few small pieces of double-sided tape on the back of each guide.",
         "Press each guide against the panel, pushed a little against the chain: the chain must slide on the rib, pressed slightly against it.",
         "Line the pieces up so that the rib runs straight from one guide to the next, with no edge where the chain could catch.",
