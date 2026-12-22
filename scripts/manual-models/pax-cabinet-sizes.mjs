@@ -171,11 +171,22 @@ function chainPiece(wide, tall) {
       more.push({ name: `section-${k}-${name}`, copyOf: name, origin: [origin[0], origin[1] + (k - 1) * SECTION_LENGTH, origin[2]] })
     }
   }
-  return [...piece, ...more]
+  // The right chain, the left one mirrored, for when it is hung on its sprocket.
+  const right = [...piece.filter((part) => SECTION.test(part.name)), ...more].map(({ name, copyOf, origin: [x, y, z] }) => ({
+    name: `right-${name}`,
+    copyOf: copyOf ?? name,
+    origin: [-x, y, z],
+    mirror: true,
+  }))
+  return [...piece, ...more, ...right]
 }
 
-/** The idle sprocket and its mount, against the left side panel. The manual moves them up and down. */
-const idleParts = (wide) => readGlb(idleUnit).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
+/** The idle sprockets and their mounts, against the side panels: the right one mirrored. The manual moves them up and down. */
+function idleParts(wide) {
+  const left = readGlb(idleUnit).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
+  const right = left.map(({ name, origin: [x, y, z] }) => ({ name: `right-${name}`, copyOf: name, origin: [-x, y, z], mirror: true }))
+  return [...left, ...right]
+}
 
 /** Gives a side panel its real thickness by moving its inner surface. */
 function thickened(part) {
