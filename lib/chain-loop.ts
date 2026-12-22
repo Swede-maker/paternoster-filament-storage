@@ -97,6 +97,8 @@ export function chainLoop(shelves: number): Loop {
   return { pins: s.map(at), drop }
 }
 
+/** Aluminium foil for the home sensor, on the outer plate of link 4 towards the panel; glued on after the chain is hung. */
+export const FOIL = "chain-foil"
 /** The chain parts round one pin, by the link they move with. */
 const LINK_PARTS: Record<number, string[]> = Object.fromEntries(
   Array.from({ length: 10 }, (_, i) => {
@@ -107,7 +109,7 @@ const LINK_PARTS: Record<number, string[]> = Object.fromEntries(
       [
         `chain-plate-${link}-wall`,
         `chain-plate-${link}-shelf`,
-        ...(link === 4 ? ["chain-arm-plate"] : []),
+        ...(link === 4 ? ["chain-arm-plate", FOIL] : []),
         ...pins.flatMap((pin) => [`chain-bushing-${pin}`, `chain-insert-${pin}`, `chain-screw-${pin}`, `chain-screw-${pin}-cross`]),
         ...(link === 4 || link === 5 ? [`chain-long-screw-${link}`, `chain-long-screw-${link}-cross`] : []),
       ],
@@ -181,7 +183,7 @@ export function idleOnSprocket(shelves: number): LoopBend[] {
 
 /** Every part of the chain as it is hung, in as many sections as the tallest cabinet takes. */
 export const LOOP_PARTS = Array.from({ length: 11 }, (_, i) =>
-  [...Object.values(LINK_PARTS).flat(), ...UPPER_ARM, ...LOWER_ARM].filter((name) => !HANGER_SCREW.includes(name)).map((name) => inSection(i + 1, name)),
+  [...Object.values(LINK_PARTS).flat(), ...UPPER_ARM, ...LOWER_ARM].filter((name) => !HANGER_SCREW.includes(name) && name !== FOIL).map((name) => inSection(i + 1, name)),
 ).flat()
 /** The screws and bushings that join the arms, in every section. */
 export const HANGER_PARTS = Array.from({ length: 11 }, (_, i) => HANGER_SCREW.map((name) => inSection(i + 1, name))).flat()
