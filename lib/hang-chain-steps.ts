@@ -15,6 +15,13 @@ const RISE = { part: "top-wheel", y: TOP.y }
 /** The parts are put in their places before anything is drawn. */
 const PLACED = { from: -2, to: -1, rise: RISE }
 
+/** Both chains, with their idle sprockets, jogged so that the foil is `links` links past the home sensor. */
+const jogged = (links: number) => (shelves: number) => {
+  const forward = (foilUnderSensor(shelves) + links + shelves * 10) % (shelves * 10)
+  const moved = (side: Side) => sideBends(side, (n) => [...chainOnSprockets(n, forward), ...idleOnSprocket(n)])(shelves)
+  return [...moved("left"), ...moved("right")]
+}
+
 type Side = "left" | "right"
 const onSide = (side: Side, names: string[]) => (side === "left" ? names : names.map((name) => `right-${name}`))
 /** Out from the side panel, into the cabinet. */
@@ -340,26 +347,25 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       title: "Check that the home sensor sees the foil",
       adds: ["right-home-sensor-light"],
       hides: away,
-      // The chains moved on, both together, until the foil is under the sensor.
+      // Both chains jogged on together, two links, until the foil is under the sensor.
       bend: {
         ...PLACED,
-        groups: (shelves) => {
-          const moved = (side: Side) => sideBends(side, (n) => [...chainOnSprockets(n, foilUnderSensor(n)), ...idleOnSprocket(n)])(shelves)
-          return [...moved("left"), ...moved("right")]
-        },
+        from: 1.6,
+        to: 4.4,
+        groups: jogged(0),
+        before: jogged(-2),
       },
       motion: {
-        seconds: 6,
+        seconds: 7,
         views: [
-          { at: 0, glide: 0, camera: [-1, 0.3, 0.6], focus: ["right-top-wheel"], span: 0.2 },
-          { at: 1, glide: 2, camera: [-0.4, 0.15, 1], focus: ["right-home-sensor-body-1", "right-chain-foil"], span: 0.05 },
+          { at: 0, glide: 0, camera: [-0.4, 0.15, 1], focus: ["right-home-sensor-body-1"], span: 0.05 },
         ],
         tracks: [],
-        reveals: [{ part: "right-home-sensor-light", from: 3.4 }],
+        reveals: [{ part: "right-home-sensor-light", from: 4.3 }],
       },
       camera: [-0.4, 0.15, 1],
-      focus: ["right-home-sensor-body-1", "right-chain-foil"],
-      labels: [{ part: "right-home-sensor-body-1", text: "Light on: the foil is seen", above: true }],
+      focus: ["right-home-sensor-body-1"],
+      labels: [{ part: "right-home-sensor-body-1", text: "Light comes on at the foil", above: true }],
       warning: "The motors get full power when you click an arrow. Keep your hands away from the chains, the sprockets and the sensor.",
       instructions: [
         "In Servo Micro-Jog, click BOTH (A + B), so that the two chains stay in phase.",

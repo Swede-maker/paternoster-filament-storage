@@ -5,7 +5,7 @@ import * as THREE from "three"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { Box, Eye, EyeOff, Loader2, Play, Rotate3d } from "lucide-react"
-import type { AssemblyManual, Direction, ManualStep, StepMotion } from "@/lib/assembly-manuals"
+import type { AssemblyManual, Bend, Direction, ManualStep, StepMotion } from "@/lib/assembly-manuals"
 import { cn } from "@/lib/utils"
 import { aimAt, poseAt, type Aim } from "./manual-motion"
 
@@ -22,6 +22,9 @@ type Part = {
   /** Where the step being shown has it, and turned how: its home, unless the step bends it somewhere else. */
   place: THREE.Vector3
   turn: THREE.Quaternion
+  /** Where a bend moves it from: its home, unless the step says it starts bent somewhere else. */
+  start: THREE.Vector3
+  startTurn: THREE.Quaternion
 }
 
 type Scene = {
@@ -216,7 +219,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       new THREE.LineBasicMaterial({ color: "#39424e", transparent: true }),
     )
     mesh.add(lines)
-    parts.set(String(mesh.userData.part ?? mesh.name), { mesh, lines, color: mesh.material.color.clone(), home: mesh.position.clone(), place: mesh.position.clone(), turn: new THREE.Quaternion() })
+    parts.set(String(mesh.userData.part ?? mesh.name), { mesh, lines, color: mesh.material.color.clone(), home: mesh.position.clone(), place: mesh.position.clone(), turn: new THREE.Quaternion(), start: mesh.position.clone(), startTurn: new THREE.Quaternion() })
   }
   const box = new THREE.Box3().setFromObject(model)
   const sphere = box.getBoundingSphere(new THREE.Sphere())
@@ -304,7 +307,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
   }
 
   const run = (step: number, motion: StepMotion, start: number, resumed: boolean, bend?: ManualStep["bend"]) => {
-    const bent = [...parts.values()].filter((part) => !part.place.equals(part.home) || part.turn.w !== 1)
+    const bent = [...parts.values()].filter((part) => !part.place.equals(part.start) || !part.turn.equals(part.startTurn))
     playing = { step, start }
     if (!resumed) steered = false
     const moving = new Set(motion.tracks.flatMap((track) => track.parts))
@@ -324,8 +327,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       if (!done && bend) {
         const t = THREE.MathUtils.smoothstep(time, bend.from, bend.to)
         for (const part of bent) {
-          part.mesh.position.lerpVectors(part.home, part.place, t)
-          part.mesh.quaternion.slerpQuaternions(new THREE.Quaternion(), part.turn, t)
+          part.mesh.position.lerpVectors(part.start, part.place, t)
+          part.mesh.quaternion.slerpQuaternions(part.startTurn, part.turn, t)
         }
       }
       if (!done) {
@@ -368,19 +371,25 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       for (const part of parts.values()) {
         part.place.copy(part.home)
         part.turn.identity()
+        part.start.copy(part.home)
+        part.startTurn.identity()
       }
       const rise = current.bend?.rise
       const lift = rise ? (parts.get(rise.part)?.home.y ?? rise.y) - rise.y : 0
-      for (const { parts: names, pivot, turn, move } of current.bend?.groups(shelves) ?? []) {
-        const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), turn)
-        const centre = new THREE.Vector3(...pivot)
-        for (const name of names) {
-          const part = parts.get(name)
-          if (!part) continue
-          part.place.copy(part.home).sub(centre).applyQuaternion(round).add(centre).add(new THREE.Vector3(move[0], move[1] + lift, move[2]))
-          part.turn.copy(round)
+      const bendTo = (groups: Bend[], at: "place" | "start", turned: "turn" | "startTurn") => {
+        for (const { parts: names, pivot, turn, move } of groups) {
+          const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), turn)
+          const centre = new THREE.Vector3(...pivot)
+          for (const name of names) {
+            const part = parts.get(name)
+            if (!part) continue
+            part[at].copy(part.home).sub(centre).applyQuaternion(round).add(centre).add(new THREE.Vector3(move[0], move[1] + lift, move[2]))
+            part[turned].copy(round)
+          }
         }
       }
+      bendTo(current.bend?.groups(shelves) ?? [], "place", "turn")
+      bendTo(current.bend?.before?.(shelves) ?? [], "start", "startTurn")
       const motion = typeof current.motion === "function" ? current.motion(shelves) : current.motion
       cancelAnimationFrame(frame)
       // Wires that were being drawn when the step was left.
@@ -403,7 +412,11 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         tag.textContent = text
         layer.append(tag)
         part.mesh.geometry.computeBoundingBox()
-        return [{ tag, part, above, centre: part.mesh.geometry.boundingBox?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3() }]
+        const box = part.mesh.geometry.boundingBox
+        const centre = box?.getCenter(new THREE.Vector3()) ?? new THREE.Vector3()
+        // Over its top, so that it hides nothing of the part.
+        if (above && box) centre.y = box.max.y
+        return [{ tag, part, above, centre }]
       })
       const from = new THREE.Vector3(...(current.from ?? [0, 0, 0]))
       const moving: Part[] = []
