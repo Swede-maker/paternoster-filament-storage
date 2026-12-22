@@ -177,11 +177,16 @@ function hangerParts(shift) {
     part("hanger-bushing", [0.86, 0.86, 0.88], collar(0, 8, 2.6, 4.5, 32)),
     part("hanger-screw", [0.12, 0.12, 0.13], [...turned([[-17, 0], [-17, 2.5], [8, 2.5], [8, 0]], 16), ...turned([[8, 0], [8, 4.25], [12.6, 4.25], [13, 3.85], [13, 0]], 32)]),
     part("hanger-screw-socket", [0.03, 0.03, 0.03], collar(12.95, 13.02, 0, 2.3, 6)),
-    // A piece of aluminium foil for the home sensor, on the side towards the panel of the dark plate of the
-    // link with the plate for the arms, link 4.
+    // A strip of aluminium foil for the home sensor, along the outer edge of the dark plate of link 4, the
+    // link with the plate for the arms: the edge away from the sprocket, which passes under the sensor.
     {
-      ...stlPart("chain-foil", [0.86, 0.87, 0.9], box([-0.3, -11, -7], [0, 11, 7]), (p) => p.map((v) => v / 1000)),
-      origin: [-0.3515 - shift, 0.5813, 0.3952],
+      ...stlPart("chain-foil", [0.86, 0.87, 0.9], box([-3, -17, 9], [3, 17, 9.3]), (p) => p.map((v) => v / 1000)),
+      origin: [-0.3485 - shift, 0.5813, 0.3952],
+    },
+    // A line straight across the cabinet, from this joint to the same one on the right chain, for putting the chains in phase.
+    {
+      ...stlPart("level-line", [0.9, 0.15, 0.12], box([0, -1.5, -1.5], [-2 * HANGER.arms + 2000 * shift, 1.5, 1.5]), (p) => p.map((v) => v / 1000)),
+      origin: at,
     },
   ]
 }
@@ -213,11 +218,17 @@ function idleParts(wide) {
   return [...left, ...right]
 }
 
-/** The electrics box stands on the floor; the home sensor in it is on the left side panel, above the top sprocket. */
-const electricsParts = (wide, tall) =>
-  readGlb(electrics).map((part) =>
+/** The electrics box stands on the floor; the home sensor is on a side panel, above the top sprocket. */
+const electricsParts = (wide, tall) => {
+  const parts = readGlb(electrics).map((part) =>
     part.name.startsWith("home-sensor") ? { ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1] + (tall ? TALLER : 0), part.origin[2]] } : part,
   )
+  // It is built on the right side: the same, mirrored.
+  const right = parts
+    .filter((part) => part.name.startsWith("home-sensor"))
+    .map(({ name, origin: [x, y, z] }) => ({ name: `right-${name}`, copyOf: name, origin: [-x, y, z], mirror: true }))
+  return [...parts, ...right]
+}
 
 /** Gives a side panel its real thickness by moving its inner surface. */
 function thickened(part) {

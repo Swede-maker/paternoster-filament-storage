@@ -119,7 +119,9 @@ const LINK_PARTS: Record<number, string[]> = Object.fromEntries(
 /** Each arm turns round its screw, at pin 4 or 5 of its section; the two arms of a shelf meet where the shelf hangs. */
 /** The screw that joins the two arms of a shelf, and the bushing on it; screwed in after the chain is hung. */
 export const HANGER_SCREW = ["hanger-bushing", "hanger-screw", "hanger-screw-socket"]
-const UPPER_ARM = ["shelf-arm-upper", "arm-insert-4", "arm-insert-shelf", ...HANGER_SCREW]
+/** Across the cabinet from the first section's joint, for lining up the chains; only the left chain has it. */
+const LEVEL_LINE = "level-line"
+const UPPER_ARM = ["shelf-arm-upper", "arm-insert-4", "arm-insert-shelf", ...HANGER_SCREW, LEVEL_LINE]
 const LOWER_ARM = ["shelf-arm-lower", "arm-insert-5"]
 /** Where the shelf hangs from the upper arm, from its screw: down and out from the chain. */
 const HANGER = { y: -0.1556, z: 0.05 }
@@ -183,7 +185,7 @@ export function idleOnSprocket(shelves: number): LoopBend[] {
 
 /** Every part of the chain as it is hung, in as many sections as the tallest cabinet takes. */
 export const LOOP_PARTS = Array.from({ length: 11 }, (_, i) =>
-  [...Object.values(LINK_PARTS).flat(), ...UPPER_ARM, ...LOWER_ARM].filter((name) => !HANGER_SCREW.includes(name) && name !== FOIL).map((name) => inSection(i + 1, name)),
+  [...Object.values(LINK_PARTS).flat(), ...UPPER_ARM, ...LOWER_ARM].filter((name) => !HANGER_SCREW.includes(name) && name !== FOIL && name !== LEVEL_LINE).map((name) => inSection(i + 1, name)),
 ).flat()
 /** The screws and bushings that join the arms, in every section. */
 export const HANGER_PARTS = Array.from({ length: 11 }, (_, i) => HANGER_SCREW.map((name) => inSection(i + 1, name))).flat()
