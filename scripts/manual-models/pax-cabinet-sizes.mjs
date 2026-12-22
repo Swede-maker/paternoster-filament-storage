@@ -218,10 +218,23 @@ function idleParts(wide) {
   return [...left, ...right]
 }
 
-/** The chain guides on the side panels, between the sprockets: the right ones mirrored. */
-function guideParts(wide) {
-  const left = readGlb(guides).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
-  const right = left.map(({ name, origin: [x, y, z] }) => ({ name: `right-${name}`, copyOf: name, origin: [-x, y, z], mirror: true }))
+/** From the bottom of one middle guide to the bottom of the next one on top of it: 287.4 mm long, with a 0.5 mm gap. */
+const MIDDLE_GUIDE = 0.2879
+/**
+ * The chain guides on the side panels, between the sprockets: the right ones mirrored. The taller cabinet has
+ * a second middle guide in each run, on top of the first, with the upper guide on top of it.
+ */
+function guideParts(wide, tall) {
+  const placed = readGlb(guides).map((part) => ({ ...part, origin: [part.origin[0] - (wide ? WIDER / 2 : 0), part.origin[1], part.origin[2]] }))
+  const raised = placed.map((part) => (tall && part.name.includes("-upper") ? { ...part, origin: [part.origin[0], part.origin[1] + MIDDLE_GUIDE, part.origin[2]] } : part))
+  const second = tall
+    ? placed
+        .filter(({ name }) => name.includes("-middle"))
+        .map(({ name, origin: [x, y, z] }) => ({ name: name.replace("-middle", "-middle-2"), copyOf: name, origin: [x, y + MIDDLE_GUIDE, z] }))
+    : []
+  const left = [...raised, ...second]
+  // A copy of a copy is a copy of the first one.
+  const right = left.map(({ name, copyOf, origin: [x, y, z] }) => ({ name: `right-${name}`, copyOf: copyOf ?? name, origin: [-x, y, z], mirror: true }))
   return [...left, ...right]
 }
 
@@ -253,7 +266,7 @@ mkdirSync(outDir, { recursive: true })
 for (const [size, wide, tall] of [["75x201", false, false], ["100x201", true, false], ["75x236", false, true], ["100x236", true, true]]) {
   const resized = resize(parts, wide, tall)
   const temporary = path.join(outDir, `${size}.tmp`)
-  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall), ...idleParts(wide), ...guideParts(wide), ...electricsParts(wide, tall)])
+  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall), ...idleParts(wide), ...guideParts(wide, tall), ...electricsParts(wide, tall)])
   renameSync(temporary, path.join(outDir, `pax-cabinet-carousel-${size}-${sha256.slice(0, 8)}.glb`))
   const all = resized.map((p) => bounds(p.position))
   const outside = [0, 1, 2].map((k) => Math.round((Math.max(...all.map((b) => b[1][k])) - Math.min(...all.map((b) => b[0][k]))) * 10000) / 10)
