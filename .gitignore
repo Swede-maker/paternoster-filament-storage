@@ -27,6 +27,9 @@ dist/
 *.stp
 *.stl
 *.glb
+# ...except the printed parts, which are shared to be printed
+!/3D-print-files/**/*.stl
+!/3D-print-files/**/*.step
 
 # The assembly manuals built as a web page (scripts/manual-site)
 /.manual-site/
