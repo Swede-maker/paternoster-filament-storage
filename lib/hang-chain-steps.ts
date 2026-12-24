@@ -658,7 +658,7 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         { name: "Wood screw, 3 x 10 mm, pan head", quantity: shelves * 3, note: "one in each tube's cup" },
       ],
       instructions: (shelves, size) => [
-        `Cut ${shelves * 3} shelf tubes, three for each shelf, to ${size.tubeLength} mm. The 100 cm cabinet's tubes are 250 mm longer than the 75 cm one's.`,
+        `Cut ${shelves * 3} shelf tubes, three for each shelf, to ${size.tubeLength} mm.`,
         "File the cut ends smooth, so that they go into the cups.",
         "Start with the left shelf ends. Lay one on a flat table, its flat side down and the three tube cups up.",
         "Push the three tubes down into the cups until they stand on the table. The table makes them all end at the same height.",
