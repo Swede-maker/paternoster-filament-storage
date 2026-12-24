@@ -90,6 +90,52 @@ const movedOn = (shelves: number, links: number) => {
   return [...chainsAt(forward)(shelves), shelfOnJoint([...HUNG_SHELF, ...HUNG_BOLTS, ...THREADLOCKER], shelves, forward)]
 }
 const MOVE = { from: 1, to: 6 }
+/** Frame-Body's holes for heat inserts, in CAD millimetres (y, z) on each side wall: the same on both. */
+const BODY_HOLES: [number, number][] = [[-144.6, 19.5], [-144.6, 69.5], [-144.6, 119.5], [81.4, 69.5], [81.4, 119.5]]
+const BODY_INSERTS = Array.from({ length: 10 }, (_, i) => `elec-body-insert-${i + 1}`)
+/** Seconds for one insert: put on its hole, and the iron melts it in. */
+const BODY_EVERY = 2.6
+const BODY_RIGHT = 14.2
+const bodyStart = (i: number) => (i < 5 ? 0.6 + i * BODY_EVERY : BODY_RIGHT + 0.8 + (i - 5) * BODY_EVERY)
+/** From the first hole of the wall to hole `i`, in the model's metres: CAD z is up, CAD y is towards the back. */
+const fromFirstHole = (i: number): [number, number] => {
+  const [y, z] = BODY_HOLES[i % 5]
+  const [y0, z0] = BODY_HOLES[0]
+  return [(z - z0) / 1000, -(y - y0) / 1000]
+}
+const bodyInsertTracks = (): Track[] =>
+  BODY_INSERTS.map((part, i) => {
+    const out = i < 5 ? -1 : 1
+    const start = bodyStart(i)
+    return {
+      parts: [part],
+      keys: [
+        { at: start, offset: [out * 0.035, 0, 0] },
+        { at: start + 0.6, offset: [out * 0.004, 0, 0] },
+        { at: start + 1.1, offset: [out * 0.004, 0, 0] },
+        { at: start + 2, offset: [0, 0, 0] },
+      ],
+    }
+  })
+/** The iron of each wall, from one insert to the next: drawn on the wall's first one. */
+const bodyIronTracks = (): Track[] =>
+  (["elec-body-iron", "elec-body-iron-right"] as const).map((part, w) => {
+    const out = w === 0 ? -1 : 1
+    const keys = Array.from({ length: 5 }, (_, j) => {
+      const i = w * 5 + j
+      const start = bodyStart(i)
+      const [dy, dz] = fromFirstHole(i)
+      return [
+        { at: start + 0.6, offset: [out * 0.03, dy, dz] as Direction },
+        { at: start + 1.0, offset: [out * 0.004, dy, dz] as Direction },
+        { at: start + 1.1, offset: [out * 0.004, dy, dz] as Direction },
+        { at: start + 2, offset: [0, dy, dz] as Direction },
+        { at: start + 2.4, offset: [out * 0.03, dy, dz] as Direction },
+      ]
+    }).flat()
+    return { parts: [part], keys: [{ at: 0, offset: keys[0].offset }, ...keys] }
+  })
+
 /** A filament spool lying in the middle of the shelf, on its two lower tubes. */
 const SPOOL = "hung-spool"
 /** Every shelf on its section's joint, with its spool, the chains moved `forward` links on from where they were built. */
@@ -187,6 +233,7 @@ const ON_THE_TABLE = [
   "Press the bearings into the shelf ends",
   "Cut the shelf tubes and push them into the left shelf end",
   "Push the right shelf end onto the tubes, lined up against a wall",
+  "Melt the heat inserts into Frame-Body",
 ]
 
 /** When the chains are jogged two links on between these times, the top sprockets turn two teeth with them, ending where they are drawn. */
@@ -1084,11 +1131,45 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Watch the shelves as they go round: they should hang straight and pass each other and the cabinet without touching anything.",
       ],
     },
+    {
+      title: "Melt the heat inserts into Frame-Body",
+      // Everything else is hidden below, once all the steps are there: see ON_THE_TABLE. The irons only while they are used.
+      hides: ["elec-body-iron", "elec-body-iron-right"],
+      adds: ["elec-body", ...BODY_INSERTS],
+      shows: ["elec-body-iron", "elec-body-iron-right"],
+      bend: { ...PLACED, groups: (shelves) => allShelvesAt(shelves, foilUnderSensor(shelves)) },
+      motion: {
+        seconds: bodyStart(9) + BODY_EVERY + 1,
+        views: [
+          { at: 0, glide: 0, camera: [-1, 0.35, 0.35], focus: ["elec-body"], span: 0.3 },
+          { at: BODY_RIGHT, glide: 1.2, camera: [1, 0.35, 0.35], focus: ["elec-body"], span: 0.3 },
+        ],
+        tracks: [...bodyInsertTracks(), ...bodyIronTracks()],
+        reveals: [
+          ...BODY_INSERTS.map((part, i) => ({ part, from: bodyStart(i) })),
+          { part: "elec-body-iron", from: 0, to: BODY_RIGHT },
+          { part: "elec-body-iron-right", from: BODY_RIGHT },
+        ],
+      },
+      camera: [-1, 0.35, 0.35],
+      focus: ["elec-body"],
+      warning: "The iron and the inserts are hot. Do not touch them until they have cooled.",
+      parts: [
+        { name: "Frame-Body, 3D printed", quantity: 1 },
+        { name: "Heat insert, M3 x 5 x 4 mm", quantity: 10, note: "the kind used in Voron printers, five in each side wall" },
+      ],
+      instructions: [
+        "Heat the soldering iron with its tip for heat inserts, to the temperature the inserts are made for.",
+        "Frame-Body has five holes for heat inserts in each side wall. The four holes down by the bottom edge get no inserts.",
+        "Put an insert on a hole from outside and melt it in with the iron, straight in, until it is flush with the wall. Pull the iron straight out.",
+        "Do the same with the other holes in that wall, then with the five in the other side wall.",
+      ],
+    },
   ]
   // On the table, alone: the cabinet and everything in it are away while the shelves are put together.
   for (const step of steps.filter((step) => ON_THE_TABLE.includes(step.title))) {
     const before = steps.slice(0, steps.indexOf(step)).flatMap((earlier) => [...(earlier.adds ?? []), ...(earlier.shows ?? [])])
-    step.hides = [...new Set([...everything, ...cabinet, ...before, ...onSide("right", before)])]
+    step.hides = [...new Set([...(step.hides ?? []), ...everything, ...cabinet, ...before, ...onSide("right", before)])]
   }
   return steps
 }

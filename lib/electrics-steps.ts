@@ -654,7 +654,7 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "Socket head screw, M3 x 14 or M3 x 16 mm", quantity: WAGO_SCREWS.length, note: "optional, for the WAGO holder" },
   { name: "Inductive sensor, NPN, normally open", quantity: 2, note: "Heschen SN04-N, one for home and one for the shelves; the shelf sensor is optional, not needed with closed-loop steppers" },
   { name: "Frame-Electronic", quantity: 1, note: "3D printed" },
-  { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length + RACK_INSERTS.length + HOLDER_INSERTS.length, note: "the kind used in Voron printers: 6 for Frame-Electronic, 4 for PCB-Rack and 12 for the holders of the boards" },
+  { name: "Heat insert, M3 x 5 x 4 mm", quantity: INSERTS.length + RACK_INSERTS.length + HOLDER_INSERTS.length + 10, note: "the kind used in Voron printers: 6 for Frame-Electronic, 4 for PCB-Rack, 12 for the holders of the boards and 10 for Frame-Body" },
   { name: "Socket head screw, M3 x 8 or M3 x 10 mm", quantity: M3_SCREWS.length / 2, note: "for T3 and T4" },
   { name: "Socket head screw, M3 x 12 mm", quantity: ESP.screws.length, note: "for the ESP32" },
   { name: "Button head screw, M3 x 6 mm", quantity: PI.screws.length, note: "for the Raspberry Pi" },

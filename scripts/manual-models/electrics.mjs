@@ -18,9 +18,9 @@ import { box, collar, turned, wire } from "./shapes.mjs"
 import { stlPart } from "./stl.mjs"
 import { HOUSINGS, WIRES } from "./wires.mjs"
 
-const [input, optoInput, sensorInput, backInput, output] = process.argv.slice(2)
+const [input, optoInput, sensorInput, backInput, output, bodyInput] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <Back.step> <out.glb>")
+  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <Back.step> <out.glb> [<Frame-Body.step>]")
   process.exit(2)
 }
 
@@ -422,5 +422,36 @@ const back = readStep(backInput)
 parts.push(drawn("elec-back", colors.printed, trianglesOf(back.meshes.map((_, i) => i), 0, back.meshes)))
 
 for (const p of parts) if (!p.copyOf) console.log(`${p.name.padEnd(22)} ${p.index.length / 3} triangles`)
+if (bodyInput) {
+  // The printed body that goes over the frame, on the table alone, with M3 x 5 x 4 mm heat inserts melted into
+  // its side walls from outside, flush with them: all its holes but the four down by the bottom edge.
+  const body = readStep(bodyInput, 0.3, 0.5)
+  const triangles = []
+  for (const mesh of body.meshes) {
+    const p = mesh.attributes.position.array
+    const index = mesh.index.array
+    for (let i = 0; i < index.length; i += 3) triangles.push([0, 1, 2].map((j) => [p[index[i + j] * 3], p[index[i + j] * 3 + 1], p[index[i + j] * 3 + 2]]))
+  }
+  parts.push(drawn("elec-body", [0.3, 0.32, 0.36], triangles))
+  /** Drawn along x, out of the wall, at a point of the wall's outer face: `side` is -1 on the left wall, +1 on the right. */
+  const outOf = (name, color, triangles, at, side) => {
+    const origin = toModel(at)
+    const p = stlPart(name, color, triangles.map((t) => t.map(([x, y, z]) => [at[0] + side * x, at[1] + y, at[2] + z])), toModel)
+    return { ...p, origin, position: p.position.map((v, i) => v - origin[i % 3]) }
+  }
+  const HOLES = [[-144.6, 19.5], [-144.6, 69.5], [-144.6, 119.5], [81.4, 69.5], [81.4, 119.5]]
+  const BODY_INSERTS = [-115.6, 132.6].flatMap((x) => HOLES.map(([y, z]) => [x, y, z]))
+  parts.push(
+    outOf("elec-body-insert-1", [0.86, 0.66, 0.24], collar(-4, 0, 1.5, 2.5, 16), BODY_INSERTS[0], -1),
+    ...BODY_INSERTS.slice(1, 5).map((at, i) => again(`elec-body-insert-${i + 2}`, "elec-body-insert-1", at)),
+    // On the right wall they point the other way.
+    outOf("elec-body-insert-6", [0.86, 0.66, 0.24], collar(-4, 0, 1.5, 2.5, 16), BODY_INSERTS[5], 1),
+    ...BODY_INSERTS.slice(6).map((at, i) => again(`elec-body-insert-${i + 7}`, "elec-body-insert-6", at)),
+    // The iron on the first insert of each wall.
+    outOf("elec-body-iron", [0.85, 0.2, 0.18], IRON, BODY_INSERTS[0], -1),
+    outOf("elec-body-iron-right", [0.85, 0.2, 0.18], IRON, BODY_INSERTS[5], 1),
+  )
+}
+
 const { bytes } = writeGlb(output, parts)
 console.log(`${output}: ${parts.length} parts, ${Math.round(bytes / 1024)} kB`)
