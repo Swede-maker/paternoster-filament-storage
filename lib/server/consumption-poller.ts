@@ -134,7 +134,7 @@ async function pollOnce(): Promise<void> {
         }
       } catch (err) {
         // One unreachable printer must not stop the others or the whole poll.
-        console.log(`[v0] consumption poll: printer ${printer.id} read failed:`, err)
+        console.log(`[pax] consumption poll: printer ${printer.id} read failed:`, err)
       }
     }),
   )
@@ -146,7 +146,7 @@ async function pollOnce(): Promise<void> {
 
   if (decrements.length > 0) {
     const res = applyConsumption(decrements)
-    if (res) console.log(`[v0] server-side consumption applied: -${res.totalGrams.toFixed(2)}g (version ${res.version})`)
+    if (res) console.log(`[pax] server-side consumption applied: -${res.totalGrams.toFixed(2)}g (version ${res.version})`)
   }
 }
 
@@ -167,7 +167,7 @@ export function startConsumptionPoller(): void {
     try {
       await pollOnce()
     } catch (err) {
-      console.log("[v0] consumption poll tick error:", err)
+      console.log("[pax] consumption poll tick error:", err)
     } finally {
       running = false
     }
@@ -178,7 +178,7 @@ export function startConsumptionPoller(): void {
   if (typeof interval.unref === "function") interval.unref()
   g.__paxConsumptionPoller = interval
 
-  console.log("[v0] Filament consumption poller started (every 5s, server-side)")
+  console.log("[pax] Filament consumption poller started (every 5s, server-side)")
   // First read shortly after boot to baseline the trackers without consuming.
   setTimeout(() => void tick(), 2000)
 }

@@ -869,7 +869,7 @@ export function electricsSteps(earlier: string[], cabinet: string[]): ManualStep
       ],
       links: [
         { text: "Raspberry Pi Imager", href: "https://www.raspberrypi.com/software/" },
-        { text: "The install command on GitHub", href: "https://github.com/Swede-maker/paternoster-filament-storage#1-install" },
+        { text: "The install command on GitHub", href: "https://github.com/Swede-maker/paternoster-filament-storage#install" },
       ],
       instructions: [
         "Install Raspberry Pi Imager on your computer, and put the microSD card in the computer.",

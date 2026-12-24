@@ -61,7 +61,7 @@ export async function saveSystemState(data: PersistedState): Promise<{ version: 
   try {
     backupCurrent()
   } catch (e) {
-    console.log("[v0] state backup failed:", (e as Error).message)
+    console.log("[pax] state backup failed:", (e as Error).message)
   }
   const row = db
     .prepare(

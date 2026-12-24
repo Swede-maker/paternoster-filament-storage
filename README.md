@@ -23,10 +23,22 @@ in your browser, step by step with wiring diagrams, on a computer, tablet or pho
 The **[bill of materials](https://swede-maker.github.io/paternoster-filament-storage/#bom)** lists what to buy and
 what to print for your cabinet, and downloads the STL files in one ZIP. The printed parts are also in
 [3D-print-files](3D-print-files): STL files to print, and STEP files to change.
+The same Assembly Manual is in the app, under **Settings → Assembly Manual**.
+
+## What is in this repository
+
+| Folder | Contents |
+|---|---|
+| `app`, `components`, `features`, `lib` | The web app (Next.js) |
+| `pi-agent` | The carousel agent for a Raspberry Pi, and the ESP32 motor controller firmware (`esp32-servo`). See [`pi-agent/README.md`](pi-agent/README.md) |
+| `esp32-agent` | Firmware that makes an ESP32 a slave carousel with no Pi. See [`esp32-agent/README.md`](esp32-agent/README.md) |
+| `3D-print-files` | The printed parts: STL and STEP. See [`3D-print-files/README.md`](3D-print-files/README.md) |
+| `scripts/manual-site` | The Assembly Manual and bill of materials as a web page, published to GitHub Pages |
+| `windows`, `setup.sh`, `uninstall.sh` | The installers |
 
 ---
 
-## 1. Install
+## Install
 
 On a fresh Raspberry Pi OS (Bookworm or newer, Wi-Fi already set up by the imager) or
 an always-on Linux PC, run:
@@ -211,7 +223,7 @@ sudo ./setup.sh --role slave --motor dc --number 1 --shelves 9 --master pax-mast
 
 ---
 
-## 2. First run
+## First run
 
 On first launch you'll see **"Set up your storage"** — pick your storage type, name it,
 and click **Build machine**. From then on, all your printers, spools, usage totals, and
@@ -229,7 +241,7 @@ For a motorised carousel the wizard also asks for the **Motor drive**:
 Every carousel has two motors; the drive option only decides *what kind*. The
 choice is saved with the unit and pushed to the agent, which persists it and
 boots straight into the matching control logic. You can change it later under
-**Settings → Hardware → Motor drive**, together with motor-B mirroring, the servo
+**Settings → Storage units → your carousel → Motor drive**, together with motor-B mirroring, the servo
 pulses/rev and top pulse rate, and the jog step size (ms or pulses). The
 pin-by-pin wiring is in [GPIO wiring](#gpio-wiring) below; deeper background is in
 [`pi-agent/README.md`](pi-agent/README.md#hardware).
@@ -266,8 +278,8 @@ pull-up, so the input reads HIGH when idle and the sensor pulls it to GND when
 metal is in front of it. If the lamp in the app is lit when nothing is there,
 the sensor is the opposite type; set `SENSOR_INVERT` at the top of the agent.
 
-**Servo carousels can skip the shelf sensor.** Choose *Settings → Hardware →
-Motor drive → Positioning → **Home only***, wire just the home sensor, and run
+**Servo carousels can skip the shelf sensor.** Choose *Settings → Storage units → your
+carousel → Motor drive → Positioning → **Home only***, wire just the home sensor, and run
 **Calibrate** once. The agent measures one full turn in servo pulses and spaces
 the shelves evenly from home; every pass of the home flag corrects the position.
 Leave GPIO 23 (or 19) unconnected. Until calibrated, shelf moves are refused,
@@ -374,7 +386,7 @@ There is nothing to configure — it starts on its own with the app.
 
 ---
 
-## 3. Troubleshooting
+## Troubleshooting
 
 **Logs.** Over SSH: `journalctl -u pax-app -f` (web app) and
 `journalctl -u paternoster-agent -f` (carousel agent / slave sign-in).

@@ -10,7 +10,7 @@ at runtime (`CFG profile=…`), so you never rebuild it when you change drives:
 | `integrated-servo` | iSV57T-class (drive in the motor) | none — optional supply relay | conducts while healthy | 300 kHz |
 | `closed-loop-stepper` | StepperOnline CL86Y, CL57T and similar | MF (motor free) | conducts **on a fault** | 200 kHz |
 
-Pick the profile in the app under *Settings → Motor drive* (the three cards
+Pick the profile in the app under *Settings → Storage units → Motor drive* (the three cards
 under "Closed-loop stepper or servo"), or with `install.sh --pulse-drive …`.
 
 The Pi (`paternoster_agent.py`, motor controller **ESP32**) still makes every
@@ -54,7 +54,7 @@ The on-board LED is **steady** while the Pi is talking to the board and
 
 ## 2. Connect the ESP32 to the Pi
 
-Pick one in the app (*Settings → Motor drive → Servo controller → Link to
+Pick one in the app (*Settings → Storage units → Motor drive → Servo controller → Link to
 the Pi*) or with `install.sh --esp32-link usb|uart|wifi`. The firmware
 listens on all ports at once, so the choice is purely on the Pi side.
 
@@ -301,7 +301,7 @@ The sensors are wired as in section 3.
 
 ## 4. Switch the agent over
 
-In the app: *Settings → Motor drive*, pick the drive card (AC servo /
+In the app: *Settings → Storage units → Motor drive*, pick the drive card (AC servo /
 integrated servo / closed-loop stepper), then *Motor controller → **ESP32***,
 choose the link, save. The agent rebuilds its backend while idle, sends the
 board its `CFG profile=…`, and reports the link status (port, firmware,

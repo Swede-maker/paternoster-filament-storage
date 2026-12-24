@@ -26,7 +26,7 @@ function canLoadBetterSqlite() {
     db.close()
     return true
   } catch (err) {
-    console.log("[v0] better-sqlite3 native binding not usable:", err?.message ?? err)
+    console.log("[pax] better-sqlite3 native binding not usable:", err?.message ?? err)
     return false
   }
 }
@@ -36,11 +36,11 @@ function rebuild() {
   const commands = ["pnpm rebuild better-sqlite3", "npm rebuild better-sqlite3"]
   for (const cmd of commands) {
     try {
-      console.log(`[v0] Rebuilding better-sqlite3 with: ${cmd}`)
+      console.log(`[pax] Rebuilding better-sqlite3 with: ${cmd}`)
       execSync(cmd, { stdio: "inherit" })
       return true
     } catch (err) {
-      console.log(`[v0] "${cmd}" failed:`, err?.message ?? err)
+      console.log(`[pax] "${cmd}" failed:`, err?.message ?? err)
     }
   }
   return false
@@ -52,15 +52,15 @@ try {
   }
   const ok = rebuild()
   if (ok && canLoadBetterSqlite()) {
-    console.log("[v0] better-sqlite3 rebuilt successfully — your saved data will load normally.")
+    console.log("[pax] better-sqlite3 rebuilt successfully — your saved data will load normally.")
   } else if (!ok) {
     console.log(
-      "[v0] Could not rebuild better-sqlite3 automatically. If the app shows a load error, run `pnpm rebuild better-sqlite3` on the server and restart.",
+      "[pax] Could not rebuild better-sqlite3 automatically. If the app shows a load error, run `pnpm rebuild better-sqlite3` on the server and restart.",
     )
   }
 } catch (err) {
   // Never fail the install because of this guard.
-  console.log("[v0] ensure-native-modules guard error (ignored):", err?.message ?? err)
+  console.log("[pax] ensure-native-modules guard error (ignored):", err?.message ?? err)
 }
 
 process.exit(0)
