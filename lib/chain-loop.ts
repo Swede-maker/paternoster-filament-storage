@@ -136,6 +136,41 @@ const inSection = (k: number, name: string) => (k === 1 ? name : `section-${k}-$
 
 export type LoopBend = { parts: string[]; pivot: [number, number, number]; turn: number; move: [number, number, number] }
 
+const ARM_LENGTH = Math.hypot(HANGER.y, HANGER.z)
+/** Where the two arms meet, between the lower arm's pin A and the upper arm's pin B: where the shelf hangs. */
+function joint(A: Pin, B: Pin): Pin {
+  const chord = Math.hypot(B.y - A.y, B.z - A.z)
+  const out = Math.sqrt(Math.max(0, ARM_LENGTH * ARM_LENGTH - (chord * chord) / 4))
+  // Out of the loop: to the left of the way the chain runs, which is up at the front.
+  const d = { y: (B.y - A.y) / chord, z: (B.z - A.z) / chord }
+  return { y: (A.y + B.y) / 2 - d.z * out, z: (A.z + B.z) / 2 + d.y * out }
+}
+
+/** The joint of the first section's upper arm, where the first shelf is hung, with the chain moved `forward` links on. */
+function firstJoint(shelves: number, forward: number): Pin {
+  const loop = chainLoop(shelves).pins
+  const links = shelves * 10
+  const pin = (i: number) => loop[(i + forward) % links]
+  return joint(pin((shelves - 1) * 10 + 4), pin(3))
+}
+
+/** How the shelf drawn at the first section's joint, as the chain stands built on the table, moves with that joint. Shelves hang straight down. */
+export function shelfOnJoint(parts: string[], shelves: number, forward: number): LoopBend {
+  const home = { y: FIRST_PIN.y + 3 * PITCH + HANGER.y, z: FIRST_PIN.z + HANGER.z }
+  const at = firstJoint(shelves, forward)
+  return { parts, pivot: [0, home.y, home.z], turn: 0, move: [0, at.y - home.y, at.z - home.z] }
+}
+
+/** How many links the chain must move for the first section's joint to be at the front, half way up: where a shelf is easy to hang. */
+export function jointAtFront(shelves: number) {
+  const links = shelves * 10
+  const joints = Array.from({ length: links }, (_, forward) => firstJoint(shelves, forward))
+  const front = Math.max(...joints.map((j) => j.z))
+  const middle = (Math.max(...joints.map((j) => j.y)) + Math.min(...joints.map((j) => j.y))) / 2
+  const atFront = joints.map((j, forward) => ({ j, forward })).filter(({ j }) => j.z > front - 0.003)
+  return atFront.reduce((best, next) => (Math.abs(next.j.y - middle) < Math.abs(best.j.y - middle) ? next : best)).forward
+}
+
 /** How the chain built on the table, standing straight up, is turned and moved link by link to hang in the loop. */
 export function chainOnSprockets(shelves: number, forward = 0): LoopBend[] {
   const loop = chainLoop(shelves).pins
@@ -154,18 +189,13 @@ export function chainOnSprockets(shelves: number, forward = 0): LoopBend[] {
     }
   }
   // The shelf between the lower arm of section k and the upper arm of the next one.
-  const armLength = Math.hypot(HANGER.y, HANGER.z)
   const homeAngle = { upper: Math.atan2(HANGER.z, HANGER.y), lower: Math.atan2(HANGER.z, -HANGER.y) }
   for (let k = 1; k <= shelves; k++) {
     const next = (k % shelves) + 1
     const lowerPin = (k - 1) * 10 + 4
     const upperPin = (next - 1) * 10 + 3
     const [A, B] = [pins[lowerPin], pins[upperPin]]
-    const chord = Math.hypot(B.y - A.y, B.z - A.z)
-    const out = Math.sqrt(Math.max(0, armLength * armLength - (chord * chord) / 4))
-    // Out of the loop: to the left of the way the chain runs, which is up at the front.
-    const d = { y: (B.y - A.y) / chord, z: (B.z - A.z) / chord }
-    const H = { y: (A.y + B.y) / 2 - d.z * out, z: (A.z + B.z) / 2 + d.y * out }
+    const H = joint(A, B)
     rigid(LOWER_ARM.map((name) => inSection(k, name)), home(lowerPin), A, Math.atan2(H.z - A.z, H.y - A.y) - homeAngle.lower)
     rigid(UPPER_ARM.map((name) => inSection(next, name)), home(upperPin), B, Math.atan2(H.z - B.z, H.y - B.y) - homeAngle.upper)
   }

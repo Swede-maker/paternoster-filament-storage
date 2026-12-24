@@ -91,8 +91,7 @@ const aluminium = [0.8, 0.82, 0.85]
 const TUBE_LENGTHS = [[605, ""], [855, "-wide"]]
 
 /** A shelf end flat on the table with its bearing, the tubes in its cups and a screw in each cup. */
-function lyingShelfEnd(prefix, triangles, seat, cups, { tubes = true, screws = true, move = (p) => p, end = "" } = {}) {
-  const place = flatAt(seat)
+function lyingShelfEnd(prefix, triangles, seat, cups, { tubes = true, screws = true, move = (p) => p, end = "", place = flatAt(seat) } = {}) {
   const at = (p) => move(place(p))
   const along = (list) => list.map((t) => t.map(([a, b, c]) => at([seat[0] + b, seat[1] + c, a])))
   const out = [
@@ -144,5 +143,29 @@ if (rightFile) {
   // A wall, or anything straight and upright, against the straight sides of both shelf ends.
   const straight = AT[0] + width - rightSeat[0]
   parts.push(part("shelf-wall", [0.93, 0.92, 0.88], box([straight, AT[1], AT[2] - 220], [straight + 18, AT[1] + 1000, AT[2] + 160]), [straight, AT[1], AT[2]]))
+
+  // The finished shelf hung on the first section's arms, as the chain stands built on the table; the manual
+  // moves it with that joint. The bearings are on the hanger screws' axis: from the joint, millimetres in
+  // towards the middle of the cabinet, the bushing 0 to 8, the bearing 8 to 13 and the bolt's head 13 to 18.
+  // The shelf ends' straight sides are up, their open sides to the front.
+  const HANGER = { y: 408.4, z: 445.2, arms: -308.5 }
+  const BEARING_OUT = 2.3 // the bearing's outer face is this far into the seat
+  for (const [shift, end, length] of [[0, "", 605], [125, "-wide", 855]]) {
+    const x = HANGER.arms - shift
+    const leftAt = ([px, py, pz]) => [x + 8 - BEARING_OUT + pz, HANGER.y - (px - SEAT[0]), HANGER.z - (py - SEAT[1])]
+    const rightAt = ([px, py, pz]) => [-(x + 8 - BEARING_OUT + pz), HANGER.y - (width - px - SEAT[0]), HANGER.z - (py - SEAT[1])]
+    parts.push(...lyingShelfEnd("hung-shelf-left", left.triangles, SEAT, CUPS, { tubes: [length, ""], end, place: leftAt }))
+    parts.push(...lyingShelfEnd("hung-shelf-right", right.triangles, rightSeat, mirrored(CUPS), { tubes: false, end, place: rightAt }))
+    for (const [side, sign] of [["", 1], ["right-", -1]]) {
+      const along = (list) => list.map((t) => t.map(([a, b, c]) => [sign * (x + a), HANGER.y + b, HANGER.z + c]))
+      const origin = [sign * x, HANGER.y, HANGER.z]
+      const bolt = [...turned([[-12, 0], [-12, 2.5], [13, 2.5], [13, 0]], 16), ...turned([[13, 0], [13, 4.25], [17.6, 4.25], [18, 3.85], [18, 0]], 32)]
+      parts.push(
+        part(`${side}hung-bushing${end}`, [0.86, 0.86, 0.88], along(collar(0, 8, 2.6, 4.5, 32)), origin),
+        part(`${side}hung-bolt${end}`, [0.12, 0.12, 0.13], along(bolt), origin),
+        part(`${side}hung-bolt-socket${end}`, [0.03, 0.03, 0.03], along(collar(17.95, 18.02, 0, 2.3, 6)), origin),
+      )
+    }
+  }
 }
 console.log(writeGlb(output, parts).bytes, "bytes")
