@@ -260,7 +260,6 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       { name: "IKEA PAX frame", quantity: 1, note: `${size.label}, 58 cm deep, assembled` },
       { name: "Shelf end", quantity: shelves * 2 },
       { name: "Shelf tube", quantity: shelves * 3, note: `20 mm thick, ${size.tubeLength} mm long` },
-      { name: "Curved shelf support", quantity: shelves },
       { name: "Shelf arm, top", quantity: shelves * 2, note: "Shelf-Chain-Link-Arm-Top, reaches down to the shelf below" },
       { name: "Shelf arm, bottom", quantity: shelves * 2, note: "Shelf-Chain-Link-Arm-Bottom, reaches up to the shelf above" },
       { name: "Bearing 625-2RS", quantity: shelves * 2, note: "5 x 16 x 5 mm, one in each shelf end" },
