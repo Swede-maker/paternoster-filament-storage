@@ -109,7 +109,7 @@ const threadlockerShown = (side: Side, at: number) => [
 const OUT = 0.05
 /** The shelf's screw sits this much further in than the loose one did: the bearing is between its head and the bushing. */
 const BOLT_IN = 0.005
-const HANG_SECONDS = 38
+const HANG_SECONDS = 40
 /** How far the upper arm is bent up, out of the way, while the shelf's screw is put in: turns round its pin. */
 const ARM_LIFT = -40 / 360
 const UPPER_ARM_TURNING = ["shelf-arm-upper", "arm-insert-4"]
@@ -830,66 +830,67 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
           { at: 4.4, glide: 1, camera: inward("right", ARMS_VIEW), focus: ["right-hanger-screw"], span: 0.09 },
           // Out, to the shelf held in front of the cabinet.
           { at: 9, glide: 1.2, camera: [0.6, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"], span: 0.6, shift: IN_FRONT },
-          // The left screw through the shelf end from the inside, then round to see the bushing go onto its end.
+          // Each screw through its shelf end from the inside, then round to see the bushing go onto its end.
           { at: 10.4, glide: 1, camera: [1, 0.3, 0.5], focus: ["hung-shelf-left-bearing"], span: 0.1, shift: IN_FRONT },
           { at: 12.4, glide: 1, camera: [-0.8, 0.3, 0.6], focus: ["hung-shelf-left-bearing"], span: 0.1, shift: IN_FRONT },
-          // Out again while the shelf is hung, and in on the left joint.
-          { at: 14.8, glide: 1, camera: [0.6, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"], span: 0.6, shift: [0, 0, SHELF_FRONT / 2] },
-          { at: 17.4, glide: 1, camera: [0.7, -0.35, 0.7], focus: ["hung-bolt"], span: 0.08 },
-          // The right side the same way, the shelf now hanging.
-          { at: 25.6, glide: 1.2, camera: inward("right", [1, 0.3, 0.5]), focus: ["right-hung-bolt"], span: 0.1 },
-          { at: 27.4, glide: 1, camera: [-0.7, -0.35, 0.7], focus: ["right-hung-bolt"], span: 0.08 },
-          { at: 37, glide: 1.2, camera: [0.3, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"], span: 0.8 },
+          { at: 14.6, glide: 1.2, camera: [-1, 0.3, 0.5], focus: ["hung-shelf-right-bearing"], span: 0.1, shift: IN_FRONT },
+          { at: 16.6, glide: 1, camera: [0.8, 0.3, 0.6], focus: ["hung-shelf-right-bearing"], span: 0.1, shift: IN_FRONT },
+          // Out again while the shelf is hung.
+          { at: 19.2, glide: 1, camera: [0.6, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"], span: 0.6, shift: [0, 0, SHELF_FRONT / 2] },
+          // Left: the screw through the lower arm, from above to see the drop land on it, and screwed in.
+          { at: 22, glide: 1, camera: [0.7, -0.35, 0.7], focus: ["hung-bolt"], span: 0.08 },
+          { at: 23.8, glide: 0.8, camera: [0.35, 0.8, 0.6], focus: ["hung-bolt", "threadlocker-drop"], span: 0.06 },
+          { at: 26.6, glide: 0.8, camera: [0.7, -0.35, 0.7], focus: ["hung-bolt"], span: 0.08 },
+          // Right: the same.
+          { at: 30.2, glide: 1.2, camera: [-0.7, -0.35, 0.7], focus: ["right-hung-bolt"], span: 0.08 },
+          { at: 31.8, glide: 0.8, camera: [-0.35, 0.8, 0.6], focus: ["right-hung-bolt", "right-threadlocker-drop"], span: 0.06 },
+          { at: 34.6, glide: 0.8, camera: [-0.7, -0.35, 0.7], focus: ["right-hung-bolt"], span: 0.08 },
+          { at: 39, glide: 1.2, camera: [0.3, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"], span: 0.8 },
         ],
         tracks: [
           // Each loose screw out with its bushing, taken away, and the upper arm bent up.
           { parts: LOOSE_SCREW, spinAxis: "x", keys: [{ at: 0, offset: [0, 0, 0], spin: 0 }, { at: 0.6, offset: [0, 0, 0], spin: 0 }, { at: 2, offset: [OUT, 0, 0], spin: -6 }] },
-          ...liftUpperArm("left", 2.6, 21.4),
+          ...liftUpperArm("left", 2.6, 26.4),
           { parts: onSide("right", LOOSE_SCREW), spinAxis: "x", keys: [{ at: 0, offset: [0, 0, 0], spin: 0 }, { at: 4.8, offset: [0, 0, 0], spin: 0 }, { at: 6.2, offset: [-OUT, 0, 0], spin: 6 }] },
-          ...liftUpperArm("right", 6.8, 32.8),
+          ...liftUpperArm("right", 6.8, 34.4),
           // The shelf, held in front of the cabinet, then hung.
-          { parts: HUNG_SHELF, keys: [{ at: 8, offset: [0, 0, SHELF_FRONT] }, { at: 14.8, offset: [0, 0, SHELF_FRONT] }, { at: 16.6, offset: [0, 0, 0] }, { at: HANG_SECONDS, offset: [0, 0, 0] }] },
-          // Left: through the shelf end from the inside, the bushing onto its end, hung, through the lower arm,
-          // a drop of threadlocker, the arm down, and screwed in.
-          {
-            parts: ["hung-bolt", "hung-bolt-socket"],
-            spinAxis: "x",
-            keys: [
-              { at: 10, offset: [0.05, 0, SHELF_FRONT], spin: 0 },
-              { at: 11.2, offset: [BOLT_OUT, 0, SHELF_FRONT], spin: 0 },
-              { at: 14.8, offset: [BOLT_OUT, 0, SHELF_FRONT], spin: 0 },
-              { at: 16.6, offset: [BOLT_OUT, 0, 0], spin: 0 },
-              { at: 17.8, offset: [BOLT_OUT, 0, 0], spin: 0 },
-              { at: 18.6, offset: [THROUGH_LOWER, 0, 0], spin: 0 },
-              { at: 22.6, offset: [THROUGH_LOWER, 0, 0], spin: 0 },
-              { at: 24.4, offset: [0, 0, 0], spin: 5 },
-            ],
-          },
-          {
-            parts: ["hung-bushing"],
-            keys: [
-              { at: 12.6, offset: [-0.04, 0, SHELF_FRONT] },
-              { at: 13.8, offset: [0, 0, SHELF_FRONT] },
-              { at: 14.8, offset: [0, 0, SHELF_FRONT] },
-              { at: 16.6, offset: [0, 0, 0] },
-            ],
-          },
-          ...threadlocker("left", 19),
-          // Right: the same, the shelf hanging already.
-          {
-            parts: ["right-hung-bolt", "right-hung-bolt-socket"],
-            spinAxis: "x",
-            keys: [
-              { at: 26, offset: [-0.05, 0, 0], spin: 0 },
-              { at: 27, offset: [-BOLT_OUT, 0, 0], spin: 0 },
-              { at: 29, offset: [-BOLT_OUT, 0, 0], spin: 0 },
-              { at: 29.8, offset: [-THROUGH_LOWER, 0, 0], spin: 0 },
-              { at: 34, offset: [-THROUGH_LOWER, 0, 0], spin: 0 },
-              { at: 35.8, offset: [0, 0, 0], spin: -5 },
-            ],
-          },
-          { parts: ["right-hung-bushing"], keys: [{ at: 27.6, offset: [0.04, 0, 0] }, { at: 28.8, offset: [0, 0, 0] }] },
-          ...threadlocker("right", 30.4),
+          { parts: HUNG_SHELF, keys: [{ at: 8, offset: [0, 0, SHELF_FRONT] }, { at: 19.2, offset: [0, 0, SHELF_FRONT] }, { at: 21, offset: [0, 0, 0] }, { at: HANG_SECONDS, offset: [0, 0, 0] }] },
+          // Both screws through their shelf ends from the inside and the bushings onto their ends, the shelf still
+          // in front; once it hangs, each through its lower arm, a drop of threadlocker, the arm down, screwed in.
+          ...(["left", "right"] as const).map((side) => {
+            const k = side === "left" ? 1 : -1
+            const [push, down] = side === "left" ? [10, 22.4] : [14.8, 30.6]
+            const screwIn = side === "left" ? 27.6 : 35.8
+            return {
+              parts: onSide(side, ["hung-bolt", "hung-bolt-socket"]),
+              spinAxis: "x" as const,
+              keys: [
+                { at: push, offset: [k * 0.05, 0, SHELF_FRONT] as Direction, spin: 0 },
+                { at: push + 1.2, offset: [k * BOLT_OUT, 0, SHELF_FRONT] as Direction, spin: 0 },
+                { at: 19.2, offset: [k * BOLT_OUT, 0, SHELF_FRONT] as Direction, spin: 0 },
+                { at: 21, offset: [k * BOLT_OUT, 0, 0] as Direction, spin: 0 },
+                { at: down, offset: [k * BOLT_OUT, 0, 0] as Direction, spin: 0 },
+                { at: down + 0.8, offset: [k * THROUGH_LOWER, 0, 0] as Direction, spin: 0 },
+                { at: screwIn, offset: [k * THROUGH_LOWER, 0, 0] as Direction, spin: 0 },
+                { at: screwIn + 1.8, offset: [0, 0, 0] as Direction, spin: k * 5 },
+              ],
+            }
+          }),
+          ...(["left", "right"] as const).map((side) => {
+            const k = side === "left" ? 1 : -1
+            const on = side === "left" ? 12.6 : 16.8
+            return {
+              parts: onSide(side, ["hung-bushing"]),
+              keys: [
+                { at: on, offset: [-k * 0.04, 0, SHELF_FRONT] as Direction },
+                { at: on + 1.2, offset: [0, 0, SHELF_FRONT] as Direction },
+                { at: 19.2, offset: [0, 0, SHELF_FRONT] as Direction },
+                { at: 21, offset: [0, 0, 0] as Direction },
+              ],
+            }
+          }),
+          ...threadlocker("left", 24),
+          ...threadlocker("right", 32.2),
         ],
         reveals: [
           ...LOOSE_SCREW.map((part) => ({ part, from: 0, to: 2.1 })),
@@ -897,10 +898,10 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
           ...HUNG_SHELF.map((part) => ({ part, from: 8 })),
           ...["hung-bolt", "hung-bolt-socket"].map((part) => ({ part, from: 10 })),
           { part: "hung-bushing", from: 12.6 },
-          ...["right-hung-bolt", "right-hung-bolt-socket"].map((part) => ({ part, from: 26 })),
-          { part: "right-hung-bushing", from: 27.6 },
-          ...threadlockerShown("left", 19),
-          ...threadlockerShown("right", 30.4),
+          ...["right-hung-bolt", "right-hung-bolt-socket"].map((part) => ({ part, from: 14.8 })),
+          { part: "right-hung-bushing", from: 16.8 },
+          ...threadlockerShown("left", 24),
+          ...threadlockerShown("right", 32.2),
         ],
       },
       camera: [0.3, 0.3, 1],
@@ -914,11 +915,11 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Hang one shelf at a time. Jog the chains with Servo Micro-Jog, BOTH selected, until a pair of arms is at the front of the cabinet, about half way up.",
         "On the left chain, screw out the M5 screw that holds the two arms together loosely. Keep it with the small bushing that sits on it: the same screw hangs the shelf. Then bend the upper arm up, out of the way.",
         "Do the same on the right chain: screw out its screw, keep it with its bushing, and bend the upper arm up.",
-        "Take a shelf. Push the left screw through the left shelf end's bearing from the inside of the shelf, so that its end sticks out on the outside.",
-        "Thread the bushing onto the end that sticks out.",
-        "Hang the shelf in, and push the screw through the hole in the left lower arm.",
+        "Take a shelf. Push the left screw through the left shelf end's bearing from the inside of the shelf, so that its end sticks out on the outside, and thread its bushing onto that end.",
+        "Do the same with the right screw and its bushing in the right shelf end.",
+        "Hang the shelf in, and push the left screw through the hole in the left lower arm.",
         "Put a drop of threadlocker on the screw's thread. Bend the left upper arm down into place, and screw the screw into it.",
-        "Repeat on the right side, with the right screw and its bushing.",
+        "Repeat on the right side: the screw through the lower arm, a drop of threadlocker, the upper arm down, and the screw in.",
         `Jog the next pair of arms to the front and hang the next shelf the same way, until all ${shelves} shelves are hung.`,
       ],
     },
