@@ -4,18 +4,21 @@
  * Then the same shelf end the other way up, with the three shelf tubes standing in it and a small wood screw in
  * each tube's cup: once 605 mm long, for the 75 cm cabinet, and once 855 mm, for the 100 cm one ("-wide").
  *
- *   node scripts/manual-models/shelf-end.mjs <Shelf frame outerL v2.stl> <Bearing-Washer.stl> <out.glb>
+ * Last, the right shelf end flat on the table, the left one with its tubes upside down on top of it, and a wall
+ * that both shelf ends are pushed against so that they are not twisted.
+ *
+ *   node scripts/manual-models/shelf-end.mjs <Shelf frame outerL v2.stl> <Bearing-Washer.stl> <out.glb> [<Shelf frame outerR v2.stl>]
  *
  * The bearing seat is the 16 mm hole in the tab on the frame's straight side; it opens on the frame's thin side,
  * so the frame lies with that side up. Everything is drawn where it ends up: the bearing pressed in.
  */
 import { writeGlb } from "./glb.mjs"
-import { collar, turned } from "./shapes.mjs"
+import { box, collar, turned } from "./shapes.mjs"
 import { readStl, stlPart } from "./stl.mjs"
 
-const [frameFile, washerFile, output] = process.argv.slice(2)
+const [frameFile, washerFile, output, rightFile] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: node scripts/manual-models/shelf-end.mjs <Shelf frame outerL v2.stl> <Bearing-Washer.stl> <out.glb>")
+  console.error("usage: node scripts/manual-models/shelf-end.mjs <Shelf frame outerL v2.stl> <Bearing-Washer.stl> <out.glb> [<Shelf frame outerR v2.stl>]")
   process.exit(2)
 }
 
@@ -79,34 +82,67 @@ const CUP_OUTSIDE = 12.8
 const HOLE_UP = 20
 const SCREW = 10 // a 3 x 10 mm wood screw
 
-/** The frame flat side down, the cups up: z is up. A turn, not a mirror. */
-const flat = ([x, y, z]) => [AT[0] + x - SEAT[0], AT[1] + z, AT[2] - (y - SEAT[1])]
-const flatSeat = (a) => flat([SEAT[0], SEAT[1], a])
-const lyingFrame = readStl(frameFile).triangles.map((t) => t.map(flat))
+/** The frame flat side down, the cups up: z is up. A turn, not a mirror. `seat` is where it is put. */
+const flatAt = (seat) => ([x, y, z]) => [AT[0] + x - seat[0], AT[1] + z, AT[2] - (y - seat[1])]
+const flat = flatAt(SEAT)
 const washerFlat = collar(SEAT_BOTTOM - 1, SEAT_BOTTOM, 4.5, washerSize[0] / 2, 48)
 const bearingFlat = [...collar(SEAT_BOTTOM - 6, SEAT_BOTTOM - 1, 2.5, 4.6, 32), ...collar(SEAT_BOTTOM - 6, SEAT_BOTTOM - 1, 6.6, 8, 48)]
-const alongFlatSeat = (triangles) => triangles.map((t) => t.map(([a, b, c]) => flat([SEAT[0] + b, SEAT[1] + c, a])))
-parts.push(
-  part("shelf-left-frame", [0.2, 0.22, 0.25], lyingFrame, flatSeat(0)),
-  part("shelf-left-washer", plastic, alongFlatSeat(washerFlat), flatSeat(0)),
-  part("shelf-left-bearing", steel, alongFlatSeat(bearingFlat), flatSeat(0)),
-)
 const aluminium = [0.8, 0.82, 0.85]
-for (const { name, at, hole } of CUPS) {
-  const [cx, cy] = at
-  const centre = (a) => flat([cx, cy, a])
-  for (const [length, end] of [[605, ""], [855, "-wide"]]) {
-    // Up from the table, through the frame and the cup.
-    const tube = collar(0, length, 0, TUBE, 48).map((t) => t.map(([a, b, c]) => flat([cx + b, cy + c, a])))
-    parts.push(part(`shelf-tube-${name}${end}`, aluminium, tube, centre(0)))
+const TUBE_LENGTHS = [[605, ""], [855, "-wide"]]
+
+/** A shelf end flat on the table with its bearing, the tubes in its cups and a screw in each cup. */
+function lyingShelfEnd(prefix, triangles, seat, cups, { tubes = true, screws = true, move = (p) => p, end = "" } = {}) {
+  const place = flatAt(seat)
+  const at = (p) => move(place(p))
+  const along = (list) => list.map((t) => t.map(([a, b, c]) => at([seat[0] + b, seat[1] + c, a])))
+  const out = [
+    part(`${prefix}-frame${end}`, [0.2, 0.22, 0.25], triangles.map((t) => t.map(at)), at([seat[0], seat[1], 0])),
+    part(`${prefix}-washer${end}`, plastic, along(washerFlat), at([seat[0], seat[1], 0])),
+    part(`${prefix}-bearing${end}`, steel, along(bearingFlat), at([seat[0], seat[1], 0])),
+  ]
+  for (const { name, at: [cx, cy], hole } of cups) {
+    if (tubes) {
+      for (const [length, wide] of tubes === true ? TUBE_LENGTHS : [tubes]) {
+        const tube = collar(0, length, 0, TUBE, 48).map((t) => t.map(([a, b, c]) => at([cx + b, cy + c, a])))
+        out.push(part(`${prefix}-tube-${name}${wide || end}`, aluminium, tube, at([cx, cy, 0])))
+      }
+    }
+    if (!screws) continue
+    // From outside the cup in towards the tube's middle: `a` out along the hole.
+    const u = [Math.cos((hole * Math.PI) / 180), Math.sin((hole * Math.PI) / 180)]
+    const radial = ([a, b, c]) => at([cx + a * u[0] - b * u[1], cy + a * u[1] + b * u[0], HOLE_UP + c])
+    const screw = [
+      ...turned([[CUP_OUTSIDE, 0], [CUP_OUTSIDE, 3], [CUP_OUTSIDE + 2, 2.6], [CUP_OUTSIDE + 2.2, 0]], 24),
+      ...turned([[CUP_OUTSIDE - SCREW, 0], [CUP_OUTSIDE - SCREW + 1.5, 1.5], [CUP_OUTSIDE, 1.5], [CUP_OUTSIDE, 0]], 12),
+    ].map((t) => t.map(radial))
+    out.push(part(`${prefix}-screw-${name}${end}`, steel, screw, radial([CUP_OUTSIDE, 0, 0])))
   }
-  // From outside the cup in towards the tube's middle: `a` out along the hole.
-  const u = [Math.cos((hole * Math.PI) / 180), Math.sin((hole * Math.PI) / 180)]
-  const radial = ([a, b, c]) => flat([cx + a * u[0] - b * u[1], cy + a * u[1] + b * u[0], HOLE_UP + c])
-  const screw = [
-    ...turned([[CUP_OUTSIDE, 0], [CUP_OUTSIDE, 3], [CUP_OUTSIDE + 2, 2.6], [CUP_OUTSIDE + 2.2, 0]], 24),
-    ...turned([[CUP_OUTSIDE - SCREW, 0], [CUP_OUTSIDE - SCREW + 1.5, 1.5], [CUP_OUTSIDE, 1.5], [CUP_OUTSIDE, 0]], 12),
-  ].map((t) => t.map(radial))
-  parts.push(part(`shelf-tube-screw-${name}`, steel, screw, radial([CUP_OUTSIDE, 0, 0])))
+  return out
+}
+
+const left = readStl(frameFile)
+parts.push(
+  ...lyingShelfEnd("shelf-left", left.triangles, SEAT, CUPS).map((p) =>
+    // Named as the step before this script had them.
+    ({ ...p, name: p.name.replace("shelf-left-tube-", "shelf-tube-").replace("shelf-left-screw-", "shelf-tube-screw-") }),
+  ),
+)
+
+if (rightFile) {
+  // The right shelf end is the left one mirrored side to side: its cups and holes are mirrored too.
+  const right = readStl(rightFile)
+  const width = right.size[0]
+  const mirrored = (cups) => cups.map(({ name, at: [x, y], hole }) => ({ name, at: [width - x, y], hole: 180 - hole }))
+  const rightSeat = [width - SEAT[0], SEAT[1]]
+  parts.push(...lyingShelfEnd("shelf-right", right.triangles, rightSeat, mirrored(CUPS), { tubes: false }))
+  // The left shelf end with its tubes, turned over about the front-to-back axis onto the right one: its cups
+  // then come over the right one's, and the tubes' other ends stand in them.
+  for (const [length, end] of TUBE_LENGTHS) {
+    const over = ([x, y, z]) => [2 * AT[0] - x, 2 * AT[1] + length - y, z]
+    parts.push(...lyingShelfEnd("shelf-top", left.triangles, SEAT, CUPS, { tubes: [length, ""], move: over, end }))
+  }
+  // A wall, or anything straight and upright, against the straight sides of both shelf ends.
+  const straight = AT[0] + width - rightSeat[0]
+  parts.push(part("shelf-wall", [0.93, 0.92, 0.88], box([straight, AT[1], AT[2] - 220], [straight + 18, AT[1] + 1000, AT[2] + 160]), [straight, AT[1], AT[2]]))
 }
 console.log(writeGlb(output, parts).bytes, "bytes")

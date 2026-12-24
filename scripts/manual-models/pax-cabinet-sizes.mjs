@@ -261,11 +261,14 @@ function thickened(part) {
   return { ...part, position }
 }
 
-/** The shelf tubes are as long as the cabinet is wide: the 100 cm cabinet's are the ones named "-wide". */
-const shelfEndParts = (wide) =>
-  readGlb(shelfEnd)
-    .filter((part) => !part.name.startsWith("shelf-tube-") || part.name.startsWith("shelf-tube-screw") || part.name.endsWith("-wide") === wide)
+/** The shelf tubes are as long as the cabinet is wide: the 100 cm cabinet's parts are the ones named "-wide". */
+const shelfEndParts = (wide) => {
+  const all = readGlb(shelfEnd)
+  const twins = new Set(all.filter((part) => part.name.endsWith("-wide")).map((part) => part.name.replace(/-wide$/, "")))
+  return all
+    .filter((part) => (part.name.endsWith("-wide") ? wide : !(wide && twins.has(part.name))))
     .map((part) => ({ ...part, name: part.name.replace(/-wide$/, "") }))
+}
 
 const parts = readGlb(input).map(thickened)
 mkdirSync(outDir, { recursive: true })
