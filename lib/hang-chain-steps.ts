@@ -142,6 +142,14 @@ const BODY_SCREWS = [1, 2, 3, 4].flatMap((i) => [`elec-body-screw-${i}`, `elec-b
 const BODY_SLIDE = { from: 1, to: 4.5, out: 0.3 }
 const bodyScrewStart = (i: number) => 6.5 + i * 2.2
 const BODY_ON = "Slide Frame-Body over the electrics and screw it to T1 and T2"
+const FRONT_ON = "Slide Front on, and screw Front and Back to Frame-Body"
+/** M3 button head screws through the side flanges of Front (4) and Back (6) into Frame-Body's heat inserts. */
+const FRONT_SCREWS = [1, 2, 3, 4].map((i) => `elec-front-screw-${i}`)
+const BACK_SCREWS = [1, 2, 3, 4, 5, 6].map((i) => `elec-back-screw-${i}`)
+const FRONT_PARTS = ["elec-front", "elec-front-inlay"]
+/** In the order they go in: the left side, Front's and then Back's, then the right side. Front's 1 and 2 and Back's 1 to 3 are on the left. */
+const M3_ORDER = [...FRONT_SCREWS.slice(0, 2), ...BACK_SCREWS.slice(0, 3), ...FRONT_SCREWS.slice(2), ...BACK_SCREWS.slice(3)]
+const m3Start = (i: number) => 6 + i * 1.6 + (i >= 5 ? 2 : 0)
 
 /** A filament spool lying in the middle of the shelf, on its two lower tubes. */
 const SPOOL = "hung-spool"
@@ -1216,6 +1224,57 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Tighten them gently: there is a gap of about 3.6 mm between each wall and its supply, so screwing hard pulls the wall in.",
       ],
     },
+    {
+      title: FRONT_ON,
+      // Everything but the electrics box is hidden below, once all the steps are there.
+      hides: [],
+      adds: [...FRONT_PARTS, ...[...FRONT_SCREWS, ...BACK_SCREWS].flatMap((name) => [name, `${name}-socket`])],
+      motion: {
+        seconds: m3Start(9) + 3.5,
+        views: [
+          { at: 0, glide: 0, camera: [0.6, 0.45, -1], focus: ["elec-body"], span: 0.55 },
+          // Close to each screw as it goes in: the left side, Front's and then Back's, then the right side.
+          ...M3_ORDER.map((name, i) => ({
+            at: m3Start(i) - (i === 5 ? 1.6 : 0.6),
+            glide: i === 0 || i === 5 ? 1.2 : 0.6,
+            camera: [i < 5 ? -1 : 1, 0.2, 0.15] as Direction,
+            focus: [name],
+            span: 0.1,
+          })),
+          { at: m3Start(9) + 2, glide: 1.2, camera: [0.6, 0.45, -1], focus: ["elec-body"], span: 0.55 },
+        ],
+        tracks: [
+          // On from the open front, CAD + y, which is - z in the model, until its flanges are over the wall.
+          { parts: FRONT_PARTS, keys: [{ at: 1, offset: [0, 0, -0.25] }, { at: 4.5, offset: [0, 0, 0] }] },
+          ...M3_ORDER.map((name, i) => {
+            const out = i < 5 ? -1 : 1
+            const start = m3Start(i)
+            return {
+              parts: [name, `${name}-socket`],
+              spinAxis: "x" as const,
+              keys: [
+                { at: start, offset: [out * 0.03, 0, 0] as Direction, spin: 0 },
+                { at: start + 0.5, offset: [out * 0.008, 0, 0] as Direction, spin: 0 },
+                { at: start + 1.4, offset: [0, 0, 0] as Direction, spin: -out * 4 },
+              ],
+            }
+          }),
+        ],
+        reveals: M3_ORDER.flatMap((name, i) => [name, `${name}-socket`].map((part) => ({ part, from: m3Start(i) }))),
+      },
+      camera: [0.6, 0.45, -1],
+      focus: ["elec-body"],
+      parts: [
+        { name: "Front, 3D printed", quantity: 1 },
+        { name: "Button head screw, M3 x 8 mm", quantity: 10, note: "ISO 7380: four for Front, six for Back" },
+      ],
+      instructions: [
+        "Slide Front onto the open front of Frame-Body, until its side flanges lie over the walls and their holes are over the heat inserts.",
+        "Screw Front on with four M3 x 8 mm button head screws, two on each side, with the 2 mm hex key.",
+        "Screw Back on in the same way, with six of them, three on each side.",
+        "Tighten them by hand until they stop: the inserts are in plastic.",
+      ],
+    },
   ]
   // On the table, alone: the cabinet and everything in it are away while the shelves are put together.
   for (const step of steps.filter((step) => ON_THE_TABLE.includes(step.title))) {
@@ -1223,9 +1282,10 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
     step.hides = [...new Set([...(step.hides ?? []), ...everything, ...cabinet, ...before, ...onSide("right", before)])]
   }
   // Around the electrics box: everything else is away, and so are the tools used on the box.
-  const box = steps.find((step) => step.title === BODY_ON)!
   const tool = /iron|key|drill|screwdriver|foil/
-  const shownBefore = steps.slice(0, steps.indexOf(box)).flatMap((earlier) => [...(earlier.adds ?? []), ...(earlier.shows ?? [])])
-  box.hides = [...new Set([...everything, ...cabinet, ...shownBefore, ...onSide("right", shownBefore)])].filter((name) => !name.startsWith("elec-") || tool.test(name))
+  for (const box of steps.filter((step) => step.title === BODY_ON || step.title === FRONT_ON)) {
+    const shownBefore = steps.slice(0, steps.indexOf(box)).flatMap((earlier) => [...(earlier.adds ?? []), ...(earlier.shows ?? [])])
+    box.hides = [...new Set([...everything, ...cabinet, ...shownBefore, ...onSide("right", shownBefore)])].filter((name) => !name.startsWith("elec-") || tool.test(name))
+  }
   return steps
 }

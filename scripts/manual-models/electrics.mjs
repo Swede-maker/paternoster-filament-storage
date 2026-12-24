@@ -18,9 +18,9 @@ import { box, collar, turned, wire } from "./shapes.mjs"
 import { stlPart } from "./stl.mjs"
 import { HOUSINGS, WIRES } from "./wires.mjs"
 
-const [input, optoInput, sensorInput, backInput, output, bodyInput] = process.argv.slice(2)
+const [input, optoInput, sensorInput, backInput, output, bodyInput, frontInput] = process.argv.slice(2)
 if (!output) {
-  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <Back.step> <out.glb> [<Frame-Body.step>]")
+  console.error("usage: OCCT=<folder> node scripts/manual-models/electrics.mjs <Electric Rack.step> <opto module.step> <SN04-N sensor.step> <Back.step> <out.glb> [<Frame-Body.step> [<Front.step>]]")
   process.exit(2)
 }
 
@@ -468,6 +468,37 @@ if (bodyInput) {
     again("elec-body-screw-4", "elec-body-screw-3", BODY_SCREWS[3]),
     again("elec-body-screw-4-socket", "elec-body-screw-3-socket", BODY_SCREWS[3]),
   )
+
+  if (frontInput) {
+    // Front, which slides on from the open front, and its thin inlays. Front and Back are screwed to the heat
+    // inserts in Frame-Body's side walls through their side flanges, 1.8 mm thick and 0.2 mm off the wall:
+    // M3 x 8 mm button head screws, which reach 2 mm past the 4 mm insert.
+    const front = readStep(frontInput, 0.3, 0.5)
+    const trianglesOf = (mesh) => {
+      const p = mesh.attributes.position.array
+      const index = mesh.index.array
+      const out = []
+      for (let i = 0; i < index.length; i += 3) out.push([0, 1, 2].map((j) => [p[index[i + j] * 3], p[index[i + j] * 3 + 1], p[index[i + j] * 3 + 2]]))
+      return out
+    }
+    const [plate, ...inlays] = [...front.meshes].sort((a, b) => b.index.array.length - a.index.array.length)
+    parts.push(drawn("elec-front", [0.3, 0.32, 0.36], trianglesOf(plate)))
+    if (inlays.length) parts.push(drawn("elec-front-inlay", [0.85, 0.86, 0.88], inlays.flatMap(trianglesOf)))
+    const button = [...turned([[-8, 0], [-8, 1.5], [0, 1.5], [0, 0]], 16), ...turned([[0, 0], [0, 2.85], [0.4, 2.85], [1.65, 1.6], [1.65, 0]], 24)]
+    const hex = collar(1.6, 1.67, 0, 1.15, 6)
+    const sides = [[-117.6, -1], [134.6, 1]]
+    const FRONT_SCREWS = sides.flatMap(([x, side]) => [69.5, 119.5].map((z) => [[x, 81.4, z], side]))
+    const BACK_SCREWS = sides.flatMap(([x, side]) => [19.5, 69.5, 119.5].map((z) => [[x, -144.6, z], side]))
+    for (const [prefix, list] of [["elec-front-screw", FRONT_SCREWS], ["elec-back-screw", BACK_SCREWS]]) {
+      list.forEach(([at, side], i) => {
+        // The first screw on each side is drawn; the others on that side are copies of it.
+        const first = list.findIndex(([, s]) => s === side)
+        const name = `${prefix}-${i + 1}`
+        if (i === first) parts.push(outOf(name, steel, button, at, side), outOf(`${name}-socket`, [0.03, 0.03, 0.03], hex, at, side))
+        else parts.push(again(name, `${prefix}-${first + 1}`, at), again(`${name}-socket`, `${prefix}-${first + 1}-socket`, at))
+      })
+    }
+  }
 }
 
 const { bytes } = writeGlb(output, parts)
