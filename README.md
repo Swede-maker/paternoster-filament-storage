@@ -439,3 +439,16 @@ network. Klipper needs Moonraker; Prusa needs PrusaLink enabled on the printer.
 **The carousel stops randomly or "ESP32 not answering".**
 Only one agent may run. Restart it with `sudo systemctl restart paternoster-agent`
 and never start `paternoster_agent.py` by hand or under PM2 as well.
+
+---
+
+## License
+
+PAX is licensed under the **[GNU Affero General Public License v3.0](LICENSE)** (AGPL-3.0),
+the same license as PrusaSlicer. This covers everything in the repository: the app, the
+agents and firmware, and the 3D print files.
+
+You may use, copy, change and share it, also commercially. If you share it, or a changed
+version of it, you must share it under the same license with its source code, and keep the
+copyright notice. If you run a changed version as a service that others use over a network,
+you must offer them its source code too.
