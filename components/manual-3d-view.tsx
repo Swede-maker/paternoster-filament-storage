@@ -476,8 +476,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       const rise = current.bend?.rise
       const lift = rise ? (parts.get(rise.part)?.home.y ?? rise.y) - rise.y : 0
       const bendTo = (groups: Bend[], at: "place" | "start", turned: "turn" | "startTurn") => {
-        for (const { parts: names, pivot, turn, move } of groups) {
-          const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), turn)
+        for (const { parts: names, pivot, turn, move, axis = [1, 0, 0] } of groups) {
+          const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...axis).normalize(), turn)
           const centre = new THREE.Vector3(...pivot)
           for (const name of names) {
             const part = parts.get(name)
@@ -491,8 +491,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       bendTo(current.bend?.before?.(shelves) ?? [], "start", "startTurn")
       // A bend with frames: each part's place and turn in every frame, for the motion to go through.
       for (const [i, groups] of (current.bend?.frames?.(shelves) ?? []).entries()) {
-        for (const { parts: names, pivot, turn, move } of groups) {
-          const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), turn)
+        for (const { parts: names, pivot, turn, move, axis = [1, 0, 0] } of groups) {
+          const round = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(...axis).normalize(), turn)
           const centre = new THREE.Vector3(...pivot)
           for (const name of names) {
             const part = parts.get(name)
