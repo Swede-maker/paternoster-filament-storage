@@ -5,7 +5,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react"
 import { ChevronLeft, ChevronRight, Download, LoaderCircle, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { BOM_MANUAL, printList, printListText, shoppingList, toolList, type BomItem, type PrintItem } from "@/lib/bom"
+import { BOM_MANUAL, printList, printListText, printReadmeText, settingsText, shoppingList, toolList, type BomItem, type PrintItem } from "@/lib/bom"
 import type { ManualSize } from "@/lib/assembly-manuals"
 import { axleCover } from "@/lib/axle-cover"
 import { DEFAULT_HOLE_SAW, HOLE_SAWS, holeGuide, toStl } from "@/lib/hole-guide"
@@ -105,7 +105,8 @@ function Row({ item, ticked, onToggle, done }: { item: BomItem | PrintItem; tick
         <span className="w-12 shrink-0 text-right font-semibold tabular-nums">{item.quantity} x</span>
         <span className={`min-w-0 flex-1 [overflow-wrap:anywhere] ${ticked ? "text-muted-foreground line-through" : ""}`}>
           {item.name}
-          {item.note && <span className="block text-xs text-muted-foreground no-underline">{item.note}</span>}
+          {item.note && <span className="block text-xs text-muted-foreground">{item.note}</span>}
+          {"settings" in item && <span className="block text-xs text-primary">{settingsText(item.settings)}</span>}
         </span>
       </label>
     </li>
@@ -170,8 +171,13 @@ function Bom({ size }: { size: ManualSize }) {
     try {
       const folder = `PAX-${size.id}-print-files`
       const files = await Promise.all(print.map(async (item) => ({ name: `${folder}/${item.group}/${zipName(item)}`, data: await stlOf(item, tube, saw) })))
-      const list = printListText(size, tube, saw, print, (item) => `${item.group}/${zipName(item)}`)
-      const zip = makeZip([{ name: `${folder}/PRINT-LIST.txt`, data: new TextEncoder().encode(list) }, ...files])
+      const named = (item: PrintItem) => `${item.group}/${zipName(item)}`
+      const text = (body: string) => new TextEncoder().encode(body)
+      const zip = makeZip([
+        { name: `${folder}/README.txt`, data: text(printReadmeText(size, tube, saw, print, named)) },
+        { name: `${folder}/PRINT-LIST.txt`, data: text(printListText(size, tube, saw, print, named)) },
+        ...files,
+      ])
       const url = URL.createObjectURL(zip)
       const link = document.createElement("a")
       link.href = url
@@ -228,7 +234,7 @@ function Bom({ size }: { size: ManualSize }) {
             {busy ? "Making the ZIP file…" : "Download all STL files (ZIP)"}
           </Button>
           <p className="text-xs text-muted-foreground text-pretty">
-            Every file below, made for {tube} mm tubes and a {saw} mm hole saw. Each file name ends with how many to print, and PRINT-LIST.txt lists them all.
+            Every file below, made for {tube} mm tubes and a {saw} mm hole saw. Each file name ends with how many to print. README.txt has the recommended print settings, and PRINT-LIST.txt lists every file.
           </p>
           {error && (
             <p role="alert" className="text-sm text-destructive">
