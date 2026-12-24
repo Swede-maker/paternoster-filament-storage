@@ -14,13 +14,14 @@ physical paternoster carousel and connect it to the PAX web app.
 ```
 
 The agent supports two **motor drive modes**, selected in the app (setup wizard
-or *Settings → Units → Motor drive*) and persisted on the Pi in
+or *Settings → Storage units → Motor drive*) and persisted on the Pi in
 `/var/lib/pax-agent/motor.json`:
 
 | Mode | Hardware | Section |
 | --- | --- | --- |
 | `dc` (default) | **Two** brushed DC motors, each on its own BTS7960 / IBT-2 bridge | [DC drive](#dc-drive-two-bts7960-bridges) |
 | `servo` | **Two** StepperOnline **iSV57T** integrated servos on PUL/DIR | [Servo drive](#servo-drive-two-isv57t-on-puldir) |
+| `servo` with an ESP32 | **Two** closed-loop steppers (**CL57T / CL86Y**) or AC servos (**A6-RS**) on separate drives, pulsed by an **ESP32** | [ESP32 motor controller](esp32-servo/README.md) |
 
 A carousel always has **two motors — one per chain, one on each side** (motor
 **A** and motor **B**). In both modes they run in lockstep during a move, and
@@ -153,7 +154,7 @@ instead of the two BTS7960 bridges:
   PUL/DIR/ALM), so by default the servos simply stay on and you move the
   carousel with the jog arrows. Optionally, a relay in the drives' +Vdc lead
   on **GPIO 17/25** lets the agent cut the servo supply after an idle timeout
-  (*Settings → Motor drive → Release servos after idle*, default *Always on*)
+  (*Settings → Storage units → Motor drive → Release servos after idle*, default *Always on*)
   or on the **Release** button; any move or jog powers the drives up again
   first and re-homes.
 
@@ -171,7 +172,7 @@ enables two things:
   Both are ignored (logged as `shelf edge ignored as bounce/re-entry`). On the
   servo the distance is measured in pulses; on DC it falls back to a fraction of
   the pitch *time* measured earlier in the same move.
-- **Calibrate** (*Settings → Motor drive → Positioning*): one continuous run at
+- **Calibrate** (*Settings → Storage units → Motor drive → Positioning*): one continuous run at
   homing speed. The agent homes on the index flag (zeroing the odometer without
   stopping), measures the index window width and counts shelf flags on the way
   round, and stops on the next index edge. The result is **pulses per
@@ -266,7 +267,7 @@ to the Pi's GND so the opto inputs have a return path.
 
 #### Drive configuration (DIP switches / software)
 
-Set these on **both** servos; the app's *Settings → Motor drive* values must match.
+Set these on **both** servos; the app's *Settings → Storage units → Motor drive* values must match.
 
 | Setting | Value | Why |
 | --- | --- | --- |
@@ -737,7 +738,7 @@ browser --SSE--> web app server --WebSocket--> Pi agent :8765
 ```
 
 So **the machine that must reach the Pi is the app server**, not your phone or
-laptop. A cloud-hosted app server (Vercel, or the v0 preview) has no route to a
+laptop. A cloud-hosted app server has no route to a
 private `192.168.x.x` address, so it can never connect no matter how healthy the
 agent is — you get `offline` forever while `systemctl status` shows the agent
 listening happily.
@@ -761,20 +762,15 @@ No environment variables or database server are needed: state is kept in a local
 SQLite file on the machine running the app. If the app reports a load error after
 an update, rebuild the native module with `pnpm rebuild better-sqlite3`.
 
-> **The v0 preview cannot drive hardware.** Its server runs in the cloud, so
-> `127.0.0.1` there means the cloud sandbox — not your Pi — and there are no GPIO
-> pins. Use the preview for UI work only; motors move only from an app server
-> running on the Pi.
-
 > Exposing the Pi to a cloud-hosted app server (Tailscale, Cloudflare Tunnel)
 > also works, but the agent has **no authentication** — anyone who can reach the
 > port can drive the motor. Don't do it without putting auth in front.
 
 ## Connect it in the app
 
-1. Open the app → **Settings** → **Linked paternoster units**.
-2. Either **Link another unit** and choose **Real Pi**, or on an existing unit
-   press **Connect real Pi**.
+1. Open the app → **Settings** → **Storage units**.
+2. Either press **Add storage unit** and choose the controller **Real Pi**, or on an
+   existing unit press **Connect real Pi**.
 3. Enter the Pi's **IP address / hostname** and the **agent port** (default 8765).
    Use `127.0.0.1` when the app runs on the Pi itself; otherwise find the Pi's IP
    with `hostname -I`, or use its `raspberrypi.local` name.

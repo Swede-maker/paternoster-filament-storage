@@ -121,8 +121,8 @@ pio device monitor
 2. **Master link.** The ESP32 joins the router and registers with the master,
    like a slave Pi. From then on Wi-Fi changes made on the master are pushed to it
    too. If the router is gone, it joins the master's hotspot after 45 s.
-3. **Add it in the app.** Settings → **Hardware** (or Filament) → **Add storage
-   unit** → driver **Hardware**. Then set:
+3. **Add it in the app.** Settings → **Storage units** → **Add storage unit**, a
+   paternoster with the controller **Real Pi** (the same for an ESP32). Then set:
    - **Address:** the ESP32 hostname from the serial monitor, for example
      `pax-esp32-3fa1.local` (or its IP address)
    - **Port:** `8765`

@@ -12,7 +12,7 @@ import { PhotoScanButton } from "./photo-scan-button"
 function cameraSupported(): boolean {
   if (typeof window === "undefined" || typeof navigator === "undefined") return false
   // getUserMedia is exposed only in a secure context (HTTPS or localhost).
-  // Serving the app over plain http:// on a LAN IP (e.g. http://192.168.0.52)
+  // Serving the app over plain http:// on a LAN IP (e.g. http://192.168.1.50)
   // is the usual reason a phone camera "doesn't work" — the API is missing.
   return !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function"
 }

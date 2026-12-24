@@ -321,7 +321,7 @@ function useBambuTokenRefresh(printer: Printer) {
       if (!res.ok) {
         // Leave the lock set so we don't retry a bad token every tick; a manual
         // Re-link (new token) resets it via the effect's dependency change.
-        console.log("[v0] Bambu token refresh failed:", res.error)
+        console.log("[pax] Bambu token refresh failed:", res.error)
         return
       }
       dispatch({

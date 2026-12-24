@@ -3887,7 +3887,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // prevents the empty initial state from overwriting the user's real data
         // in the database. We surface an error screen instead of the setup wizard.
         const msg = (e as Error).message
-        console.log("[v0] initial system load failed:", msg)
+        console.log("[pax] initial system load failed:", msg)
         if (!cancelled) {
           setLoadError(msg || "Could not load your data")
           setReady()
@@ -3952,7 +3952,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           dispatch({ type: "ADOPT_SAVED", saved: stored, sent })
         }
       } catch (e) {
-        console.log("[v0] system save failed:", (e as Error).message)
+        console.log("[pax] system save failed:", (e as Error).message)
         setSaveError((e as Error).message || "Save failed")
         if (e instanceof StaleBuildError) reloadForNewBuild()
       } finally {

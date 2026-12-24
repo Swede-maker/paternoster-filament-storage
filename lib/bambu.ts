@@ -185,7 +185,7 @@ async function postCloud(payload: Record<string, unknown>): Promise<any> {
     }
     return { ok: false, error: `Unexpected response from the app server (${res.status}).` }
   } catch (err) {
-    console.log("[v0] Bambu cloud sign-in request failed:", err)
+    console.log("[pax] Bambu cloud sign-in request failed:", err)
     if (err instanceof DOMException && err.name === "AbortError") {
       return {
         ok: false,
