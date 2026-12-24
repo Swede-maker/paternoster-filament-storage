@@ -9,7 +9,7 @@ import { sprocketTracks } from "./electrics-steps"
 
 type Track = StepMotion["tracks"][number]
 
-export const HANG_CHAIN_TOOLS = ["Allen key for the shaft collar's screws", "Vise, or a clamp with two flat pieces of wood, for the bearing"]
+export const HANG_CHAIN_TOOLS = ["Allen key for the shaft collar's screws", "Vise, or a clamp with two flat pieces of wood, for the bearing", "Hex key, 4 mm, an 8 mm spanner and an M5 nut, to press the bearings into the shelf ends"]
 
 /** Worked out for the 201 cm cabinet; the taller one has its sprockets higher. */
 const RISE = { part: "top-wheel", y: TOP.y }
@@ -51,6 +51,13 @@ const topSprocketsCalibrating = (shelves: number) => {
   const turned = (time: number) => turns * (Math.min(1, Math.max(0, (time - CALIBRATION.from) / (to - CALIBRATION.from))) - 1)
   return sprocketTracks(["left", "right"], turned, times)
 }
+
+/** A shelf end on a table, with what goes into its bearing seat. The screw and the nut are only a tool. */
+const SHELF_END = ["shelf-end-frame", "shelf-end-washer", "shelf-end-bearing", "shelf-end-bearing-seal"]
+const PRESS_TOOL = ["shelf-end-screw", "shelf-end-screw-socket"]
+/** How far the bearing stands up out of its seat before it is pressed in, in metres. */
+const UNPRESSED = 0.0073
+const PRESS_SECONDS = 14
 
 /** When the chains are jogged two links on between these times, the top sprockets turn two teeth with them, ending where they are drawn. */
 const JOG = { from: 1.6, to: 4.4, links: 2 }
@@ -504,6 +511,81 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Then it goes a whole turn more and counts the motor's pulses for one turn.",
         "So it is normal that it goes round almost twice before it stops.",
         "Wait until it has stopped and the app says the calibration is done.",
+      ],
+    },
+    {
+      title: "Press the bearings into the shelf ends",
+      hides: away,
+      // Only on the table in this step; the screw and the nut come and go with the motion.
+      shows: SHELF_END,
+      bend: { ...PLACED, groups: (shelves) => chainsAt(calibration(shelves).total)(shelves) },
+      motion: {
+        seconds: PRESS_SECONDS,
+        views: [
+          // From above and from below, so that the cabinet is not behind it.
+          { at: 0, glide: 0, camera: [0.2, 1, 0.5], focus: ["shelf-end-frame"], span: 0.3 },
+          { at: 0.3, glide: 1.4, camera: [0.3, 1, 0.6], focus: ["shelf-end-bearing"], span: 0.06 },
+          { at: 5.3, glide: 1.2, camera: [0.3, -1, 0.5], focus: ["shelf-end-bearing", "shelf-end-nut"], span: 0.07 },
+          { at: 7.3, glide: 1.2, camera: [0.4, 1, 0.9], focus: ["shelf-end-bearing", "shelf-end-nut"], span: 0.07 },
+        ],
+        tracks: [
+          { parts: ["shelf-end-washer"], keys: [{ at: 0.6, offset: [0, 0.04, 0] }, { at: 1.7, offset: [0, 0, 0] }, { at: PRESS_SECONDS, offset: [0, 0, 0] }] },
+          // The bearing onto the seat, where it stops: it is a press fit. Then pressed down by the screw.
+          {
+            parts: ["shelf-end-bearing", "shelf-end-bearing-seal"],
+            keys: [
+              { at: 2.2, offset: [0, 0.05, 0] },
+              { at: 3.3, offset: [0, UNPRESSED, 0] },
+              { at: 7.6, offset: [0, UNPRESSED, 0] },
+              { at: 10.4, offset: [0, 0, 0] },
+              { at: PRESS_SECONDS, offset: [0, 0, 0] },
+            ],
+          },
+          // The screw down through it, tightened, and out again.
+          {
+            parts: PRESS_TOOL,
+            spinAxis: "y",
+            keys: [
+              { at: 3.8, offset: [0, 0.07, 0], spin: 0 },
+              { at: 5, offset: [0, UNPRESSED, 0], spin: 0 },
+              { at: 7.6, offset: [0, UNPRESSED, 0], spin: 0 },
+              { at: 10.4, offset: [0, 0, 0], spin: -6 },
+              { at: 12.2, offset: [0, 0, 0], spin: -6 },
+              { at: 13.4, offset: [0, 0.07, 0], spin: -6 },
+            ],
+          },
+          // The nut on from below, and off again.
+          {
+            parts: ["shelf-end-nut"],
+            spinAxis: "y",
+            keys: [
+              { at: 5.6, offset: [0, -0.035, 0], spin: 0 },
+              { at: 7, offset: [0, UNPRESSED - 0.0073, 0], spin: 3 },
+              { at: 7.6, offset: [0, UNPRESSED - 0.0073, 0], spin: 3 },
+              { at: 11, offset: [0, 0, 0], spin: 3 },
+              { at: 11.4, offset: [0, 0, 0], spin: 3 },
+              { at: 12.2, offset: [0, -0.035, 0], spin: 0 },
+            ],
+          },
+        ],
+        reveals: [],
+      },
+      camera: [0.3, 1, 0.6],
+      focus: ["shelf-end-bearing"],
+      parts: (shelves) => [
+        { name: "Shelf end, 3D printed", quantity: shelves * 2, note: "two for each shelf" },
+        { name: "Bearing-Washer, 3D printed", quantity: shelves * 2, note: "the thin ring" },
+        { name: "Bearing 625-2RS", quantity: shelves * 2, note: "16 x 5 x 5 mm" },
+        { name: "Hex socket screw, M5 x 25 mm, and an M5 nut", quantity: 1, note: "only to press the bearings in: one of the screws for the shelf arms does" },
+      ],
+      instructions: (shelves) => [
+        `Do this for every shelf end: ${shelves * 2} of them, two for each shelf.`,
+        "Lay the shelf end on the table with the bearing seat up: the 16 mm hole in the tab on its straight side.",
+        "Put the thin Bearing-Washer in, at the bottom of the seat.",
+        "Put a 625 bearing on top of it. It is a press fit, so it does not go in by hand.",
+        "Push an M5 x 25 hex socket screw down through the bearing and the hole, and screw an M5 nut onto it from below.",
+        "Tighten the screw with the 4 mm hex key, holding the nut with the spanner. Its head presses the bearing down into the seat. Stop when the bearing sits on the washer.",
+        "Take the nut and the screw off again, and check that the bearing turns freely.",
       ],
     },
   ]
