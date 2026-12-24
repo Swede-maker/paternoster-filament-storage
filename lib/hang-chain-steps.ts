@@ -279,7 +279,7 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
   const everything = [...earlier, ...loops, ...left, ...onSide("right", left)]
   const leftHung = (shelves: number) => [...chainOnSprockets(shelves), ...idleOnSprocket(shelves)]
   const bothHung = (shelves: number) => [...leftHung(shelves), ...sideBends("right", leftHung)(shelves)]
-  return [
+  const steps: ManualStep[] = [
     ...sideSteps("left", away, everything, () => []),
     ...sideSteps("right", away, everything, leftHung),
     {
@@ -515,7 +515,10 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
     },
     {
       title: "Press the bearings into the shelf ends",
-      hides: away,
+      // Everything else is hidden below, once all the steps are there.
+      hides: [],
+      // See-through, so that the washer and the bearing are seen down in the seat.
+      glass: ["shelf-end-frame"],
       // Only on the table in this step; the screw and the nut come and go with the motion.
       shows: SHELF_END,
       bend: { ...PLACED, groups: (shelves) => chainsAt(calibration(shelves).total)(shelves) },
@@ -524,7 +527,9 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         views: [
           // From above and from below, so that the cabinet is not behind it.
           { at: 0, glide: 0, camera: [0.2, 1, 0.5], focus: ["shelf-end-frame"], span: 0.3 },
-          { at: 0.3, glide: 1.4, camera: [0.3, 1, 0.6], focus: ["shelf-end-bearing"], span: 0.06 },
+          // Straight down into the seat while the washer goes in.
+          { at: 0.3, glide: 1.2, camera: [0.08, 1, 0.25], focus: ["shelf-end-bearing"], span: 0.05 },
+          { at: 2, glide: 1, camera: [0.3, 1, 0.6], focus: ["shelf-end-bearing"], span: 0.06 },
           { at: 5.3, glide: 1.2, camera: [0.3, -1, 0.5], focus: ["shelf-end-bearing", "shelf-end-nut"], span: 0.07 },
           { at: 7.3, glide: 1.2, camera: [0.4, 1, 0.9], focus: ["shelf-end-bearing", "shelf-end-nut"], span: 0.07 },
         ],
@@ -589,4 +594,9 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       ],
     },
   ]
+  // On the table, alone: the cabinet and everything in it are away while the bearings are pressed in.
+  const pressing = steps.find((step) => step.title === "Press the bearings into the shelf ends")!
+  const before = steps.slice(0, steps.indexOf(pressing)).flatMap((step) => [...(step.adds ?? []), ...(step.shows ?? [])])
+  pressing.hides = [...new Set([...everything, ...cabinet, ...before, ...onSide("right", before)])]
+  return steps
 }
