@@ -14,6 +14,7 @@ when no phone or computer has the app open. See [Background filament tracking](#
 
 Building the carousel? The **[Assembly Manual](https://swede-maker.github.io/paternoster-filament-storage/)** opens
 in your browser, step by step with wiring diagrams, on a computer, tablet or phone.
+The printed parts are in [3D-print-files](3D-print-files): STL files to print, and STEP files to change.
 
 ---
 

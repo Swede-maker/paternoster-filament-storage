@@ -276,11 +276,11 @@ const FASTEN_ARMS: StepMotion = {
 
 /** For both chains and the number of shelves the user picked. */
 export const chainParts = (shelves: number): ManualItem[] => [
-  { name: "Chain plate, inner", quantity: shelves * 20, note: "Cain-Link-Chamfer, 3D printed" },
-  { name: "Chain plate, outer", quantity: shelves * 10, note: "Cain-Link, 3D printed" },
-  { name: "Chain plate with heat inserts", quantity: shelves * 8, note: "Cain-Link-Heatinsert, 3D printed" },
-  { name: "Chain plate for the shelf arms", quantity: shelves * 2, note: "Cain-Link-Heatinsert-Arm-Mount, 3D printed" },
-  { name: "Chain bushing", quantity: shelves * 20, note: "Cain-Link-Bushing, 3D printed" },
+  { name: "Chain plate, inner", quantity: shelves * 20, note: "Chain-Link-Chamfer, 3D printed" },
+  { name: "Chain plate, outer", quantity: shelves * 10, note: "Chain-Link, 3D printed" },
+  { name: "Chain plate with heat inserts", quantity: shelves * 8, note: "Chain-Link-Heatinsert, 3D printed" },
+  { name: "Chain plate for the shelf arms", quantity: shelves * 2, note: "Chain-Link-Heatinsert-Arm-Mount, 3D printed" },
+  { name: "Chain bushing", quantity: shelves * 20, note: "Chain-Link-Bushing, 3D printed" },
   { name: "Heat insert, M5 x 4 x 7 mm", quantity: shelves * 22, note: "16 for each shelf in the chain plates, 6 in the shelf arms" },
   { name: "Cross recess screw, M5 x 30 mm, DIN 7985", quantity: shelves * 16, note: "for the chain" },
   { name: "Cross recess screw, M5 x 40 mm, DIN 7985", quantity: shelves * 4, note: "for the shelf arms" },
