@@ -1,5 +1,5 @@
-# Publishes the assembly manuals as a web page on GitHub Pages, without the 3D
-# view (scripts/manual-site). Runs when the manuals change, or by hand.
+# Publishes the assembly manuals and the bill of materials as a web page on GitHub
+# Pages, without the 3D view (scripts/manual-site). Runs when the manuals change, or by hand.
 name: Assembly Manual site
 
 on:
@@ -10,6 +10,7 @@ on:
       - "components/**"
       - "app/globals.css"
       - "public/manual/**"
+      - "3D-print-files/STL/**"
       - "scripts/manual-site/**"
       - ".github/workflows/manual-site.yml"
   workflow_dispatch:
