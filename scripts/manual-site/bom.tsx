@@ -260,7 +260,7 @@ function Bom({ size }: { size: ManualSize }) {
             Open the Assembly Manual for this cabinet
           </a>
           <a className="text-sm text-primary underline-offset-2 hover:underline" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
-            Questions? Ask in the PAX Discord
+            Questions? Ask in the Discord
           </a>
         </span>
         <Button
