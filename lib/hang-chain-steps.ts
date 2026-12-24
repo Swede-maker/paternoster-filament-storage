@@ -136,6 +136,13 @@ const bodyIronTracks = (): Track[] =>
     return { parts: [part], keys: [{ at: 0, offset: keys[0].offset }, ...keys] }
   })
 
+/** M4 screws through the holes at the bottom of Frame-Body's side walls into T1 and T2: two in each wall. */
+const BODY_SCREWS = [1, 2, 3, 4].flatMap((i) => [`elec-body-screw-${i}`, `elec-body-screw-${i}-socket`])
+/** Frame-Body comes on from the open front, CAD + y, which is - z in the model. */
+const BODY_SLIDE = { from: 1, to: 4.5, out: 0.3 }
+const bodyScrewStart = (i: number) => 6.5 + i * 2.2
+const BODY_ON = "Slide Frame-Body over the electrics and screw it to T1 and T2"
+
 /** A filament spool lying in the middle of the shelf, on its two lower tubes. */
 const SPOOL = "hung-spool"
 /** Every shelf on its section's joint, with its spool, the chains moved `forward` links on from where they were built. */
@@ -1165,11 +1172,60 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Do the same with the other holes in that wall, then with the five in the other side wall.",
       ],
     },
+    {
+      title: BODY_ON,
+      // Everything but the electrics box is hidden below, once all the steps are there.
+      hides: [],
+      adds: BODY_SCREWS,
+      motion: {
+        seconds: bodyScrewStart(3) + 3,
+        views: [
+          { at: 0, glide: 0, camera: [0.6, 0.45, -1], focus: ["elec-body"], span: 0.55 },
+          // Low, at the left wall's screws, then the right wall's.
+          { at: 5, glide: 1.2, camera: [-1, 0.15, -0.2], focus: ["elec-body-screw-1", "elec-body-screw-2"], span: 0.1 },
+          { at: bodyScrewStart(2) - 1.2, glide: 1.2, camera: [1, 0.15, -0.2], focus: ["elec-body-screw-3", "elec-body-screw-4"], span: 0.1 },
+          { at: bodyScrewStart(3) + 2.2, glide: 1, camera: [0.6, 0.45, -1], focus: ["elec-body"], span: 0.55 },
+        ],
+        tracks: [
+          { parts: ["elec-body", ...BODY_INSERTS], keys: [{ at: BODY_SLIDE.from, offset: [0, 0, -BODY_SLIDE.out] }, { at: BODY_SLIDE.to, offset: [0, 0, 0] }] },
+          ...[1, 2, 3, 4].map((n, i) => {
+            const out = i < 2 ? -1 : 1
+            const start = bodyScrewStart(i)
+            return {
+              parts: [`elec-body-screw-${n}`, `elec-body-screw-${n}-socket`],
+              spinAxis: "x" as const,
+              keys: [
+                { at: start, offset: [out * 0.04, 0, 0] as Direction, spin: 0 },
+                { at: start + 0.6, offset: [out * 0.01, 0, 0] as Direction, spin: 0 },
+                { at: start + 1.8, offset: [0, 0, 0] as Direction, spin: -out * 5 },
+              ],
+            }
+          }),
+        ],
+        reveals: [1, 2, 3, 4].flatMap((n, i) => [`elec-body-screw-${n}`, `elec-body-screw-${n}-socket`].map((part) => ({ part, from: bodyScrewStart(i) }))),
+      },
+      camera: [-1, 0.15, -0.2],
+      focus: ["elec-body"],
+      info: "T1 and T2 have M4 threads in their sides: the holes at the bottom of Frame-Body's side walls are made to line up with them.",
+      warning: "Use screws no longer than 10 mm. A longer screw reaches into the power supply.",
+      parts: [{ name: "Socket head screw, M4 x 10 mm", quantity: 4, note: "two in each side wall" }],
+      instructions: [
+        "Slide Frame-Body over the electrics from the open front, all the way back to Back. Its side walls go outside T1 and T2.",
+        "Line up the two holes at the bottom of each side wall with the threaded holes in the side of the supply behind it.",
+        "Screw an M4 x 10 mm socket head screw into each hole with the 3 mm hex key, four in all.",
+        "Tighten them gently: there is a gap of about 3.6 mm between each wall and its supply, so screwing hard pulls the wall in.",
+      ],
+    },
   ]
   // On the table, alone: the cabinet and everything in it are away while the shelves are put together.
   for (const step of steps.filter((step) => ON_THE_TABLE.includes(step.title))) {
     const before = steps.slice(0, steps.indexOf(step)).flatMap((earlier) => [...(earlier.adds ?? []), ...(earlier.shows ?? [])])
     step.hides = [...new Set([...(step.hides ?? []), ...everything, ...cabinet, ...before, ...onSide("right", before)])]
   }
+  // Around the electrics box: everything else is away, and so are the tools used on the box.
+  const box = steps.find((step) => step.title === BODY_ON)!
+  const tool = /iron|key|drill|screwdriver|foil/
+  const shownBefore = steps.slice(0, steps.indexOf(box)).flatMap((earlier) => [...(earlier.adds ?? []), ...(earlier.shows ?? [])])
+  box.hides = [...new Set([...everything, ...cabinet, ...shownBefore, ...onSide("right", shownBefore)])].filter((name) => !name.startsWith("elec-") || tool.test(name))
   return steps
 }

@@ -451,6 +451,23 @@ if (bodyInput) {
     outOf("elec-body-iron", [0.85, 0.2, 0.18], IRON, BODY_INSERTS[0], -1),
     outOf("elec-body-iron-right", [0.85, 0.2, 0.18], IRON, BODY_INSERTS[5], 1),
   )
+  // The holes down by the bottom edge line up with the M4 threads in the sides of T1 and T2: M4 x 10 mm socket
+  // head screws, their heads against the wall. From under the head, 3 mm of wall, 3.6 mm of air and the 1.8 mm
+  // side of the supply: the tip is 1.6 mm inside it.
+  const BODY_SCREWS = [-115.6, 132.6].flatMap((x) => [-101.6, 48.4].map((y) => [x, y, -2]))
+  const screw = [...turned([[-10, 0], [-10, 2], [0, 2], [0, 0]], 16), ...turned([[0, 0], [0, 3.5], [3.6, 3.5], [4, 3.1], [4, 0]], 24)]
+  const socket = collar(3.95, 4.02, 0, 1.5, 6)
+  const steel = [0.12, 0.12, 0.13]
+  parts.push(
+    outOf("elec-body-screw-1", steel, screw, BODY_SCREWS[0], -1),
+    outOf("elec-body-screw-1-socket", [0.03, 0.03, 0.03], socket, BODY_SCREWS[0], -1),
+    again("elec-body-screw-2", "elec-body-screw-1", BODY_SCREWS[1]),
+    again("elec-body-screw-2-socket", "elec-body-screw-1-socket", BODY_SCREWS[1]),
+    outOf("elec-body-screw-3", steel, screw, BODY_SCREWS[2], 1),
+    outOf("elec-body-screw-3-socket", [0.03, 0.03, 0.03], socket, BODY_SCREWS[2], 1),
+    again("elec-body-screw-4", "elec-body-screw-3", BODY_SCREWS[3]),
+    again("elec-body-screw-4-socket", "elec-body-screw-3-socket", BODY_SCREWS[3]),
+  )
 }
 
 const { bytes } = writeGlb(output, parts)
