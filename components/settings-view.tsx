@@ -305,7 +305,7 @@ export function SettingsView() {
       {/* Community — the Discord server */}
       <Section icon={<MessagesSquare className="h-5 w-5 text-primary" />} title="Community">
         <p className="text-sm text-muted-foreground text-pretty">
-          Questions about building or using PAX, ideas, or improvements you would like to see? Join the PAX Discord server.
+          Questions about building or using PAX, ideas, or improvements you would like to see? Join the Discord.
         </p>
         <a
           href={DISCORD_URL}

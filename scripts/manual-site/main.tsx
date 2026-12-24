@@ -102,7 +102,7 @@ function Site() {
           <span>
             <span className="text-lg font-semibold">Discord</span>
             <span className="block text-sm text-pretty text-muted-foreground">
-              Questions about building or using PAX, ideas, or improvements? Join the PAX Discord server.
+              Questions about building or using PAX, ideas, or improvements? Join the Discord.
             </span>
           </span>
         </span>

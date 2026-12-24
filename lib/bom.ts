@@ -181,7 +181,7 @@ export function printReadmeText(size: ManualSize, tube: number, saw: number, ite
     "Where each part goes is in the Assembly Manual:",
     "https://swede-maker.github.io/paternoster-filament-storage/",
     "",
-    "Questions, ideas or improvements? Join the PAX Discord:",
+    "Questions, ideas or improvements? Join the Discord:",
     DISCORD_URL,
     "",
   ]
