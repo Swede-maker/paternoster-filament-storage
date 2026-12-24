@@ -1314,10 +1314,10 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       }),
       camera: [0.55, 0.3, 1],
       focus: ["Top", "SideL", "SideR", "idle-sprocket", "elec-body"],
-      instructions: (shelves) => [
-        "Put the electrics box on top of the cabinet, with Front facing the room, and lead the cables from the cabinet to it.",
-        `The carousel is finished: ${shelves} shelves, each with a spool, going round on the two chains.`,
-        "Close the doors, and fill it from the web app.",
+      instructions: [
+        "The carousel is finished!",
+        "If you are going to use doors on the cabinet, you can put them on now. See the cabinet maker's manual for how they are mounted.",
+        "HAPPY PRINTING!",
       ],
     },
   ]
