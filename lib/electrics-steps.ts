@@ -1133,8 +1133,13 @@ export function electricsSteps(earlier: string[], cabinet: string[]): ManualStep
         { name: "Home sensor, inductive, NPN, normally open", quantity: 1, note: "Heschen SN04-N" },
         { name: "Shelf sensor, the same kind", quantity: 1, note: "optional, not needed with closed-loop steppers" },
       ],
+      pictures: [
+        { after: 1, src: "/manual/cabinet/1-sensor-cable-top.webp", alt: "The home sensor above the chain, its cable going up through a hole in the top of the cabinet", width: 700, height: 934 },
+        { after: 1, src: "/manual/cabinet/2-sensor-cable-top-wide.webp", alt: "The same, seen from further away, with the cabinet door open", width: 700, height: 936 },
+      ],
       instructions: [
-        "Thread the sensor cables through the big slot of Back before you connect them, at its left end: the shelf sensor's beside drive B's cables, the home sensor's furthest to the left. Back is still loose.",
+        "First thread the sensor cable through the hole in the top of the cabinet, from inside: the sensor stays inside the cabinet, above the chain, and the cable comes out on top.",
+        "Then thread the sensor cables through the big slot of Back before you connect them, at its left end: the shelf sensor's beside drive B's cables, the home sensor's furthest to the left. Back is still loose.",
         "Both sensors: brown to + of T3 (24 V), blue to − of T3.",
         "Black of the shelf sensor to IN1 of the opto module, and black of the home sensor to IN2.",
         "Both G terminals on the input side of the opto module to − of T3.",
