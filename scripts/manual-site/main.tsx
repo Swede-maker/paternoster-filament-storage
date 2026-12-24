@@ -5,9 +5,10 @@
  */
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { ChevronRight } from "lucide-react"
+import { ChevronRight, ClipboardList } from "lucide-react"
 import { ManualBook } from "@/components/manual-book"
 import { ASSEMBLY_MANUALS } from "@/lib/assembly-manuals"
+import { BomPage } from "./bom"
 
 // Screenshots are at /manual/... in the app; here they are next to this page.
 const MANUALS = ASSEMBLY_MANUALS.filter((manual) => manual.steps.length > 0).map((manual) => ({
@@ -17,7 +18,7 @@ const MANUALS = ASSEMBLY_MANUALS.filter((manual) => manual.steps.length > 0).map
   ),
 }))
 
-/** "#pax-cabinet-carousel/75x201" opens that manual; anything else the list. */
+/** "#pax-cabinet-carousel/75x201" opens that manual, "#bom" the bill of materials; anything else the list. */
 function useHash() {
   const [hash, setHash] = useState(() => location.hash.slice(1))
   useEffect(() => {
@@ -38,6 +39,7 @@ function Site() {
   }, [manual, size])
 
   if (manual && size) return <ManualBook key={`${manual.id}/${size.id}`} manual={manual} size={size} home="#" />
+  if (id === "bom") return <BomPage sizeId={sizeId} />
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-4 py-8">
@@ -73,6 +75,21 @@ function Site() {
           </ul>
         </section>
       ))}
+      <a
+        href="#bom"
+        className="flex items-center justify-between gap-3 rounded-xl border border-border p-4 transition-colors hover:bg-muted/40"
+      >
+        <span className="flex items-start gap-3">
+          <ClipboardList className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <span>
+            <span className="text-lg font-semibold">Bill of materials</span>
+            <span className="block text-sm text-pretty text-muted-foreground">
+              What to buy and what to print for your cabinet, with a box to tick for each, and all the STL files in one download.
+            </span>
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+      </a>
       <p className="text-sm text-muted-foreground">
         The software and the source of these guides are on{" "}
         <a className="text-primary underline-offset-2 hover:underline" href="https://github.com/Swede-maker/paternoster-filament-storage">

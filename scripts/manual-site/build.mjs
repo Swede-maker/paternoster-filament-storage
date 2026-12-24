@@ -40,6 +40,8 @@ await cp(path.join(fonts, "geist-sans/Geist-Variable.woff2"), path.join(out, "fo
 await cp(path.join(fonts, "geist-mono/GeistMono-Variable.woff2"), path.join(out, "fonts/GeistMono-Variable.woff2"))
 await cp(path.join(root, "public/manual"), path.join(out, "manual"), { recursive: true })
 await cp(path.join(root, "public/icon.svg"), path.join(out, "icon.svg"))
+// The STL files for the bill of materials' download.
+await cp(path.join(root, "3D-print-files/STL"), path.join(out, "stl"), { recursive: true })
 
 await writeFile(
   path.join(out, "index.html"),
@@ -50,7 +52,7 @@ await writeFile(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>PAX Assembly Manuals</title>
-<meta name="description" content="Step-by-step guides for building a PAX filament carousel.">
+<meta name="description" content="Step-by-step guides for building a PAX filament carousel, and its bill of materials.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 @font-face { font-family: Geist; src: url(fonts/Geist-Variable.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }

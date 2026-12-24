@@ -1,6 +1,8 @@
 # 3D print files
 
-The printed parts of the PAX filament storage carousel. How many of each part you need, and where each one goes, is in the Assembly Manual in the PAX app (Settings > Assembly Manual). There the numbers follow the cabinet size you pick.
+The printed parts of the PAX filament storage carousel.
+
+The **[bill of materials](https://swede-maker.github.io/paternoster-filament-storage/#bom)** lists how many of each part to print for your cabinet, and everything to buy. It downloads all the STL files you need in one ZIP, with the shelf ends made for your shelf tubes (18 to 22 mm) and Hole-Guide and Axle-Cover made for your hole saw. Where each part goes is in the Assembly Manual.
 
 - `STL/` holds the files to slice and print.
 - `STEP/` holds the CAD files of the parts that you may want to change.
@@ -28,9 +30,9 @@ A guide is printed lying on its flat base, the side that goes against the side p
 
 Each run of the chain has a curved guide at the top and at the bottom, and straight guides in between. Half of the curved guides are mirror images, so each side gets two of each curved file.
 
-### Hole-Guide and the axle covers
+### Shelf ends, Hole-Guide and the axle covers
 
-The Assembly Manual can make `Hole-Guide` and the axle cover to fit the hole saw you have. Use those if your hole saw is not the size these files are made for.
+The shelf ends here are for 20 mm shelf tubes. The bill of materials can make them for 18 to 22 mm tubes, and `Hole-Guide` and the axle cover for the hole saw you have.
 
 ## STEP
 
