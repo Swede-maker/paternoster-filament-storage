@@ -52,3 +52,8 @@ The shelf ends here are for 20 mm shelf tubes. The bill of materials can make th
 ## STEP
 
 `Back`, `Front`, `Frame-Body`, `Frame-Electronic`, `PCB-Rack`, `Sprocket-Motor-Side` and `Chain-Guides`, which has all six guides in their places on the left side panel.
+
+## License
+
+These files are under the same license as the rest of the repository, the
+[GNU AGPL v3.0](../LICENSE).
