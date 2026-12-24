@@ -107,8 +107,6 @@ const threadlockerShown = (side: Side, at: number) => [
 ]
 /** How far the loose screws come out of the arms, towards the middle of the cabinet. */
 const OUT = 0.05
-/** The shelf's screw sits this much further in than the loose one did: the bearing is between its head and the bushing. */
-const BOLT_IN = 0.005
 const HANG_SECONDS = 40
 /** How far the upper arm is bent up, out of the way, while the shelf's screw is put in: turns round its pin. */
 const ARM_LIFT = -40 / 360

@@ -146,7 +146,8 @@ if (rightFile) {
 
   // The finished shelf hung on the first section's arms, as the chain stands built on the table; the manual
   // moves it with that joint. The bearings are on the hanger screws' axis: from the joint, millimetres in
-  // towards the middle of the cabinet, the bushing 0 to 8, the bearing 8 to 13 and the bolt's head 13 to 18.
+  // towards the middle of the cabinet, the bushing 0 to 8, the bearing 8 to 13, and the screw's head against
+  // the inside of the shelf end, 15.7 to 20.7.
   // The shelf ends' straight sides are up, their open sides to the front.
   const HANGER = { y: 408.4, z: 445.2, arms: -308.5 }
   const BEARING_OUT = 2.3 // the bearing's outer face is this far into the seat
@@ -159,11 +160,13 @@ if (rightFile) {
     for (const [side, sign] of [["", 1], ["right-", -1]]) {
       const along = (list) => list.map((t) => t.map(([a, b, c]) => [sign * (x + a), HANGER.y + b, HANGER.z + c]))
       const origin = [sign * x, HANGER.y, HANGER.z]
-      const bolt = [...turned([[-12, 0], [-12, 2.5], [13, 2.5], [13, 0]], 16), ...turned([[13, 0], [13, 4.25], [17.6, 4.25], [18, 3.85], [18, 0]], 32)]
+      // Its head against the inside of the shelf end, which is 10 mm thick round the seat.
+      const face = 8 - BEARING_OUT + 10
+      const bolt = [...turned([[face - 25, 0], [face - 25, 2.5], [face, 2.5], [face, 0]], 16), ...turned([[face, 0], [face, 4.25], [face + 4.6, 4.25], [face + 5, 3.85], [face + 5, 0]], 32)]
       parts.push(
         part(`${side}hung-bushing${end}`, [0.86, 0.86, 0.88], along(collar(0, 8, 2.6, 4.5, 32)), origin),
         part(`${side}hung-bolt${end}`, [0.12, 0.12, 0.13], along(bolt), origin),
-        part(`${side}hung-bolt-socket${end}`, [0.03, 0.03, 0.03], along(collar(17.95, 18.02, 0, 2.3, 6)), origin),
+        part(`${side}hung-bolt-socket${end}`, [0.03, 0.03, 0.03], along(collar(face + 4.95, face + 5.02, 0, 2.3, 6)), origin),
       )
       // A bottle of threadlocker over the screw's end, nozzle down, and the drop that falls from it onto the thread.
       const tip = -8 // where on the screw the drop lands, mm along it from the joint

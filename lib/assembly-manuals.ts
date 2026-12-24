@@ -305,7 +305,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         maxShelves: 9,
         tubeLength: 605,
         bytes: 13880828,
-        sha256: "15149a32d9735514ca25e6473bddfc2d12068f8fa819f5ef6f490cc5115a0afb",
+        sha256: "cc7aed1eab9d01a3b4c30e775b631ac57e4ae1d8ed816e8888722dd6761bf936",
       },
       {
         id: "100x201",
@@ -314,7 +314,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         maxShelves: 9,
         tubeLength: 855,
         bytes: 13881108,
-        sha256: "9aca09a98d9d0bd7f7c31741e6b73b52a9b1624a3afb1f13826a0053f4a9a9ae",
+        sha256: "f8df1d39f8cfa3385b6afac462ae5dcba23dfee7bbd178829a3a10214074848e",
       },
       {
         id: "75x236",
@@ -323,7 +323,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         maxShelves: 11,
         tubeLength: 605,
         bytes: 14429252,
-        sha256: "a4d081b9de791c082626787e7b99137a1159462c03fb315fc605e520ef78d947",
+        sha256: "f56efbdbc25df4cc5f30b23c526669cd5048e02240732aee977dfeb5162597ef",
       },
       {
         id: "100x236",
@@ -332,7 +332,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         maxShelves: 11,
         tubeLength: 855,
         bytes: 14429536,
-        sha256: "50af326b16bc69e06084cfc8b332ffa4c6fd2558ae35e40bd83ec00384e90a20",
+        sha256: "dc2a46a9e2ce88d4b4733e16a1aa7d8dd04bc9e238659f44329883e167176b5e",
       },
     ],
     shell: CABINET,
