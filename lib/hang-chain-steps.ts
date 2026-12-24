@@ -84,6 +84,19 @@ const HUNG_SHELF = [
   ...TUBES.flatMap((tube) => [`hung-shelf-left-tube-${tube}`, `hung-shelf-left-screw-${tube}`, `hung-shelf-right-screw-${tube}`]),
 ]
 const HUNG_BOLTS = ["hung-bolt", "hung-bolt-socket", "hung-bushing", "right-hung-bolt", "right-hung-bolt-socket", "right-hung-bushing"]
+/** The chains moved `links` on from where the first shelf was hung, that shelf with them. */
+const movedOn = (shelves: number, links: number) => {
+  const forward = (jointAtFront(shelves) + links) % (shelves * 10)
+  return [...chainsAt(forward)(shelves), shelfOnJoint([...HUNG_SHELF, ...HUNG_BOLTS, ...THREADLOCKER], shelves, forward)]
+}
+const MOVE = { from: 1, to: 6 }
+/** The top sprockets turning with the chains as they move one shelf on, ending where they are drawn. */
+const topSpocketsMoving = (shelves: number) => {
+  const turns = (10 * turnPerLink(shelves)) / (2 * Math.PI)
+  const times = [0, ...Array.from({ length: 41 }, (_, i) => MOVE.from + (i / 40) * (MOVE.to - MOVE.from)), MOVE.to + 1.5]
+  const turned = (time: number) => turns * (Math.min(1, Math.max(0, (time - MOVE.from) / (MOVE.to - MOVE.from))) - 1)
+  return sprocketTracks(["left", "right"], turned, times)
+}
 /** Only there while a drop of threadlocker goes on each screw. */
 const THREADLOCKER = ["threadlocker-bottle", "threadlocker-drop", "right-threadlocker-bottle", "right-threadlocker-drop"]
 /** The screw that held the first section's arms together loosely, with its bushing. */
@@ -904,13 +917,12 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       },
       camera: [0.3, 0.3, 1],
       focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"],
-      warning: "The power is on. Keep your hands away from the chains and the sprockets when you use Servo Micro-Jog.",
       parts: (shelves) => [
         { name: "Shelf, put together", quantity: shelves },
         { name: "Threadlocker, medium strength", quantity: 1, note: "a drop on each screw" },
       ],
-      instructions: (shelves) => [
-        "Hang one shelf at a time. Jog the chains with Servo Micro-Jog, BOTH selected, until a pair of arms is at the front of the cabinet, about half way up.",
+      instructions: [
+        "Hang one shelf at a time, at the pair of arms at the front of the cabinet.",
         "On the left chain, screw out the M5 screw that holds the two arms together loosely. Keep it with the small bushing that sits on it: the same screw hangs the shelf. Then bend the upper arm up, out of the way.",
         "Do the same on the right chain: screw out its screw, keep it with its bushing, and bend the upper arm up.",
         "Take a shelf. Push the left screw through the left shelf end's bearing from the inside of the shelf, so that its end sticks out on the outside, and thread its bushing onto that end.",
@@ -918,7 +930,34 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Hang the shelf in, and push the left screw through the hole in the left lower arm.",
         "Put a drop of threadlocker on the screw's thread. Bend the left upper arm down into place, and screw the screw into it.",
         "Repeat on the right side: the screw through the lower arm, a drop of threadlocker, the upper arm down, and the screw in.",
-        `Jog the next pair of arms to the front and hang the next shelf the same way, until all ${shelves} shelves are hung.`,
+        "Check that the shelf swings freely, without resistance. If it does not, or it moves stiffly, loosen the screws a little at a time until it swings freely.",
+      ],
+    },
+    {
+      title: "Move the carousel one shelf up, and hang the next shelf",
+      hides: away,
+      // One shelf on: ten links, the shelf that was just hung going up with its joint.
+      bend: {
+        ...PLACED,
+        from: MOVE.from,
+        to: MOVE.to,
+        groups: (shelves) => movedOn(shelves, 10),
+        before: (shelves) => movedOn(shelves, 0),
+        frames: (shelves) => Array.from({ length: 11 }, (_, link) => movedOn(shelves, link)),
+      },
+      motion: (shelves) => ({
+        seconds: MOVE.to + 1.5,
+        views: [{ at: 0, glide: 0, camera: [0.35, 0.25, 1], focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"], span: 0.9, shift: [0, -0.17, 0] }],
+        tracks: topSpocketsMoving(shelves),
+        reveals: [],
+      }),
+      camera: [0.35, 0.25, 1],
+      focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"],
+      warning: "The carousel moves. Keep your hands away from the chains and the sprockets while it does.",
+      instructions: (shelves) => [
+        "In the web app, open the carousel and press the up arrow, Previous shelf, once. The carousel moves one shelf up, and the next pair of arms comes to the front.",
+        "Hang the next shelf on those arms, as in the step before.",
+        `Repeat until all ${shelves} shelves hang on the arms.`,
       ],
     },
   ]
