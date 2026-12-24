@@ -336,7 +336,6 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       },
     ],
     shell: CABINET,
-    unfinished: true,
     steps: withChain([
       {
         title: "Start with the assembled cabinet",
