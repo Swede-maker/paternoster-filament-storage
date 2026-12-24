@@ -70,8 +70,20 @@ const TUBES = ["a", "b", "c"] as const
 /** Out of each cup, along its screw hole: in the model, x and z. */
 const SCREW_OUT: Record<(typeof TUBES)[number], [number, number]> = { a: [0, -1], b: [0.5, -0.866], c: [0.643, 0.766] }
 const TUBE_SECONDS = 15
+/** The right shelf end on the table, and the left one with its tubes upside down on top of it. */
+const SHELF_RIGHT = ["shelf-right-frame", "shelf-right-washer", "shelf-right-bearing"]
+const SHELF_TOP = ["shelf-top-frame", "shelf-top-washer", "shelf-top-bearing", ...TUBES.flatMap((tube) => [`shelf-top-tube-${tube}`, `shelf-top-screw-${tube}`])]
+/** The right shelf end's cups are the left one's mirrored. */
+const RIGHT_SCREW_OUT: Record<(typeof TUBES)[number], [number, number]> = { a: [0, -1], b: [-0.5, -0.866], c: [-0.643, 0.766] }
+/** How far from the wall the shelf is put together, before it is pushed against it. */
+const OFF_THE_WALL = -0.04
+const RIGHT_SECONDS = 16
 /** Taken away while the shelf is put together on the table. */
-const ON_THE_TABLE = ["Press the bearings into the shelf ends", "Cut the shelf tubes and push them into the left shelf end"]
+const ON_THE_TABLE = [
+  "Press the bearings into the shelf ends",
+  "Cut the shelf tubes and push them into the left shelf end",
+  "Push the right shelf end onto the tubes, lined up against a wall",
+]
 
 /** When the chains are jogged two links on between these times, the top sprockets turn two teeth with them, ending where they are drawn. */
 const JOG = { from: 1.6, to: 4.4, links: 2 }
@@ -664,6 +676,76 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Push the three tubes down into the cups until they stand on the table. The table makes them all end at the same height.",
         "Screw a small 3 x 10 mm wood screw into the hole in each cup, so that it goes into the tube. It only has to hold the tube in place: do not tighten it hard.",
         `Do the same with all the left shelf ends: ${shelves} of them.`,
+      ],
+    },
+    {
+      title: "Push the right shelf end onto the tubes, lined up against a wall",
+      hides: [],
+      shows: [...SHELF_RIGHT, ...SHELF_TOP, ...TUBES.map((tube) => `shelf-right-screw-${tube}`), "shelf-wall"],
+      bend: { ...PLACED, groups: (shelves) => chainsAt(calibration(shelves).total)(shelves) },
+      motion: {
+        seconds: RIGHT_SECONDS,
+        views: [
+          { at: 0, glide: 0, camera: [-0.7, 0.5, 1], focus: ["shelf-right-frame", "shelf-top-frame"], span: 0.9 },
+          // Along the wall, to see both shelf ends against it.
+          { at: 3.6, glide: 1, camera: [-0.5, 0.25, 1], focus: ["shelf-right-frame", "shelf-top-frame"], span: 0.8 },
+          ...TUBES.map((tube, i) => {
+            const [x, z] = RIGHT_SCREW_OUT[tube]
+            return { at: 7.8 + i * 2, glide: 0.8, camera: [x - 0.3, 0.6, z + 0.3] as [number, number, number], focus: [`shelf-right-screw-${tube}`], span: 0.07 }
+          }),
+          { at: 14, glide: 1, camera: [-0.7, 0.5, 1], focus: ["shelf-right-frame", "shelf-top-frame"], span: 0.9 },
+        ],
+        tracks: [
+          // The left shelf end with its tubes down onto the right one, a little off the wall.
+          {
+            parts: SHELF_TOP,
+            keys: [
+              { at: 0.6, offset: [OFF_THE_WALL, 0.14, 0] },
+              { at: 3, offset: [OFF_THE_WALL, 0, 0] },
+              { at: 4.4, offset: [OFF_THE_WALL, 0, 0] },
+              { at: 6.2, offset: [0, 0, 0] },
+              { at: RIGHT_SECONDS, offset: [0, 0, 0] },
+            ],
+          },
+          // Then the whole shelf against the wall.
+          {
+            parts: SHELF_RIGHT,
+            keys: [
+              { at: 4.4, offset: [OFF_THE_WALL, 0, 0] },
+              { at: 6.2, offset: [0, 0, 0] },
+              { at: RIGHT_SECONDS, offset: [0, 0, 0] },
+            ],
+          },
+          // And only then the screws.
+          ...TUBES.map((tube, i) => {
+            const [x, z] = RIGHT_SCREW_OUT[tube]
+            return {
+              parts: [`shelf-right-screw-${tube}`],
+              keys: [
+                { at: 4.4, offset: [OFF_THE_WALL + x * 0.03, 0, z * 0.03] as [number, number, number] },
+                { at: 6.2, offset: [x * 0.03, 0, z * 0.03] as [number, number, number] },
+                { at: 8.4 + i * 2, offset: [x * 0.03, 0, z * 0.03] as [number, number, number] },
+                { at: 9.8 + i * 2, offset: [0, 0, 0] as [number, number, number] },
+                { at: RIGHT_SECONDS, offset: [0, 0, 0] as [number, number, number] },
+              ],
+            }
+          }),
+        ],
+        reveals: [],
+      },
+      camera: [-0.7, 0.5, 1],
+      focus: ["shelf-right-frame", "shelf-top-frame"],
+      warning: "Line the two shelf ends up against a wall before the screws go in. A twisted shelf does not hang straight.",
+      parts: (shelves) => [
+        { name: "Shelf end with its bearing, right", quantity: shelves, note: "Shelf frame outerR" },
+        { name: "Wood screw, 3 x 10 mm, pan head", quantity: shelves * 3, note: "one in each tube's cup" },
+      ],
+      instructions: (shelves) => [
+        "Lay a right shelf end on a flat table, its flat side down and the three tube cups up.",
+        "Turn a left shelf end with its tubes upside down, and push the tubes' other ends down into the right shelf end's cups until they stand on the table.",
+        "Now make sure the two shelf ends are straight across from each other, so that the shelf is not twisted: push the straight sides of both shelf ends against a wall, or anything else straight and upright, so that they line up as well as they can.",
+        "Only then, with both still against the wall, screw a 3 x 10 mm wood screw into the hole in each of the right shelf end's cups. Not hard: it only holds the tube.",
+        `Do the same with all the shelves: ${shelves} of them.`,
       ],
     },
   ]
