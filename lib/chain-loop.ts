@@ -154,6 +154,12 @@ function firstJoint(shelves: number, forward: number): Pin {
   return joint(pin((shelves - 1) * 10 + 4), pin(3))
 }
 
+/** The first section's upper arm with the chain moved `forward` links on: the pin it turns round, and its joint. */
+export function firstUpperArm(shelves: number, forward: number): { pin: Pin; joint: Pin } {
+  const loop = chainLoop(shelves).pins
+  return { pin: loop[(3 + forward) % (shelves * 10)], joint: firstJoint(shelves, forward) }
+}
+
 /** How the shelf drawn at the first section's joint, as the chain stands built on the table, moves with that joint. Shelves hang straight down. */
 export function shelfOnJoint(parts: string[], shelves: number, forward: number): LoopBend {
   const home = { y: FIRST_PIN.y + 3 * PITCH + HANGER.y, z: FIRST_PIN.z + HANGER.z }
