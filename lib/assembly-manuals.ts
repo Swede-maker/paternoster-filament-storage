@@ -61,7 +61,7 @@ export type Bend = { parts: string[]; pivot: Direction; turn: number; move: Dire
 export type ManualStep = {
   title: string
   /** One instruction per entry, in the order they are done; or worked out for the number of shelves. */
-  instructions: string[] | ((shelves: number) => string[])
+  instructions: string[] | ((shelves: number, size: ManualSize) => string[])
   /** Parts of the 3D model that are mounted in this step. */
   adds?: string[]
   /** Where those parts come from, in metres from their place. They stay put without it. */
@@ -87,7 +87,7 @@ export type ManualStep = {
   /** Goes with `camera`: the parts to look at. The whole model without it. */
   focus?: string[]
   /** What to pick up before starting this step, or how many for the number of shelves. */
-  parts?: ManualItem[] | ((shelves: number) => ManualItem[])
+  parts?: ManualItem[] | ((shelves: number, size: ManualSize) => ManualItem[])
   /** Lets the user download the Hole-Guide for their hole saw. */
   holeGuide?: boolean
   /** Lets the user download the Axle-Cover for their hole saw. */
@@ -259,6 +259,7 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
       { name: "Bushing in front of the 625 bearing", quantity: shelves * 2 },
       { name: "Hex socket screw, M5 x 25 mm, DIN 912", quantity: shelves * 2, note: "through the ends of the shelf arms, where the shelves hang" },
       { name: "Wood screw, 3 x 25 mm, pan head", quantity: 2, note: "for the home sensor" },
+      { name: "Wood screw, 3 x 10 mm, pan head", quantity: shelves * 6, note: "one through each tube's cup, at both ends of the shelf" },
       { name: "Aluminium foil", quantity: 1, note: "a small piece on the chain, for the home sensor" },
       ...((tall) => [
         { name: "Chain guide, 3D printed", quantity: tall ? 16 : 12, note: tall ? "upper, two middle and lower, front and back, on each side" : "upper, middle and lower, front and back, on each side" },
@@ -293,8 +294,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 12239148,
-        sha256: "abd7d2f1777c83293a3952ece29225ba1000dc5eaa25a912491e7be2d69cc768",
+        bytes: 12560312,
+        sha256: "799feb1829ab87160a5c669c3910b0b8a18eaa6936493a8a7dfb0d888fa8f586",
       },
       {
         id: "100x201",
@@ -302,8 +303,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 12239424,
-        sha256: "332371593b5484ba83fd5c9b3289d9f1023dbc1f2b44ce91266d97ae38f27b49",
+        bytes: 12560592,
+        sha256: "eb285ad72008108aeb39bbf85351aa01cf289807a67a60e4a681792615841ee7",
       },
       {
         id: "75x236",
@@ -311,8 +312,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 12787652,
-        sha256: "5c2f8c23ab45a8fa57bf70fb7b2244f685b3fd3b6d96ff988d7a413445254821",
+        bytes: 13108748,
+        sha256: "feb4269fc4a48916884dce83baa89e35320b794631ab6340f673a91d2b4f80d0",
       },
       {
         id: "100x236",
@@ -320,8 +321,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 12787936,
-        sha256: "15e4e2a14d86b75abf02e8d4efa249999bf605fcd9d464a37265af2215f35254",
+        bytes: 13109032,
+        sha256: "cb67be83413f01188c5761aa84fe57dfe7eafd7f6f957d82fcec1854a68b1626",
       },
     ],
     shell: CABINET,
