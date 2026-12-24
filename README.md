@@ -6,17 +6,37 @@
 
 **Questions, ideas or improvements?** Join the **[Discord](https://discord.gg/tV7js5PB)**.
 
-A self-hosted web app for managing 3D-printer filament: spool inventory, a motorized
-Paternoster carousel (Raspberry Pi), and live status for Klipper (Moonraker),
-Prusa (PrusaLink), and Bambu Lab printers.
+**PAX is an app for keeping track of your filament stock.** It knows every spool you
+own, how much is left on it and where it is stored, and it deducts what your printers use
+by itself. It runs on your own computer or Raspberry Pi, and every phone, tablet and
+computer on your network opens it in a browser.
 
-Everything you set up is stored in a **single local SQLite file** (`paternoster.db`) on
-the machine that runs the app. There is **no external database and no required API key** to
-run it. Any device on your network opens the app in a browser and shares the same data.
+**You don't need the carousel.** PAX works just as well with the storage you already have:
 
-The server tracks filament usage **in the background** — as long as the app is
-running it keeps polling your printers and deducting filament from the active spool, even
-when no phone or computer has the app open. See [Background filament tracking](#background-filament-tracking).
+| Storage | What PAX does |
+|---|---|
+| **Shelves, drawers, boxes** | *Shelf storage*: name each place, and PAX tracks which spool is where. No hardware. |
+| **No fixed places** | *Library*: one list of everything you own, to filter and sort. |
+| **The PAX carousel** | A motorized paternoster in an IKEA PAX cabinet: pick a spool and its shelf comes to you. |
+
+You can mix them, with one tab for each storage unit.
+
+What it does:
+
+- **Spool inventory**: brand, material, colour and weight, with filament presets, barcodes,
+  and QR and NFC tags for the shelves.
+- **Live printer status** for Klipper (Moonraker), Prusa (PrusaLink) and Bambu Lab printers.
+- **Background filament tracking**: the server keeps deducting the filament your printers
+  use, even when no phone or computer has the app open. See
+  [Background filament tracking](#background-filament-tracking).
+
+Everything is stored in a **single local SQLite file** (`paternoster.db`) on the machine
+that runs the app. There is **no cloud account, no external database and no required API key**.
+
+**Install it** on Windows with the
+**[Windows installer](https://github.com/Swede-maker/paternoster-filament-storage/releases/latest)**
+(download *PAX-Windows-Installer*, unzip it and double-click `Install-PAX.cmd`), or on a
+Raspberry Pi or Linux PC with one command. See [Install](#install).
 
 Building the carousel? The **[Assembly Manual](https://swede-maker.github.io/paternoster-filament-storage/)** opens
 in your browser, step by step with wiring diagrams, on a computer, tablet or phone.
@@ -39,6 +59,13 @@ The same Assembly Manual is in the app, under **Settings → Assembly Manual**.
 ---
 
 ## Install
+
+**Windows:** download **PAX-Windows-Installer** from the
+[latest release](https://github.com/Swede-maker/paternoster-filament-storage/releases/latest),
+unzip it and double-click `Install-PAX.cmd`. More in
+[Download an installer instead](#download-an-installer-instead).
+
+**Raspberry Pi or Linux:**
 
 On a fresh Raspberry Pi OS (Bookworm or newer, Wi-Fi already set up by the imager) or
 an always-on Linux PC, run:
