@@ -954,8 +954,12 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       camera: [0.35, 0.25, 1],
       focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"],
       warning: "The carousel moves. Keep your hands away from the chains and the sprockets while it does.",
+      pictures: [
+        { after: 1, src: "/manual/app/10-move-up.webp", alt: "Home, Manual control: Move Up", width: 476, height: 470 },
+        { after: 1, src: "/manual/app/11-shelf-up-arrow.webp", alt: "The up arrow above the shelf in the carousel's window", width: 488, height: 386 },
+      ],
       instructions: (shelves) => [
-        "In the web app, open the carousel and press the up arrow, Previous shelf, once. The carousel moves one shelf up, and the next pair of arms comes to the front.",
+        "In the web app, on Home, press Move Up under Manual control once: the carousel moves one shelf up, and the next pair of arms comes to the front. The up arrow above the carousel does the same.",
         "Hang the next shelf on those arms, as in the step before.",
         `Repeat until all ${shelves} shelves hang on the arms.`,
       ],
