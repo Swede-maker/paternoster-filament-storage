@@ -261,13 +261,27 @@ function thickened(part) {
   return { ...part, position }
 }
 
-/** The shelf tubes are as long as the cabinet is wide: the 100 cm cabinet's parts are the ones named "-wide". */
-const shelfEndParts = (wide) => {
+/**
+ * The shelf tubes are as long as the cabinet is wide: the 100 cm cabinet's parts are the ones named "-wide".
+ * The shelf hung on the first section's arms is there once more for each of the other sections, where the
+ * manual moves it to: named like that section's chain parts, so that only as many as there are shelves show.
+ */
+const shelfEndParts = (wide, tall) => {
   const all = readGlb(shelfEnd)
   const twins = new Set(all.filter((part) => part.name.endsWith("-wide")).map((part) => part.name.replace(/-wide$/, "")))
-  return all
+  const kept = all
     .filter((part) => (part.name.endsWith("-wide") ? wide : !(wide && twins.has(part.name))))
     .map((part) => ({ ...part, name: part.name.replace(/-wide$/, "") }))
+  const hung = kept.filter((part) => /^(right-)?hung-/.test(part.name))
+  const sections = tall ? 11 : 9
+  const more = []
+  for (let k = 2; k <= sections; k++) {
+    for (const { name, origin } of hung) {
+      const copy = name.startsWith("right-") ? `right-section-${k}-${name.slice("right-".length)}` : `section-${k}-${name}`
+      more.push({ name: copy, copyOf: name, origin })
+    }
+  }
+  return [...kept, ...more]
 }
 
 const parts = readGlb(input).map(thickened)
@@ -275,7 +289,7 @@ mkdirSync(outDir, { recursive: true })
 for (const [size, wide, tall] of [["75x201", false, false], ["100x201", true, false], ["75x236", false, true], ["100x236", true, true]]) {
   const resized = resize(parts, wide, tall)
   const temporary = path.join(outDir, `${size}.tmp`)
-  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall), ...idleParts(wide), ...guideParts(wide, tall), ...shelfEndParts(wide), ...electricsParts(wide, tall)])
+  const { bytes, sha256 } = writeGlb(temporary, [...resized, ...drillingParts(resized, tool, alignmentTool), ...motorUnits(wide, tall), ...chainPiece(wide, tall), ...idleParts(wide), ...guideParts(wide, tall), ...shelfEndParts(wide, tall), ...electricsParts(wide, tall)])
   renameSync(temporary, path.join(outDir, `pax-cabinet-carousel-${size}-${sha256.slice(0, 8)}.glb`))
   const all = resized.map((p) => bounds(p.position))
   const outside = [0, 1, 2].map((k) => Math.round((Math.max(...all.map((b) => b[1][k])) - Math.min(...all.map((b) => b[0][k]))) * 10000) / 10)

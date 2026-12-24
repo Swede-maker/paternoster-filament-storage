@@ -167,6 +167,17 @@ export function shelfOnJoint(parts: string[], shelves: number, forward: number):
   return { parts, pivot: [0, home.y, home.z], turn: 0, move: [0, at.y - home.y, at.z - home.z] }
 }
 
+/** The same for the copy of that shelf drawn for section `section`, hung on that section's joint. */
+export function shelfOnSection(parts: string[], shelves: number, forward: number, section: number): LoopBend {
+  const loop = chainLoop(shelves).pins
+  const links = shelves * 10
+  const pin = (i: number) => loop[(((i + forward) % links) + links) % links]
+  const previous = (section + shelves - 2) % shelves
+  const at = joint(pin(previous * 10 + 4), pin((section - 1) * 10 + 3))
+  const home = { y: FIRST_PIN.y + 3 * PITCH + HANGER.y, z: FIRST_PIN.z + HANGER.z }
+  return { parts: parts.map((name) => (name.startsWith("right-") ? `right-${inSection(section, name.slice(6))}` : inSection(section, name))), pivot: [0, home.y, home.z], turn: 0, move: [0, at.y - home.y, at.z - home.z] }
+}
+
 /** How many links the chain must move for the first section's joint to be at the front, half way up: where a shelf is easy to hang. */
 export function jointAtFront(shelves: number) {
   const links = shelves * 10

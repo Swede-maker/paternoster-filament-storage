@@ -4,7 +4,7 @@
  * idle sprocket that goes in the bottom of the loop. The model has the right side's parts as `right-<name>`.
  */
 import type { Bend, Direction, ManualStep, MotionKey, StepMotion } from "./assembly-manuals"
-import { chainOnSprockets, FOIL, foilUnderSensor, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, firstUpperArm, idleOnSprocket, jointAtFront, LOOP_PARTS, shelfOnJoint, TOP, turnPerLink } from "./chain-loop"
+import { chainOnSprockets, FOIL, shelfOnSection, foilUnderSensor, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, firstUpperArm, idleOnSprocket, jointAtFront, LOOP_PARTS, shelfOnJoint, TOP, turnPerLink } from "./chain-loop"
 import { sprocketTracks } from "./electrics-steps"
 
 type Track = StepMotion["tracks"][number]
@@ -90,6 +90,32 @@ const movedOn = (shelves: number, links: number) => {
   return [...chainsAt(forward)(shelves), shelfOnJoint([...HUNG_SHELF, ...HUNG_BOLTS, ...THREADLOCKER], shelves, forward)]
 }
 const MOVE = { from: 1, to: 6 }
+/** Every shelf on its section's joint, the chains moved `forward` links on from where they were built. */
+const allShelvesAt = (shelves: number, forward: number) => [
+  ...chainsAt(forward)(shelves),
+  shelfOnJoint([...HUNG_SHELF, ...HUNG_BOLTS], shelves, forward),
+  ...Array.from({ length: shelves - 1 }, (_, i) => shelfOnSection([...HUNG_SHELF, ...HUNG_BOLTS], shelves, forward, i + 2)),
+]
+const HOME_RUN = { from: 1.5, to: 13.5 }
+/** Where the chains stand when the last shelf is hung, and how far homing moves them on, until the foil is under the sensor. */
+const homing = (shelves: number) => {
+  const links = shelves * 10
+  const start = (jointAtFront(shelves) + (shelves - 1) * 10) % links
+  const travel = (((foilUnderSensor(shelves) - start) % links) + links) % links
+  return { start, travel, ...HOME_RUN }
+}
+/** All the shelves, in every section that is shown. */
+const ALL_SHELVES = Array.from({ length: 10 }, (_, i) =>
+  [...HUNG_SHELF, ...HUNG_BOLTS].map((name) => (name.startsWith("right-") ? `right-section-${i + 2}-${name.slice(6)}` : `section-${i + 2}-${name}`)),
+).flat()
+/** The top sprockets turning with the chains while homing, ending where they are drawn. */
+const topSprocketsHoming = (shelves: number) => {
+  const { travel, from, to } = homing(shelves)
+  const turns = (travel * turnPerLink(shelves)) / (2 * Math.PI)
+  const times = [0, ...Array.from({ length: 101 }, (_, i) => from + (i / 100) * (to - from)), to + 3]
+  const turned = (time: number) => turns * (Math.min(1, Math.max(0, (time - from) / (to - from))) - 1)
+  return sprocketTracks(["left", "right"], turned, times)
+}
 /** The top sprockets turning with the chains as they move one shelf on, ending where they are drawn. */
 const topSpocketsMoving = (shelves: number) => {
   const turns = (10 * turnPerLink(shelves)) / (2 * Math.PI)
@@ -962,6 +988,51 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "In the web app, on Home, press Move Up under Manual control once: the carousel moves one shelf up, and the next pair of arms comes to the front. The up arrow above the carousel does the same.",
         "Hang the next shelf on those arms, as in the step before.",
         `Repeat until all ${shelves} shelves hang on the arms.`,
+      ],
+    },
+    {
+      title: "Home the carousel with all the shelves in",
+      hides: away,
+      adds: ALL_SHELVES,
+      shows: ["right-home-sensor-light"],
+      // Round from where the last shelf was hung until the foil is under the home sensor.
+      bend: {
+        ...PLACED,
+        ...HOME_RUN,
+        groups: (shelves) => allShelvesAt(shelves, foilUnderSensor(shelves)),
+        before: (shelves) => allShelvesAt(shelves, homing(shelves).start),
+        frames: (shelves) => {
+          const { start, travel } = homing(shelves)
+          return Array.from({ length: travel + 1 }, (_, link) => allShelvesAt(shelves, (start + link) % (shelves * 10)))
+        },
+      },
+      motion: (shelves) => {
+        const { to } = homing(shelves)
+        return {
+          seconds: to + 3,
+          views: [
+            { at: 0, glide: 0, camera: [0.35, 0.2, 1], focus: ["top-wheel", "right-top-wheel", "idle-sprocket", "right-idle-sprocket"], span: 1.1 },
+            // The foil comes under the sensor, and its light comes on.
+            { at: to - 1.5, glide: 1.5, camera: [-1, 0.35, 0.6], focus: ["right-home-sensor-body-1"], span: 0.18 },
+          ],
+          tracks: topSprocketsHoming(shelves),
+          reveals: [{ part: "right-home-sensor-light", from: to }],
+        }
+      },
+      camera: [-1, 0.35, 0.6],
+      focus: ["right-home-sensor-body-1"],
+      labels: [{ part: "right-home-sensor-body-1", text: "Home sensor", above: true }],
+      warning:
+        "This is the first time the carousel runs a long way with all the shelves in. Keep a finger over EMERGENCY STOP the whole time, and press it at once if anything catches, scrapes or sounds wrong.",
+      pictures: [
+        { after: 1, src: "/manual/app/12-emergency-stop.webp", alt: "Home, Manual control: EMERGENCY STOP", width: 476, height: 470 },
+        { after: 2, src: "/manual/app/13-home-carousel.webp", alt: "Home, Manual control: Home Carousel", width: 476, height: 470 },
+      ],
+      instructions: [
+        "All the shelves hang on the arms now. Check that nothing lies in the cabinet, and that no tool is left on the chains or the shelves.",
+        "Keep a finger over EMERGENCY STOP in the web app, on Home under Manual control.",
+        "Press Home Carousel. The carousel turns until the foil on the chain is under the home sensor, then stops: that is its home position.",
+        "Watch the shelves as they go round: they should hang straight and pass each other and the cabinet without touching anything.",
       ],
     },
   ]
