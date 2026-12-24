@@ -90,12 +90,19 @@ const movedOn = (shelves: number, links: number) => {
   return [...chainsAt(forward)(shelves), shelfOnJoint([...HUNG_SHELF, ...HUNG_BOLTS, ...THREADLOCKER], shelves, forward)]
 }
 const MOVE = { from: 1, to: 6 }
-/** Every shelf on its section's joint, the chains moved `forward` links on from where they were built. */
+/** A filament spool lying in the middle of the shelf, on its two lower tubes. */
+const SPOOL = "hung-spool"
+/** Every shelf on its section's joint, with its spool, the chains moved `forward` links on from where they were built. */
 const allShelvesAt = (shelves: number, forward: number) => [
   ...chainsAt(forward)(shelves),
-  shelfOnJoint([...HUNG_SHELF, ...HUNG_BOLTS], shelves, forward),
-  ...Array.from({ length: shelves - 1 }, (_, i) => shelfOnSection([...HUNG_SHELF, ...HUNG_BOLTS], shelves, forward, i + 2)),
+  shelfOnJoint([...HUNG_SHELF, ...HUNG_BOLTS, SPOOL], shelves, forward),
+  ...Array.from({ length: shelves - 1 }, (_, i) => shelfOnSection([...HUNG_SHELF, ...HUNG_BOLTS, SPOOL], shelves, forward, i + 2)),
 ]
+/** The spool of each section's shelf. */
+const spoolOf = (section: number) => (section === 1 ? SPOOL : `section-${section}-${SPOOL}`)
+const ALL_SPOOLS = Array.from({ length: 11 }, (_, i) => spoolOf(i + 1))
+/** Seconds between one spool and the next going in. */
+const SPOOL_EVERY = 1.2
 const HOME_RUN = { from: 1.5, to: 13.5 }
 /** Where the chains stand when the last shelf is hung, and how far homing moves them on, until the foil is under the sensor. */
 const homing = (shelves: number) => {
@@ -995,9 +1002,47 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       ],
     },
     {
+      title: "Put a spool on each shelf",
+      hides: away,
+      adds: [...ALL_SHELVES, ...ALL_SPOOLS],
+      // Where the chains stand when the last shelf is hung.
+      bend: { ...PLACED, groups: (shelves) => allShelvesAt(shelves, homing(shelves).start) },
+      motion: (shelves) => ({
+        seconds: 1 + shelves * SPOOL_EVERY + 1.5,
+        views: [{ at: 0, glide: 0, camera: [0.35, 0.2, 1], focus: ["top-wheel", "right-top-wheel", "idle-sprocket", "right-idle-sprocket"], span: 1.1 }],
+        // One spool after the other, in from the front onto its shelf.
+        tracks: Array.from({ length: shelves }, (_, i) => {
+          const at = 1 + i * SPOOL_EVERY
+          return { parts: [spoolOf(i + 1)], keys: [{ at, offset: [0, 0, 0.4] as Direction }, { at: at + 0.9, offset: [0, 0, 0] as Direction }] }
+        }),
+        reveals: Array.from({ length: shelves }, (_, i) => ({ part: spoolOf(i + 1), from: 1 + i * SPOOL_EVERY })),
+      }),
+      camera: [0.35, 0.2, 1],
+      focus: ["top-wheel", "right-top-wheel", "idle-sprocket", "right-idle-sprocket"],
+      info: "Tip: mark each shelf with the number the web app gives it, for example with a sticker on the shelf end. Then it is easy to see later that the right shelf comes to the front.",
+      warning:
+        "Put at least one spool on every shelf before the carousel runs a long way. An empty shelf swings out and catches in the turn at the top or the bottom.",
+      pictures: [
+        { after: 1, src: "/manual/app/14-tap-middle-slot.webp", alt: "Home: the shelf at the front, Shelf 1, and slot 5 in the middle of it", width: 500, height: 730 },
+        { after: 2, src: "/manual/app/15-fill-this-slot.webp", alt: "Fill this slot: Shelf 1, Slot 5", width: 500, height: 340 },
+        { after: 2, src: "/manual/app/16-spool-details.webp", alt: "Material, brand, color, spool weight and nozzle temperature", width: 500, height: 630 },
+        { after: 2, src: "/manual/app/17-density-place-here.webp", alt: "Density, and Place here", width: 500, height: 220 },
+        { after: 3, src: "/manual/app/18-spool-in-slot.webp", alt: "The new spool in slot 5 of Shelf 1", width: 500, height: 390 },
+        { after: 6, src: "/manual/app/19-plus-button.webp", alt: "Home: the + button that adds a new spool", width: 500, height: 350 },
+        { after: 6, src: "/manual/app/20-quantity-find-best-slot.webp", alt: "Quantity, and Find best slot", width: 500, height: 330 },
+      ],
+      instructions: (shelves) => [
+        "In the web app, on Home, Current position shows which shelf is at the front. Tap a slot in the middle of that shelf, for example slot 5.",
+        "Make the spool in the app: the material, for example PLA, then the brand, the color, the spool's weight, the print temperature and the density. Press Place here.",
+        "Put the real spool in the middle of that shelf.",
+        "Press Move Up once, and do the same with the next shelf.",
+        `Go on until all ${shelves} shelves have a spool.`,
+        "Later, to put in more spools: press + on Home, fill in the spool the same way and how many of them, and press Find best slot. The app then picks the slot that keeps the carousel balanced.",
+      ],
+    },
+    {
       title: "Home the carousel with all the shelves in",
       hides: away,
-      adds: ALL_SHELVES,
       shows: ["right-home-sensor-light"],
       // Round from where the last shelf was hung until the foil is under the home sensor.
       bend: {
@@ -1033,7 +1078,7 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         { after: 2, src: "/manual/app/13-home-carousel.webp", alt: "Home, Manual control: Home Carousel", width: 476, height: 470 },
       ],
       instructions: [
-        "All the shelves hang on the arms now. Check that nothing lies in the cabinet, and that no tool is left on the chains or the shelves.",
+        "All the shelves hang on the arms now, each with a spool. Check that no tool or anything loose is left in the cabinet, on the chains or on the shelves.",
         "Keep a finger over EMERGENCY STOP in the web app, on Home under Manual control.",
         "Press Home Carousel. The carousel turns until the foil on the chain is under the home sensor, then stops: that is its home position.",
         "Watch the shelves as they go round: they should hang straight and pass each other and the cabinet without touching anything.",

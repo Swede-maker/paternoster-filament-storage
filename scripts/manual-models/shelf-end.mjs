@@ -7,16 +7,21 @@
  * Last, the right shelf end flat on the table, the left one with its tubes upside down on top of it, and a wall
  * that both shelf ends are pushed against so that they are not twisted.
  *
- *   node scripts/manual-models/shelf-end.mjs <Shelf frame outerL v2.stl> <Bearing-Washer.stl> <out.glb> [<Shelf frame outerR v2.stl>]
+ * And a filament spool lying on the hung shelf's two lower tubes, in the middle of the shelf.
+ *
+ *   OCCT=<folder> node scripts/manual-models/shelf-end.mjs <Shelf frame outerL v2.stl> <Bearing-Washer.stl> <out.glb> [<Shelf frame outerR v2.stl> [<Filament-Spool.step>]]
  *
  * The bearing seat is the 16 mm hole in the tab on the frame's straight side; it opens on the frame's thin side,
  * so the frame lies with that side up. Everything is drawn where it ends up: the bearing pressed in.
  */
+import { readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import path from "node:path"
 import { writeGlb } from "./glb.mjs"
 import { box, collar, turned } from "./shapes.mjs"
 import { readStl, stlPart } from "./stl.mjs"
 
-const [frameFile, washerFile, output, rightFile] = process.argv.slice(2)
+const [frameFile, washerFile, output, rightFile, spoolFile] = process.argv.slice(2)
 if (!output) {
   console.error("usage: node scripts/manual-models/shelf-end.mjs <Shelf frame outerL v2.stl> <Bearing-Washer.stl> <out.glb> [<Shelf frame outerR v2.stl>]")
   process.exit(2)
@@ -177,6 +182,37 @@ if (rightFile) {
         part(`${side}threadlocker-drop${end}`, [0.2, 0.35, 0.9], upright(turned([[5.5, 0], [6.5, 1.2], [8.5, 0.8], [9, 0]], 12)), drop),
       )
     }
+  }
+}
+if (rightFile && spoolFile) {
+  // The spool's axis is along x, across the cabinet. It lies on tubes b and c of the hung shelf, which are
+  // below the bearing, 2 x 75 mm apart: its middle is where its rim, 100 mm out, meets their tops.
+  const occt = await createRequire(path.resolve(process.env.OCCT ?? ".", "x.js"))("occt-import-js")()
+  const read = occt.ReadStepFile(new Uint8Array(readFileSync(spoolFile)), { linearUnit: "millimeter", linearDeflectionType: "absolute_value", linearDeflection: 0.5, angularDeflection: 0.5 })
+  const HANGER = { y: 408.4, z: 445.2 }
+  const hungAt = ([px, py]) => [HANGER.y - (px - SEAT[0]), HANGER.z - (py - SEAT[1])]
+  const [b, c] = [hungAt(CUPS[1].at), hungAt(CUPS[2].at)]
+  const half = Math.hypot(c[0] - b[0], c[1] - b[1]) / 2
+  const reach = 100 + TUBE
+  const middle = [(b[0] + c[0]) / 2 + Math.sqrt(reach * reach - half * half), (b[1] + c[1]) / 2]
+  for (const mesh of read.meshes) {
+    const p = mesh.attributes.position.array
+    const lo = [Infinity, Infinity, Infinity]
+    const hi = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < p.length; i++) {
+      lo[i % 3] = Math.min(lo[i % 3], p[i])
+      hi[i % 3] = Math.max(hi[i % 3], p[i])
+    }
+    const centre = lo.map((v, k) => (v + hi[k]) / 2)
+    const index = mesh.index.array
+    const triangles = []
+    for (let i = 0; i < index.length; i += 3) {
+      triangles.push([0, 1, 2].map((j) => {
+        const v = index[i + j] * 3
+        return [p[v] - centre[0], middle[0] + p[v + 1] - centre[1], middle[1] + p[v + 2] - centre[2]]
+      }))
+    }
+    parts.push(part("hung-spool", [0.95, 0.55, 0.12], triangles, [0, middle[0], middle[1]]))
   }
 }
 console.log(writeGlb(output, parts).bytes, "bytes")
