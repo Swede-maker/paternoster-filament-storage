@@ -797,6 +797,7 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
           {
             parts: SHELF_TOP,
             keys: [
+              { at: 0, offset: [OFF_THE_WALL, 0.14, 0] },
               { at: 0.6, offset: [OFF_THE_WALL, 0.14, 0] },
               { at: 3, offset: [OFF_THE_WALL, 0, 0] },
               { at: 4.4, offset: [OFF_THE_WALL, 0, 0] },
@@ -808,6 +809,8 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
           {
             parts: SHELF_RIGHT,
             keys: [
+              // From the start: a moving part is not there before its first key.
+              { at: 0, offset: [OFF_THE_WALL, 0, 0] },
               { at: 4.4, offset: [OFF_THE_WALL, 0, 0] },
               { at: 6.2, offset: [0, 0, 0] },
               { at: RIGHT_SECONDS, offset: [0, 0, 0] },
@@ -819,6 +822,7 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
             return {
               parts: [`shelf-right-screw-${tube}`],
               keys: [
+                { at: 0, offset: [OFF_THE_WALL + x * 0.03, 0, z * 0.03] as [number, number, number] },
                 { at: 4.4, offset: [OFF_THE_WALL + x * 0.03, 0, z * 0.03] as [number, number, number] },
                 { at: 6.2, offset: [x * 0.03, 0, z * 0.03] as [number, number, number] },
                 { at: 8.4 + i * 2, offset: [x * 0.03, 0, z * 0.03] as [number, number, number] },
