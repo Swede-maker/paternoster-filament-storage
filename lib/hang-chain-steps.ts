@@ -9,7 +9,12 @@ import { sprocketTracks } from "./electrics-steps"
 
 type Track = StepMotion["tracks"][number]
 
-export const HANG_CHAIN_TOOLS = ["Allen key for the shaft collar's screws", "Vise, or a clamp with two flat pieces of wood, for the bearing", "Hex key, 4 mm, an 8 mm spanner and an M5 nut, to press the bearings into the shelf ends"]
+export const HANG_CHAIN_TOOLS = [
+  "Allen key for the shaft collar's screws",
+  "Vise, or a clamp with two flat pieces of wood, for the bearing",
+  "Hex key, 4 mm, an 8 mm spanner and an M5 nut, to press the bearings into the shelf ends",
+  "Saw for the shelf tubes, and a file for their ends",
+]
 
 /** Worked out for the 201 cm cabinet; the taller one has its sprockets higher. */
 const RISE = { part: "top-wheel", y: TOP.y }
@@ -58,6 +63,15 @@ const PRESS_TOOL = ["shelf-end-screw", "shelf-end-screw-socket"]
 /** How far the bearing stands up out of its seat before it is pressed in, in metres. */
 const UNPRESSED = 0.0073
 const PRESS_SECONDS = 14
+
+/** The left shelf end, flat side down on the table, and the three tubes it holds. */
+const SHELF_LEFT = ["shelf-left-frame", "shelf-left-washer", "shelf-left-bearing"]
+const TUBES = ["a", "b", "c"] as const
+/** Out of each cup, along its screw hole: in the model, x and z. */
+const SCREW_OUT: Record<(typeof TUBES)[number], [number, number]> = { a: [0, -1], b: [0.5, -0.866], c: [0.643, 0.766] }
+const TUBE_SECONDS = 15
+/** Taken away while the shelf is put together on the table. */
+const ON_THE_TABLE = ["Press the bearings into the shelf ends", "Cut the shelf tubes and push them into the left shelf end"]
 
 /** When the chains are jogged two links on between these times, the top sprockets turn two teeth with them, ending where they are drawn. */
 const JOG = { from: 1.6, to: 4.4, links: 2 }
@@ -515,7 +529,7 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
     },
     {
       title: "Press the bearings into the shelf ends",
-      // Everything else is hidden below, once all the steps are there.
+      // Everything else is hidden below, once all the steps are there: see ON_THE_TABLE.
       hides: [],
       // See-through, so that the washer and the bearing are seen down in the seat.
       glass: ["shelf-end-frame"],
@@ -584,19 +598,79 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         { name: "Hex socket screw, M5 x 25 mm, and an M5 nut", quantity: 1, note: "only to press the bearings in: one of the screws for the shelf arms does" },
       ],
       instructions: (shelves) => [
-        `Do this for every shelf end: ${shelves * 2} of them, two for each shelf.`,
         "Lay the shelf end on the table with the bearing seat up: the 16 mm hole in the tab on its straight side.",
         "Put the thin Bearing-Washer in, at the bottom of the seat.",
         "Put a 625 bearing on top of it. It is a press fit, so it does not go in by hand.",
         "Push an M5 x 25 hex socket screw down through the bearing and the hole, and screw an M5 nut onto it from below.",
         "Tighten the screw with the 4 mm hex key, holding the nut with the spanner. Its head presses the bearing down into the seat. Stop when the bearing sits on the washer.",
         "Take the nut and the screw off again, and check that the bearing turns freely.",
+        `Do the same with all the other shelf ends: ${shelves * 2} of them, two for each shelf.`,
+      ],
+    },
+    {
+      title: "Cut the shelf tubes and push them into the left shelf end",
+      hides: [],
+      shows: [...SHELF_LEFT, ...TUBES.flatMap((tube) => [`shelf-tube-${tube}`, `shelf-tube-screw-${tube}`])],
+      bend: { ...PLACED, groups: (shelves) => chainsAt(calibration(shelves).total)(shelves) },
+      motion: {
+        seconds: TUBE_SECONDS,
+        views: [
+          { at: 0, glide: 0, camera: [0.5, 0.5, 1], focus: ["shelf-left-frame", "shelf-tube-a", "shelf-tube-c"], span: 0.75 },
+          { at: 6.4, glide: 1.2, camera: [0.6, 0.9, 1], focus: ["shelf-left-frame"], span: 0.3 },
+          // Close to each cup while its screw goes in, from the side the screw comes from.
+          ...TUBES.map((tube, i) => {
+            const [x, z] = SCREW_OUT[tube]
+            return { at: 7.8 + i * 2, glide: 0.8, camera: [x + 0.3, 0.6, z + 0.3] as [number, number, number], focus: [`shelf-tube-screw-${tube}`], span: 0.07 }
+          }),
+          { at: 13.6, glide: 1, camera: [0.6, 0.9, 1], focus: ["shelf-left-frame"], span: 0.3 },
+        ],
+        tracks: [
+          // Down through the cups, one after the other, until they stand on the table.
+          ...TUBES.map((tube, i) => ({
+            parts: [`shelf-tube-${tube}`],
+            keys: [
+              { at: 0.6 + i * 2, offset: [0, 0.16, 0] as [number, number, number] },
+              { at: 2.4 + i * 2, offset: [0, 0, 0] as [number, number, number] },
+              { at: TUBE_SECONDS, offset: [0, 0, 0] as [number, number, number] },
+            ],
+          })),
+          // Then a small screw into each cup, from outside.
+          ...TUBES.map((tube, i) => {
+            const [x, z] = SCREW_OUT[tube]
+            const out: [number, number, number] = [x * 0.03, 0, z * 0.03]
+            return {
+              parts: [`shelf-tube-screw-${tube}`],
+              keys: [
+                { at: 8.4 + i * 2, offset: out },
+                { at: 9.8 + i * 2, offset: [0, 0, 0] as [number, number, number] },
+                { at: TUBE_SECONDS, offset: [0, 0, 0] as [number, number, number] },
+              ],
+            }
+          }),
+        ],
+        reveals: [],
+      },
+      camera: [0.6, 0.9, 1],
+      focus: ["shelf-left-frame"],
+      parts: (shelves, size) => [
+        { name: "Shelf tube", quantity: shelves * 3, note: `20 mm thick, cut to ${size.tubeLength} mm` },
+        { name: "Shelf end with its bearing, left", quantity: shelves, note: "Shelf frame outerL" },
+        { name: "Wood screw, 3 x 10 mm, pan head", quantity: shelves * 3, note: "one in each tube's cup" },
+      ],
+      instructions: (shelves, size) => [
+        `Cut ${shelves * 3} shelf tubes, three for each shelf, to ${size.tubeLength} mm. The 100 cm cabinet's tubes are 250 mm longer than the 75 cm one's.`,
+        "File the cut ends smooth, so that they go into the cups.",
+        "Start with the left shelf ends. Lay one on a flat table, its flat side down and the three tube cups up.",
+        "Push the three tubes down into the cups until they stand on the table. The table makes them all end at the same height.",
+        "Screw a small 3 x 10 mm wood screw into the hole in each cup, so that it goes into the tube. It only has to hold the tube in place: do not tighten it hard.",
+        `Do the same with all the left shelf ends: ${shelves} of them.`,
       ],
     },
   ]
-  // On the table, alone: the cabinet and everything in it are away while the bearings are pressed in.
-  const pressing = steps.find((step) => step.title === "Press the bearings into the shelf ends")!
-  const before = steps.slice(0, steps.indexOf(pressing)).flatMap((step) => [...(step.adds ?? []), ...(step.shows ?? [])])
-  pressing.hides = [...new Set([...everything, ...cabinet, ...before, ...onSide("right", before)])]
+  // On the table, alone: the cabinet and everything in it are away while the shelves are put together.
+  for (const step of steps.filter((step) => ON_THE_TABLE.includes(step.title))) {
+    const before = steps.slice(0, steps.indexOf(step)).flatMap((earlier) => [...(earlier.adds ?? []), ...(earlier.shows ?? [])])
+    step.hides = [...new Set([...everything, ...cabinet, ...before, ...onSide("right", before)])]
+  }
   return steps
 }

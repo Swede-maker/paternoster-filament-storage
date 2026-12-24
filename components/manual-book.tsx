@@ -38,8 +38,8 @@ export function ManualBook({
   const text = useRef<HTMLDivElement>(null)
   const total = manual.steps.length
   const step = page > 0 ? manual.steps[page - 1] : null
-  const stepParts = typeof step?.parts === "function" ? step.parts(shelves) : (step?.parts ?? [])
-  const stepInstructions = typeof step?.instructions === "function" ? step.instructions(shelves) : (step?.instructions ?? [])
+  const stepParts = typeof step?.parts === "function" ? step.parts(shelves, size) : (step?.parts ?? [])
+  const stepInstructions = typeof step?.instructions === "function" ? step.instructions(shelves, size) : (step?.instructions ?? [])
 
   // Read after the first render: the server does not know this device's page.
   useEffect(() => {
