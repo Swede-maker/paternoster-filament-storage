@@ -125,11 +125,13 @@ const liftUpperArm = (side: Side, up: number, down: number): Track[] => {
   }
   const steps = [0, 0.25, 0.5, 0.75, 1]
   return [
-    { parts: onSide(side, UPPER_ARM_TURNING), spinAxis: "x", keys: [{ at: up, offset: [0, 0, 0], spin: 0 }, { at: up + 1, offset: [0, 0, 0], spin: ARM_LIFT }, { at: down, offset: [0, 0, 0], spin: ARM_LIFT }, { at: down + 1, offset: [0, 0, 0], spin: 0 }] },
+    // From the start: a moving part is not there before its first key.
+    { parts: onSide(side, UPPER_ARM_TURNING), spinAxis: "x", keys: [{ at: 0, offset: [0, 0, 0], spin: 0 }, { at: up, offset: [0, 0, 0], spin: 0 }, { at: up + 1, offset: [0, 0, 0], spin: ARM_LIFT }, { at: down, offset: [0, 0, 0], spin: ARM_LIFT }, { at: down + 1, offset: [0, 0, 0], spin: 0 }] },
     {
       parts: onSide(side, ["arm-insert-shelf"]),
       spinAxis: "x",
       keys: [
+        { at: 0, offset: [0, 0, 0], spin: 0 },
         ...steps.map((part) => ({ at: up + part, offset: moved(part), spin: part * ARM_LIFT })),
         ...steps.map((part) => ({ at: down + part, offset: moved(1 - part), spin: (1 - part) * ARM_LIFT })),
       ],
@@ -841,9 +843,9 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         ],
         tracks: [
           // Each loose screw out with its bushing, taken away, and the upper arm bent up.
-          { parts: LOOSE_SCREW, spinAxis: "x", keys: [{ at: 0.6, offset: [0, 0, 0], spin: 0 }, { at: 2, offset: [OUT, 0, 0], spin: -6 }] },
+          { parts: LOOSE_SCREW, spinAxis: "x", keys: [{ at: 0, offset: [0, 0, 0], spin: 0 }, { at: 0.6, offset: [0, 0, 0], spin: 0 }, { at: 2, offset: [OUT, 0, 0], spin: -6 }] },
           ...liftUpperArm("left", 2.6, 21.4),
-          { parts: onSide("right", LOOSE_SCREW), spinAxis: "x", keys: [{ at: 4.8, offset: [0, 0, 0], spin: 0 }, { at: 6.2, offset: [-OUT, 0, 0], spin: 6 }] },
+          { parts: onSide("right", LOOSE_SCREW), spinAxis: "x", keys: [{ at: 0, offset: [0, 0, 0], spin: 0 }, { at: 4.8, offset: [0, 0, 0], spin: 0 }, { at: 6.2, offset: [-OUT, 0, 0], spin: 6 }] },
           ...liftUpperArm("right", 6.8, 32.8),
           // The shelf, held in front of the cabinet, then hung.
           { parts: HUNG_SHELF, keys: [{ at: 8, offset: [0, 0, SHELF_FRONT] }, { at: 14.8, offset: [0, 0, SHELF_FRONT] }, { at: 16.6, offset: [0, 0, 0] }, { at: HANG_SECONDS, offset: [0, 0, 0] }] },
