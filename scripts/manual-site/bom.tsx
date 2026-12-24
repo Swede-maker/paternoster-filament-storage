@@ -11,6 +11,7 @@ import { axleCover } from "@/lib/axle-cover"
 import { DEFAULT_HOLE_SAW, HOLE_SAWS, holeGuide, toStl } from "@/lib/hole-guide"
 import { DEFAULT_TUBE, TUBE_SIZES, shelfEndForTube } from "@/lib/shelf-tube-holes"
 import { makeZip } from "@/lib/zip"
+import { DISCORD_URL } from "@/lib/community"
 
 // The hole saw is shared with the manual, so it is picked once.
 const SAW_KEY = `pax-manual-hole-saw:${BOM_MANUAL.id}`
@@ -254,9 +255,14 @@ function Bom({ size }: { size: ManualSize }) {
       <Section title="Tools" items={tools} ticks={ticks} toggle={toggle} done="at hand" />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <a className="text-sm text-primary underline-offset-2 hover:underline" href={`#${BOM_MANUAL.id}/${size.id}`}>
-          Open the Assembly Manual for this cabinet
-        </a>
+        <span className="flex flex-col gap-1">
+          <a className="text-sm text-primary underline-offset-2 hover:underline" href={`#${BOM_MANUAL.id}/${size.id}`}>
+            Open the Assembly Manual for this cabinet
+          </a>
+          <a className="text-sm text-primary underline-offset-2 hover:underline" href={DISCORD_URL} target="_blank" rel="noopener noreferrer">
+            Questions? Ask in the PAX Discord
+          </a>
+        </span>
         <Button
           variant="outline"
           size="sm"

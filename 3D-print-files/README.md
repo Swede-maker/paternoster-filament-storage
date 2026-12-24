@@ -2,6 +2,8 @@
 
 The printed parts of the PAX filament storage carousel.
 
+Questions about printing or building? Ask in the **[PAX Discord](https://discord.gg/tV7js5PB)**.
+
 The **[bill of materials](https://swede-maker.github.io/paternoster-filament-storage/#bom)** lists how many of each part to print for your cabinet, and everything to buy. It downloads all the STL files you need in one ZIP, with the shelf ends made for your shelf tubes (18 to 22 mm) and Hole-Guide and Axle-Cover made for your hole saw. Where each part goes is in the Assembly Manual.
 
 - `STL/` holds the files to slice and print.

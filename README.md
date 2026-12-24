@@ -1,5 +1,7 @@
 # PAX — Paternoster Filament Manager
 
+**Questions, ideas or improvements?** Join the **[PAX Discord](https://discord.gg/tV7js5PB)**.
+
 A self-hosted web app for managing 3D-printer filament: spool inventory, a motorized
 Paternoster carousel (Raspberry Pi), and live status for Klipper (Moonraker),
 Prusa (PrusaLink), and Bambu Lab printers.
