@@ -3,6 +3,7 @@
  * from the Assembly Manual's parts list so the two always agree, and what to print, file by file.
  */
 import { ASSEMBLY_MANUALS, type ManualItem, type ManualSize } from "./assembly-manuals"
+import { DISCORD_URL } from "./community"
 
 export const BOM_MANUAL = ASSEMBLY_MANUALS.find((manual) => manual.id === "pax-cabinet-carousel")!
 
@@ -179,6 +180,9 @@ export function printReadmeText(size: ManualSize, tube: number, saw: number, ite
     ...sections,
     "Where each part goes is in the Assembly Manual:",
     "https://swede-maker.github.io/paternoster-filament-storage/",
+    "",
+    "Questions, ideas or improvements? Join the PAX Discord:",
+    DISCORD_URL,
     "",
   ]
   return lines.join("\r\n")

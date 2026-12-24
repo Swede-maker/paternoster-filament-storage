@@ -5,10 +5,11 @@
  */
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { ChevronRight, ClipboardList } from "lucide-react"
+import { ChevronRight, ClipboardList, MessagesSquare } from "lucide-react"
 import { ManualBook } from "@/components/manual-book"
 import { ASSEMBLY_MANUALS } from "@/lib/assembly-manuals"
 import { BomPage } from "./bom"
+import { DISCORD_URL } from "@/lib/community"
 
 // Screenshots are at /manual/... in the app; here they are next to this page.
 const MANUALS = ASSEMBLY_MANUALS.filter((manual) => manual.steps.length > 0).map((manual) => ({
@@ -85,6 +86,23 @@ function Site() {
             <span className="text-lg font-semibold">Bill of materials</span>
             <span className="block text-sm text-pretty text-muted-foreground">
               What to buy and what to print for your cabinet, with a box to tick for each, and all the STL files in one download.
+            </span>
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+      </a>
+      <a
+        href={DISCORD_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-center justify-between gap-3 rounded-xl border border-border p-4 transition-colors hover:bg-muted/40"
+      >
+        <span className="flex items-start gap-3">
+          <MessagesSquare className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <span>
+            <span className="text-lg font-semibold">Discord</span>
+            <span className="block text-sm text-pretty text-muted-foreground">
+              Questions about building or using PAX, ideas, or improvements? Join the PAX Discord server.
             </span>
           </span>
         </span>

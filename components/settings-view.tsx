@@ -37,9 +37,12 @@ import {
   Crown,
   Puzzle,
   BookOpen,
+  MessagesSquare,
+  ExternalLink,
 } from "lucide-react"
 import { AddonsSection } from "./addons-section"
 import { AssemblyManualSection } from "./assembly-manual-section"
+import { DISCORD_URL } from "@/lib/community"
 import { RotationDirectionSetting } from "./rotation-direction-setting"
 import { balanceWarningSetting } from "@/lib/rebalance"
 import { carouselOrientation, type CarouselOrientation } from "@/lib/orientation"
@@ -297,6 +300,22 @@ export function SettingsView() {
         <LocationQrManager />
         <ReaderManager />
         <TagManager />
+      </Section>
+
+      {/* Community — the Discord server */}
+      <Section icon={<MessagesSquare className="h-5 w-5 text-primary" />} title="Community">
+        <p className="text-sm text-muted-foreground text-pretty">
+          Questions about building or using PAX, ideas, or improvements you would like to see? Join the PAX Discord server.
+        </p>
+        <a
+          href={DISCORD_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-11 items-center gap-2 self-start rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          <MessagesSquare className="h-4 w-4" aria-hidden="true" /> Join the Discord
+          <ExternalLink className="h-4 w-4" aria-hidden="true" />
+        </a>
       </Section>
 
       {/* Danger zone */}
