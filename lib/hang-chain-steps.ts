@@ -4,7 +4,7 @@
  * idle sprocket that goes in the bottom of the loop. The model has the right side's parts as `right-<name>`.
  */
 import type { Bend, Direction, ManualStep, MotionKey, StepMotion } from "./assembly-manuals"
-import { chainOnSprockets, FOIL, foilUnderSensor, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, idleOnSprocket, jointAtFront, LOOP_PARTS, shelfOnJoint, TOP, turnPerLink } from "./chain-loop"
+import { chainOnSprockets, FOIL, foilUnderSensor, HANGER_PARTS, HANGER_SCREW, IDLE_STILL, IDLE_TURNING, firstUpperArm, idleOnSprocket, jointAtFront, LOOP_PARTS, shelfOnJoint, TOP, turnPerLink } from "./chain-loop"
 import { sprocketTracks } from "./electrics-steps"
 
 type Track = StepMotion["tracks"][number]
@@ -94,7 +94,33 @@ const BOLT_OUT = 0.012
 const OUT = 0.05
 /** The shelf's screw sits this much further in than the loose one did: the bearing is between its head and the bushing. */
 const BOLT_IN = 0.005
-const HANG_SECONDS = 20
+const HANG_SECONDS = 22
+/** How far the upper arm is bent up, out of the way, while the shelf's screw is put in: turns round its pin. */
+const ARM_LIFT = -40 / 360
+const UPPER_ARM_TURNING = ["shelf-arm-upper", "arm-insert-4"]
+/** The upper arm bent up between `up` and `down`, on one side. The heat insert at its joint goes round with it. */
+const liftUpperArm = (side: Side, up: number, down: number): Track[] => {
+  // On the front run the arms stand the same way whatever the number of shelves.
+  const { pin, joint } = firstUpperArm(9, jointAtFront(9))
+  const v = { y: joint.y - pin.y, z: joint.z - pin.z }
+  // Where the joint goes as the arm turns by a part of the lift, from where it is.
+  const moved = (part: number): Direction => {
+    const a = part * ARM_LIFT * 2 * Math.PI
+    return [0, v.y * Math.cos(a) - v.z * Math.sin(a) - v.y, v.y * Math.sin(a) + v.z * Math.cos(a) - v.z]
+  }
+  const steps = [0, 0.25, 0.5, 0.75, 1]
+  return [
+    { parts: onSide(side, UPPER_ARM_TURNING), spinAxis: "x", keys: [{ at: up, offset: [0, 0, 0], spin: 0 }, { at: up + 1, offset: [0, 0, 0], spin: ARM_LIFT }, { at: down, offset: [0, 0, 0], spin: ARM_LIFT }, { at: down + 1, offset: [0, 0, 0], spin: 0 }] },
+    {
+      parts: onSide(side, ["arm-insert-shelf"]),
+      spinAxis: "x",
+      keys: [
+        ...steps.map((part) => ({ at: up + part, offset: moved(part), spin: part * ARM_LIFT })),
+        ...steps.map((part) => ({ at: down + part, offset: moved(1 - part), spin: (1 - part) * ARM_LIFT })),
+      ],
+    },
+  ]
+}
 /** Taken away while the shelf is put together on the table. */
 const ON_THE_TABLE = [
   "Press the bearings into the shelf ends",
@@ -780,71 +806,73 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       motion: {
         seconds: HANG_SECONDS,
         views: [
-          // Close to each joint while its loose screw comes out, left and then right.
-          { at: 0, glide: 0, camera: inward("left", ARMS_VIEW), focus: ["hanger-screw"], span: 0.07 },
-          { at: 2.8, glide: 1, camera: inward("right", ARMS_VIEW), focus: ["right-hanger-screw"], span: 0.07 },
-          { at: 5.6, glide: 1.2, camera: [0.6, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-bolt"], span: 0.5 },
-          { at: 10.6, glide: 1, camera: inward("left", ARMS_VIEW), focus: ["hung-bolt"], span: 0.1 },
-          { at: 13.2, glide: 1.2, camera: inward("right", ARMS_VIEW), focus: ["right-hung-bolt"], span: 0.1 },
-          { at: 17.6, glide: 1.4, camera: [0.3, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"], span: 0.8 },
+          // Close to the joint while its loose screw comes out and the upper arm is bent up, left side first.
+          { at: 0, glide: 0, camera: inward("left", ARMS_VIEW), focus: ["hanger-screw"], span: 0.09 },
+          { at: 4.4, glide: 1.2, camera: [0.6, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-bolt"], span: 0.5 },
+          { at: 8.8, glide: 1, camera: inward("left", ARMS_VIEW), focus: ["hung-bolt"], span: 0.1 },
+          { at: 13, glide: 1.2, camera: inward("right", ARMS_VIEW), focus: ["right-hanger-screw"], span: 0.09 },
+          { at: 21, glide: 1.2, camera: [0.3, 0.3, 1], focus: ["hung-shelf-left-frame", "hung-shelf-right-frame"], span: 0.8 },
         ],
         tracks: [
-          // The loose screws out of the arms with their bushings, left and then right. The same screws then
-          // hang the shelf: they are the shelf's screws from where they came out.
-          { parts: LOOSE_SCREW, spinAxis: "x", keys: [{ at: 0.6, offset: [0, 0, 0], spin: 0 }, { at: 2.4, offset: [OUT, 0, 0], spin: -6 }] },
-          { parts: onSide("right", LOOSE_SCREW), spinAxis: "x", keys: [{ at: 3.2, offset: [0, 0, 0], spin: 0 }, { at: 5, offset: [-OUT, 0, 0], spin: 6 }] },
-          // The left one through the shelf end from the inside, its bushing back on the end, and the shelf in.
+          // The loose screw out of the left arms with its bushing, and the upper arm up out of the way. The same
+          // screw then hangs the shelf: the shelf's screw takes over from where it came out.
+          { parts: LOOSE_SCREW, spinAxis: "x", keys: [{ at: 0.6, offset: [0, 0, 0], spin: 0 }, { at: 2.2, offset: [OUT, 0, 0], spin: -6 }] },
+          ...liftUpperArm("left", 2.4, 9),
+          // Through the shelf end from the inside, its bushing back on the end, the shelf in, and screwed in once
+          // the arm is down again.
           {
             parts: ["hung-bolt", "hung-bolt-socket"],
             spinAxis: "x",
             keys: [
-              { at: 5.4, offset: [OUT - BOLT_IN, 0, 0], spin: 0 },
-              { at: 6.6, offset: [0.04, 0, SHELF_FRONT], spin: 0 },
-              { at: 7.4, offset: [BOLT_OUT, 0, SHELF_FRONT], spin: 0 },
-              { at: 8.4, offset: [BOLT_OUT, 0, SHELF_FRONT], spin: 0 },
-              { at: 10.6, offset: [BOLT_OUT, 0, 0], spin: 0 },
-              { at: 11, offset: [BOLT_OUT, 0, 0], spin: 0 },
-              { at: 12.8, offset: [0, 0, 0], spin: 5 },
+              { at: 3.4, offset: [OUT - BOLT_IN, 0, 0], spin: 0 },
+              { at: 4.6, offset: [0.04, 0, SHELF_FRONT], spin: 0 },
+              { at: 5.4, offset: [BOLT_OUT, 0, SHELF_FRONT], spin: 0 },
+              { at: 6.4, offset: [BOLT_OUT, 0, SHELF_FRONT], spin: 0 },
+              { at: 8.6, offset: [BOLT_OUT, 0, 0], spin: 0 },
+              { at: 10.2, offset: [BOLT_OUT, 0, 0], spin: 0 },
+              { at: 12, offset: [0, 0, 0], spin: 5 },
             ],
           },
           {
             parts: ["hung-bushing"],
             keys: [
-              { at: 5.4, offset: [OUT, 0, 0] },
-              { at: 6.6, offset: [-0.03, 0, SHELF_FRONT] },
-              { at: 7.4, offset: [-0.03, 0, SHELF_FRONT] },
-              { at: 8, offset: [0, 0, SHELF_FRONT] },
-              { at: 8.4, offset: [0, 0, SHELF_FRONT] },
-              { at: 10.6, offset: [0, 0, 0] },
+              { at: 3.4, offset: [OUT, 0, 0] },
+              { at: 4.6, offset: [-0.03, 0, SHELF_FRONT] },
+              { at: 5.4, offset: [-0.03, 0, SHELF_FRONT] },
+              { at: 6, offset: [0, 0, SHELF_FRONT] },
+              { at: 6.4, offset: [0, 0, SHELF_FRONT] },
+              { at: 8.6, offset: [0, 0, 0] },
             ],
           },
-          { parts: HUNG_SHELF, keys: [{ at: 5.4, offset: [0, 0, SHELF_FRONT] }, { at: 8.4, offset: [0, 0, SHELF_FRONT] }, { at: 10.6, offset: [0, 0, 0] }, { at: HANG_SECONDS, offset: [0, 0, 0] }] },
-          // The right one the same way: through from the inside, the bushing round onto its end, and in.
+          { parts: HUNG_SHELF, keys: [{ at: 3.4, offset: [0, 0, SHELF_FRONT] }, { at: 6.4, offset: [0, 0, SHELF_FRONT] }, { at: 8.6, offset: [0, 0, 0] }, { at: HANG_SECONDS, offset: [0, 0, 0] }] },
+          // The right side the same way, once the left is done.
+          { parts: onSide("right", LOOSE_SCREW), spinAxis: "x", keys: [{ at: 13.2, offset: [0, 0, 0], spin: 0 }, { at: 14.8, offset: [-OUT, 0, 0], spin: 6 }] },
+          ...liftUpperArm("right", 15, 18.2),
           {
             parts: ["right-hung-bolt", "right-hung-bolt-socket"],
             spinAxis: "x",
             keys: [
-              { at: 13.4, offset: [-(OUT - BOLT_IN), 0, 0], spin: 0 },
-              { at: 14.4, offset: [-BOLT_OUT, 0, 0], spin: 0 },
-              { at: 15.2, offset: [-BOLT_OUT, 0, 0], spin: 0 },
-              { at: 17, offset: [0, 0, 0], spin: -5 },
+              { at: 15.9, offset: [-(OUT - BOLT_IN), 0, 0], spin: 0 },
+              { at: 16.8, offset: [-BOLT_OUT, 0, 0], spin: 0 },
+              { at: 19.3, offset: [-BOLT_OUT, 0, 0], spin: 0 },
+              { at: 20.8, offset: [0, 0, 0], spin: -5 },
             ],
           },
           {
             parts: ["right-hung-bushing"],
             keys: [
-              { at: 13.4, offset: [-OUT, 0, 0] },
-              { at: 13.8, offset: [-OUT, 0.04, 0] },
-              { at: 14.4, offset: [0, 0.04, 0] },
-              { at: 15, offset: [0, 0, 0] },
+              { at: 15.9, offset: [-OUT, 0, 0] },
+              { at: 16.3, offset: [-OUT, 0.04, 0] },
+              { at: 16.9, offset: [0, 0.04, 0] },
+              { at: 17.6, offset: [0, 0, 0] },
             ],
           },
         ],
         reveals: [
-          ...LOOSE_SCREW.map((part) => ({ part, from: 0, to: 2.5 })),
-          ...onSide("right", LOOSE_SCREW).map((part) => ({ part, from: 0, to: 5.1 })),
-          ...["hung-bolt", "hung-bolt-socket", "hung-bushing"].map((part) => ({ part, from: 2.5 })),
-          ...["right-hung-bolt", "right-hung-bolt-socket", "right-hung-bushing"].map((part) => ({ part, from: 5.1 })),
+          ...LOOSE_SCREW.map((part) => ({ part, from: 0, to: 3.4 })),
+          ...onSide("right", LOOSE_SCREW).map((part) => ({ part, from: 0, to: 15.9 })),
+          ...["hung-bolt", "hung-bolt-socket", "hung-bushing"].map((part) => ({ part, from: 3.4 })),
+          ...["right-hung-bolt", "right-hung-bolt-socket", "right-hung-bushing"].map((part) => ({ part, from: 15.9 })),
         ],
       },
       camera: [0.3, 0.3, 1],
@@ -856,12 +884,13 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
       ],
       instructions: (shelves) => [
         "Hang one shelf at a time. Jog the chains with Servo Micro-Jog, BOTH selected, until a pair of arms is at the front of the cabinet, about half way up.",
-        "Screw out the M5 screws that hold the two arms together loosely, on the left chain and on the right. Keep each with the small bushing that sits on it: the same screws hang the shelf.",
-        "Take the bushing off the left screw, and push the screw through the left shelf end's bearing from the inside of the shelf, so that its end sticks out on the outside.",
+        "Start on the left chain. Screw out the M5 screw that holds the two arms together loosely, and keep it with the small bushing that sits on it: the same screw hangs the shelf.",
+        "Bend the upper arm up, out of the way.",
+        "Take the bushing off the screw, and push the screw through the left shelf end's bearing from the inside of the shelf, so that its end sticks out on the outside.",
         "Put the bushing back on, on the end that sticks out.",
-        "Lift the shelf into place and push the screw through the hole in one of the arms.",
-        "Put a drop of threadlocker on the screw's thread, bend the other arm into place, and screw the screw into it.",
-        "Do the same on the right side, with the right screw and its bushing.",
+        "Lift the shelf into place and push the screw through the hole in the lower arm.",
+        "Put a drop of threadlocker on the screw's thread, bend the upper arm down into place, and screw the screw into it.",
+        "Do the same on the right side, with the right chain's screw and its bushing.",
         `Jog the next pair of arms to the front and hang the next shelf the same way, until all ${shelves} shelves are hung.`,
       ],
     },
