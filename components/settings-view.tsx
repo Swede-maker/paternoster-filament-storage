@@ -39,10 +39,11 @@ import {
   BookOpen,
   MessagesSquare,
   ExternalLink,
+  FileText,
 } from "lucide-react"
 import { AddonsSection } from "./addons-section"
 import { AssemblyManualSection } from "./assembly-manual-section"
-import { DISCORD_URL } from "@/lib/community"
+import { DISCORD_URL, LICENSE_URL, REPO_URL } from "@/lib/community"
 import { RotationDirectionSetting } from "./rotation-direction-setting"
 import { balanceWarningSetting } from "@/lib/rebalance"
 import { carouselOrientation, type CarouselOrientation } from "@/lib/orientation"
@@ -316,6 +317,38 @@ export function SettingsView() {
           <MessagesSquare className="h-4 w-4" aria-hidden="true" /> Join the Discord
           <ExternalLink className="h-4 w-4" aria-hidden="true" />
         </a>
+      </Section>
+
+      {/* License — the same as PrusaSlicer */}
+      <Section icon={<FileText className="h-5 w-5 text-primary" />} title="License">
+        <p className="text-sm text-muted-foreground text-pretty">
+          PAX is free software under the{" "}
+          <span className="font-medium text-foreground">GNU Affero General Public License v3.0</span> (AGPL-3.0), the
+          same license as PrusaSlicer. It covers the app, the carousel agents and firmware, and the 3D print files.
+        </p>
+        <p className="text-sm text-muted-foreground text-pretty">
+          You may use, copy, change and share PAX, also commercially. If you share it or a changed version of it, share it
+          under the same license with its source code. If others use a changed version over a network, offer them its
+          source code too.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href={LICENSE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-medium transition-colors hover:bg-muted/40"
+          >
+            Read the license <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          </a>
+          <a
+            href={REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 items-center gap-2 rounded-lg border border-border px-4 text-sm font-medium transition-colors hover:bg-muted/40"
+          >
+            Source code on GitHub <ExternalLink className="h-4 w-4" aria-hidden="true" />
+          </a>
+        </div>
       </Section>
 
       {/* Danger zone */}
