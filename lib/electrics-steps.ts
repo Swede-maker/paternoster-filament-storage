@@ -661,6 +661,7 @@ export const ELECTRICS_PARTS: ManualItem[] = [
   { name: "Socket head screw, M3 x 8 mm", quantity: OPTO.screws.length, note: "for the opto module" },
   { name: "Socket head screw, M3 x 10 mm", quantity: RACK_SCREWS.length, note: "for PCB-Rack" },
   { name: "Socket head screw, M4 x 12 mm", quantity: 4, note: "for the motor drives" },
+  { name: "Socket head screw, M4 x 10 mm", quantity: 4, note: "Frame-Body to the sides of T1 and T2" },
   { name: "Nut, M4", quantity: NUTS.length, note: "for the motor drives" },
   { name: "PCB-Rack, ESP32-Frame, RPI-Frame and Opto-Frame", quantity: 1, note: "3D printed, one of each" },
 ]
