@@ -64,8 +64,8 @@ export type StepMotion = {
 /** A screenshot shown under one of the instructions: `after` counts them from 1. Files are in /public. */
 export type ManualPicture = { after: number; src: string; alt: string; width: number; height: number }
 
-/** Turned by `turn` radians round a line along x through `pivot`, then moved by `move`; in metres. */
-export type Bend = { parts: string[]; pivot: Direction; turn: number; move: Direction }
+/** Turned by `turn` radians round a line along x (or `axis`) through `pivot`, then moved by `move`; in metres. */
+export type Bend = { parts: string[]; pivot: Direction; turn: number; move: Direction; axis?: Direction }
 
 export type ManualStep = {
   title: string

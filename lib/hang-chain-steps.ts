@@ -149,6 +149,23 @@ const BACK_SCREWS = [1, 2, 3, 4, 5, 6].map((i) => `elec-back-screw-${i}`)
 const FRONT_PARTS = ["elec-front", "elec-front-inlay"]
 /** In the order they go in: the left side, Front's and then Back's, then the right side. Front's 1 and 2 and Back's 1 to 3 are on the left. */
 const M3_ORDER = [...FRONT_SCREWS.slice(0, 2), ...BACK_SCREWS.slice(0, 3), ...FRONT_SCREWS.slice(2), ...BACK_SCREWS.slice(3)]
+const FINISHED = "The carousel is finished"
+/** The electrics box, set in the hangChainSteps function below: everything of it that is left when it is closed. */
+let boxParts: string[] = []
+/**
+ * The box from the floor in front of the cabinet up onto its top, turned half round so that Front faces the room.
+ * On the floor its middle is at x 0.0085, z 0.8306 and its bottom at -1.006; the top of the 201 cm cabinet is
+ * at 1.006, its middle at x 0, z 0.287.
+ */
+const boxOnTop = (): Bend => ({ parts: boxParts, pivot: [0.0085, 0, 0.8306], axis: [0, 1, 0], turn: Math.PI, move: [-0.0085, 2.012, 0.287 - 0.8306] })
+const ROUND = { from: 1.5, to: 21.5 }
+/** The top sprockets turning with the chains once round, ending where they are drawn. */
+const topSprocketsRound = (shelves: number) => {
+  const turns = (shelves * 10 * turnPerLink(shelves)) / (2 * Math.PI)
+  const times = [0, ...Array.from({ length: 201 }, (_, i) => ROUND.from + (i / 200) * (ROUND.to - ROUND.from)), ROUND.to + 3]
+  const turned = (time: number) => turns * (Math.min(1, Math.max(0, (time - ROUND.from) / (ROUND.to - ROUND.from))) - 1)
+  return sprocketTracks(["left", "right"], turned, times)
+}
 const m3Start = (i: number) => 6 + i * 1.6 + (i >= 5 ? 2 : 0)
 
 /** A filament spool lying in the middle of the shelf, on its two lower tubes. */
@@ -1275,6 +1292,34 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
         "Tighten them by hand until they stop: the inserts are in plastic.",
       ],
     },
+    {
+      title: FINISHED,
+      // Set below, once all the steps are there: the cabinet with its shelves, and the box on top.
+      hides: [],
+      bend: {
+        ...PLACED,
+        ...ROUND,
+        groups: (shelves) => [...allShelvesAt(shelves, foilUnderSensor(shelves)), boxOnTop()],
+        frames: (shelves) =>
+          Array.from({ length: shelves * 10 + 1 }, (_, link) => [...allShelvesAt(shelves, (foilUnderSensor(shelves) + link) % (shelves * 10)), boxOnTop()]),
+      },
+      motion: (shelves) => ({
+        seconds: ROUND.to + 3,
+        views: [
+          { at: 0, glide: 0, camera: [0.55, 0.3, 1], focus: ["Top", "SideL", "SideR", "idle-sprocket", "elec-body"], span: 1.4 },
+          { at: 11, glide: 4, camera: [-0.45, 0.35, 1], focus: ["Top", "SideL", "SideR", "idle-sprocket", "elec-body"], span: 1.4 },
+        ],
+        tracks: topSprocketsRound(shelves),
+        reveals: [],
+      }),
+      camera: [0.55, 0.3, 1],
+      focus: ["Top", "SideL", "SideR", "idle-sprocket", "elec-body"],
+      instructions: (shelves) => [
+        "Put the electrics box on top of the cabinet, with Front facing the room, and lead the cables from the cabinet to it.",
+        `The carousel is finished: ${shelves} shelves, each with a spool, going round on the two chains.`,
+        "Close the doors, and fill it from the web app.",
+      ],
+    },
   ]
   // On the table, alone: the cabinet and everything in it are away while the shelves are put together.
   for (const step of steps.filter((step) => ON_THE_TABLE.includes(step.title))) {
@@ -1287,5 +1332,13 @@ export function hangChainSteps(earlier: string[], cabinet: string[]): ManualStep
     const shownBefore = steps.slice(0, steps.indexOf(box)).flatMap((earlier) => [...(earlier.adds ?? []), ...(earlier.shows ?? [])])
     box.hides = [...new Set([...everything, ...cabinet, ...shownBefore, ...onSide("right", shownBefore)])].filter((name) => !name.startsWith("elec-") || tool.test(name))
   }
+  // Finished: as when the carousel was homed, and the closed electrics box on top.
+  const closed = steps.find((step) => step.title === FRONT_ON)!
+  const finished = steps.find((step) => step.title === FINISHED)!
+  const homed = steps.find((step) => step.title === "Home the carousel with all the shelves in")!
+  boxParts = [...new Set([...everything, ...steps.slice(0, steps.indexOf(closed) + 1).flatMap((earlier) => [...(earlier.adds ?? []), ...(earlier.shows ?? [])])])].filter(
+    (name) => name.startsWith("elec-") && !tool.test(name) && !(closed.hides ?? []).includes(name),
+  )
+  finished.hides = [...new Set([...(homed.hides ?? []), "elec-body-iron", "elec-body-iron-right"])].filter((name) => !boxParts.includes(name))
   return steps
 }
