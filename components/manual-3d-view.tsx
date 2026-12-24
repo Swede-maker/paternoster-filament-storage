@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
-import { Box, Eye, EyeOff, Loader2, Play, Rotate3d } from "lucide-react"
+import { Box, Eye, EyeOff, Loader2, Pause, Play, Rotate3d } from "lucide-react"
 import type { AssemblyManual, Bend, Direction, ManualStep, StepMotion } from "@/lib/assembly-manuals"
 import { cn } from "@/lib/utils"
 import { aimAt, poseAt, type Aim } from "./manual-motion"
@@ -35,8 +35,16 @@ type Scene = {
   show: (stepIndex: number, seeThrough: boolean, play: "auto" | "asked" | null, shelves: number) => void
   /** From this direction, at these parts. The whole model without them. */
   look: (from: Direction, at?: string[]) => void
+  /** The step's animation: stop it where it is, go on, or go to a moment of it, in seconds. */
+  pause: () => void
+  resume: () => void
+  seek: (time: number) => void
+  /** Told where the animation is, as it plays and when it is stopped or moved; null when the step has none. */
+  watch: (listener: (now: Timeline | null) => void) => () => void
   dispose: () => void
 }
+
+type Timeline = { step: number; time: number; seconds: number; paused: boolean }
 
 /**
  * The manual's model as it stands after `step` (0 = first step): parts of
@@ -124,6 +132,7 @@ export default function Manual3DView({
       {status === "ready" ? (
         <>
           <p className="pointer-events-none absolute left-3 top-3 text-xs">Drag to rotate, pinch or scroll to zoom</p>
+          {moves && scene.current && <TimelineBar scene={scene.current} step={step} />}
           <div className="absolute bottom-3 right-3 flex gap-2">
             {moves && (
               <ViewButton label="Show the step again" onClick={() => scene.current?.show(step, seeThrough, "asked", shelves)}>
@@ -158,6 +167,54 @@ export default function Manual3DView({
           {status === "failed" && "The 3D model could not be shown in this browser. The instructions still work."}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Play or stop the step's animation, and drag along it to any moment. */
+function TimelineBar({ scene, step }: { scene: Scene; step: number }) {
+  const [now, setNow] = useState<Timeline | null>(null)
+  const dragging = useRef<{ wasPaused: boolean } | null>(null)
+  useEffect(() => scene.watch(setNow), [scene])
+  if (!now || now.step !== step) return null
+  const ended = now.paused && now.time >= now.seconds
+  const label = now.paused ? (ended ? "Play the animation again" : "Play the animation") : "Pause the animation"
+  const release = () => {
+    if (!dragging.current) return
+    if (!dragging.current.wasPaused) scene.resume()
+    dragging.current = null
+  }
+  return (
+    <div className="absolute bottom-3 left-3 right-[10.5rem] flex h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white/90 pl-1 pr-3 shadow-sm">
+      <button
+        type="button"
+        title={label}
+        aria-label={label}
+        onClick={() => (now.paused ? scene.resume() : scene.pause())}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600"
+      >
+        {now.paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
+      </button>
+      <input
+        type="range"
+        aria-label="Where the animation is"
+        min={0}
+        max={now.seconds}
+        step={0.01}
+        value={now.time}
+        // Stopped while it is dragged, and going on afterwards if it was playing.
+        onPointerDown={() => {
+          dragging.current = { wasPaused: now.paused }
+          scene.pause()
+        }}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onChange={(e) => scene.seek(Number(e.target.value))}
+        className="h-2 min-w-0 flex-1 cursor-pointer accent-sky-600"
+      />
+      <span className="shrink-0 whitespace-nowrap text-right text-xs tabular-nums">
+        {now.time.toFixed(1)} / {now.seconds.toFixed(0)} s
+      </span>
     </div>
   )
 }
@@ -294,7 +351,29 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
     controls.update()
   }
 
-  let playing: { step: number; start: number } | null = null
+  /** The animation of the step shown: `start` is when it would have begun, had it played without a pause. */
+  let player: {
+    step: number
+    seconds: number
+    start: number
+    /** Where it is stopped, in seconds; null while it plays. */
+    pausedAt: number | null
+    render: (time: number) => void
+  } | null = null
+  const listeners = new Set<(now: Timeline | null) => void>()
+  const timeNow = () => (player ? (player.pausedAt ?? Math.min(player.seconds, (performance.now() - player.start) / 1000)) : 0)
+  const tell = () => {
+    const now = player && { step: player.step, time: timeNow(), seconds: player.seconds, paused: player.pausedAt !== null }
+    for (const listener of listeners) listener(now)
+  }
+  const loop = () => {
+    if (!player || player.pausedAt !== null) return
+    const time = (performance.now() - player.start) / 1000
+    player.render(time)
+    if (time >= player.seconds) player.pausedAt = player.seconds
+    else frame = requestAnimationFrame(loop)
+    tell()
+  }
   // Once the user takes hold of the view it is theirs; the animation goes on without moving it.
   let steered = false
   controls.addEventListener("start", () => {
@@ -308,16 +387,16 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
     lines.visible = drawn >= 1
   }
 
-  const run = (step: number, motion: StepMotion, start: number, resumed: boolean, bend?: ManualStep["bend"]) => {
+  /** Gets the step's animation ready, at `time` seconds, playing or stopped there. */
+  const run = (step: number, motion: StepMotion, time: number, paused: boolean, resumed: boolean, bend?: ManualStep["bend"]) => {
     const bent = [...parts.values()].filter((part) => !part.place.equals(part.start) || !part.turn.equals(part.startTurn))
     const framed = [...parts.values()].filter((part) => part.frames)
-    playing = { step, start }
     if (!resumed) steered = false
     const moving = new Set(motion.tracks.flatMap((track) => track.parts))
     // What the finished step looks like, to return to at the end.
     const finished = [...parts].map(([name, part]) => ({ name, part, visible: part.mesh.visible }))
-    const tick = (now: number) => {
-      const time = Math.max(0, now - start) / 1000
+    // Everything as it is at a moment: it can be asked for any moment, in any order.
+    const render = (time: number) => {
       const done = time >= motion.seconds
       for (const { name, part, visible } of finished) {
         if (done) {
@@ -358,7 +437,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         }
       }
       for (const { parts: names, keys, spinAxis } of motion.tracks) {
-        if (done || time < keys[0].at || time > keys[keys.length - 1].at) continue
+        // Not there before its first key; after its last one it stays where that put it.
+        if (done || time < keys[0].at) continue
         for (const name of names) {
           const part = parts.get(name)
           if (!part || !inModel(name)) continue
@@ -370,10 +450,11 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       }
       if (!steered) place(aimAt(motion.views, time, aim))
       draw()
-      if (done) playing = null
-      else frame = requestAnimationFrame(tick)
     }
-    tick(performance.now())
+    player = { step, seconds: motion.seconds, start: performance.now() - time * 1000, pausedAt: paused ? time : null, render }
+    render(time)
+    if (!paused) frame = requestAnimationFrame(loop)
+    tell()
   }
 
   return {
@@ -428,9 +509,9 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
           if (part) grow(part, 1)
         }
       }
-      // Changing how the cabinet looks must not stop what is playing.
-      const resumeAt = play === null && playing?.step === stepIndex ? performance.now() - playing.start : null
-      playing = null
+      // Changing how the cabinet looks must not stop what is playing, nor start what is stopped.
+      const resume = play === null && player?.step === stepIndex ? { time: timeNow(), paused: player.pausedAt !== null } : null
+      player = null
       layer.replaceChildren()
       labels = (current.labels ?? []).flatMap(({ part: name, text, above }) => {
         const part = parts.get(name)
@@ -474,9 +555,14 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         if (isNew && current.from) moving.push(part)
       }
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      if (motion && (resumeAt !== null || play === "asked" || (play === "auto" && !still))) {
-        return run(stepIndex, motion, performance.now() - (resumeAt ?? 0), resumeAt !== null, current.bend)
+      if (motion && resume) return run(stepIndex, motion, resume.time, resume.paused, true, current.bend)
+      if (motion && (play === "asked" || (play === "auto" && !still))) return run(stepIndex, motion, 0, false, false, current.bend)
+      // Not played: stopped at its end, where it can be played back from.
+      if (motion) {
+        run(stepIndex, motion, motion.seconds, true, false, current.bend)
+        return
       }
+      tell()
       if (play === null || (still && play === "auto") || moving.length === 0) return draw()
       const start = performance.now()
       const tick = (now: number) => {
@@ -487,6 +573,35 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
         if (t < 1) frame = requestAnimationFrame(tick)
       }
       frame = requestAnimationFrame(tick)
+    },
+    pause() {
+      if (!player || player.pausedAt !== null) return
+      cancelAnimationFrame(frame)
+      player.pausedAt = timeNow()
+      tell()
+    },
+    resume() {
+      if (!player || player.pausedAt === null) return
+      // From the start again once it has played to its end.
+      const from = player.pausedAt >= player.seconds ? 0 : player.pausedAt
+      player.start = performance.now() - from * 1000
+      player.pausedAt = null
+      if (from === 0) player.render(0)
+      frame = requestAnimationFrame(loop)
+      tell()
+    },
+    seek(time) {
+      if (!player) return
+      const at = THREE.MathUtils.clamp(time, 0, player.seconds)
+      if (player.pausedAt !== null) player.pausedAt = at
+      else player.start = performance.now() - at * 1000
+      player.render(at)
+      tell()
+    },
+    watch(listener) {
+      listeners.add(listener)
+      tell()
+      return () => listeners.delete(listener)
     },
     look(from, at) {
       steered = false
