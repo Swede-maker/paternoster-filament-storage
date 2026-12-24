@@ -3,7 +3,6 @@ import { createHash, randomUUID } from "node:crypto"
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { ASSEMBLY_MANUALS, manualFile, type AssemblyManual, type ManualSize } from "@/lib/assembly-manuals"
-import { labsEnabled } from "./labs"
 
 /**
  * Manuals are downloaded one at a time, when someone wants to build them, and
@@ -17,9 +16,8 @@ const SOURCE =
 
 export type ManualChoice = { manual: AssemblyManual; size: ManualSize }
 
-/** Looks the ids up in the list, so they can never point at another file. Null also when manuals are not released yet. */
+/** Looks the ids up in the list, so they can never point at another file. */
 export async function findManual(id: string, sizeId: string): Promise<ManualChoice | null> {
-  if (!(await labsEnabled())) return null
   const manual = ASSEMBLY_MANUALS.find((m) => m.id === id)
   const size = manual?.sizes.find((s) => s.id === sizeId)
   return manual && size ? { manual, size } : null
@@ -27,7 +25,6 @@ export async function findManual(id: string, sizeId: string): Promise<ManualChoi
 
 /** File names of the downloaded models. */
 export async function downloadedManuals(): Promise<string[]> {
-  if (!(await labsEnabled())) return []
   return (await readdir(DIR).catch(() => [])).filter((name) => name.endsWith(".glb"))
 }
 

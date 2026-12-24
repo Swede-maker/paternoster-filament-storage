@@ -81,8 +81,7 @@ export function SettingsView() {
   const stats = getStats(state)
   const updateCount = useUpdateAvailable()
   // Addons are not released yet: locked unless the server says otherwise,
-  // and until it has answered, so they never flash open. Assembly Manual is not
-  // shown at all until then.
+  // and until it has answered, so they never flash open.
   const labs = useServerInfo()?.labs === true
 
   const [name, setName] = useState(state.settings.systemName)
@@ -274,12 +273,10 @@ export function SettingsView() {
   <AddonsSection />
       </Section>
 
-      {/* Assembly Manual — build guides, not released yet */}
-      {labs && (
-        <Section icon={<BookOpen className="h-5 w-5 text-primary" />} title="Assembly Manual" badge="In development">
-          <AssemblyManualSection />
-        </Section>
-      )}
+      {/* Assembly Manual — build guides with a 3D view, downloaded when wanted */}
+      <Section icon={<BookOpen className="h-5 w-5 text-primary" />} title="Assembly Manual">
+        <AssemblyManualSection />
+      </Section>
 
       {/* Update — pulls the newest code from GitHub on a Pi installation */}
       <Section
