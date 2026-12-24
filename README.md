@@ -1,5 +1,9 @@
 # PAX — Paternoster Filament Manager
 
+<p align="center">
+  <img src="docs/carousel.gif" width="340" alt="The PAX carousel in an IKEA PAX cabinet: shelves with filament spools going round on two chains, with the electrics box on top">
+</p>
+
 **Questions, ideas or improvements?** Join the **[Discord](https://discord.gg/tV7js5PB)**.
 
 A self-hosted web app for managing 3D-printer filament: spool inventory, a motorized
