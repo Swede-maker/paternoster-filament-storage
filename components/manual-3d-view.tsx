@@ -329,7 +329,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
   let inModel = (name: string) => true
 
   /** Works out a view of some parts, or of the whole model. */
-  const aim = (from: Direction, at?: string[], span = 0): Aim => {
+  const aim = (from: Direction, at?: string[], span = 0, shift?: Direction): Aim => {
     const around = new THREE.Box3()
     at?.forEach((name) => {
       const part = parts.get(name)
@@ -340,7 +340,9 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
       if (own) around.union(own.clone().applyMatrix4(new THREE.Matrix4().compose(part.place, part.turn, part.mesh.scale)))
     })
     const { center, radius } = around.isEmpty() ? sphere : around.getBoundingSphere(new THREE.Sphere())
-    return { target: center.clone(), radius: Math.max(radius, span), from: new THREE.Vector3(...from).normalize() }
+    const target = center.clone()
+    if (shift) target.add(new THREE.Vector3(...shift))
+    return { target, radius: Math.max(radius, span), from: new THREE.Vector3(...from).normalize() }
   }
   const place = ({ target, radius, from }: Aim) => {
     // Far enough to fit all of it, on narrow phones too.
@@ -436,6 +438,7 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
           if (part) grow(part, drawn)
         }
       }
+      const revealed = new Set((motion.reveals ?? []).map((reveal) => reveal.part))
       for (const { parts: names, keys, spinAxis } of motion.tracks) {
         // Not there before its first key; after its last one it stays where that put it.
         if (done || time < keys[0].at) continue
@@ -445,7 +448,8 @@ function createScene(el: HTMLElement, model: THREE.Object3D, manual: AssemblyMan
           poseAt(keys, time, part.mesh.position, part.mesh.quaternion, spinAxis)
           part.mesh.position.add(part.place)
           part.mesh.quaternion.multiply(part.turn)
-          part.mesh.visible = true
+          // A part that appears and disappears is there only when its reveals say so.
+          if (!revealed.has(name)) part.mesh.visible = true
         }
       }
       if (!steered) place(aimAt(motion.views, time, aim))

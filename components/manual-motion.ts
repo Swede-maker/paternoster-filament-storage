@@ -25,13 +25,13 @@ export function poseAt(keys: MotionKey[], time: number, offset: THREE.Vector3, t
 export type Aim = { target: THREE.Vector3; radius: number; from: THREE.Vector3 }
 
 /** Where the camera is at a moment. `aim` works out a view; the first one is where it starts. */
-export function aimAt(views: StepMotion["views"], time: number, aim: (from: Direction, at?: string[], span?: number) => Aim): Aim {
+export function aimAt(views: StepMotion["views"], time: number, aim: (from: Direction, at?: string[], span?: number, shift?: Direction) => Aim): Aim {
   const [first, ...rest] = views
-  let now = aim(first.camera, first.focus, first.span)
+  let now = aim(first.camera, first.focus, first.span, first.shift)
   for (const view of rest) {
     const t = Math.min(1, (time - (view.at - view.glide)) / view.glide)
     if (t <= 0) break
-    const to = aim(view.camera, view.focus, view.span)
+    const to = aim(view.camera, view.focus, view.span, view.shift)
     now = {
       target: now.target.clone().lerp(to.target, ease(t)),
       radius: THREE.MathUtils.lerp(now.radius, to.radius, ease(t)),

@@ -43,7 +43,16 @@ export type MotionKey = {
 export type StepMotion = {
   seconds: number
   /** The camera reaches each view at its time, after gliding there. The first is where it starts. */
-  views: { at: number; glide: number; camera: Direction; focus: string[]; /** Show at least this many metres around it. */ span?: number }[]
+  views: {
+    at: number
+    glide: number
+    camera: Direction
+    focus: string[]
+    /** Show at least this many metres around it. */
+    span?: number
+    /** Look this far from where the focus is in the finished step: for parts that are elsewhere just then. */
+    shift?: Direction
+  }[]
   /** Parts that move, there from the first to the last key. */
   tracks: { parts: string[]; keys: MotionKey[]; /** The way the parts point, x without it. */ spinAxis?: "x" | "y" | "z" }[]
   /** Parts that appear or disappear along the way. A part may do so more than once. */
@@ -295,8 +304,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 605,
-        bytes: 13856224,
-        sha256: "a7c482f940d52e226a4b76b001f4defc596d70369d285d85ea3e92001e336d81",
+        bytes: 13880828,
+        sha256: "15149a32d9735514ca25e6473bddfc2d12068f8fa819f5ef6f490cc5115a0afb",
       },
       {
         id: "100x201",
@@ -304,8 +313,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 201.2 x 58 cm",
         maxShelves: 9,
         tubeLength: 855,
-        bytes: 13856504,
-        sha256: "ea413e2a538f15bb5470e7f1fb32fc8abcf8efe7b4431770ba302d3202616fa2",
+        bytes: 13881108,
+        sha256: "9aca09a98d9d0bd7f7c31741e6b73b52a9b1624a3afb1f13826a0053f4a9a9ae",
       },
       {
         id: "75x236",
@@ -313,8 +322,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "74.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 605,
-        bytes: 14404648,
-        sha256: "324609f0546ac04e4e46095bfc8c0018aea643ec223047072083205d06dda466",
+        bytes: 14429252,
+        sha256: "a4d081b9de791c082626787e7b99137a1159462c03fb315fc605e520ef78d947",
       },
       {
         id: "100x236",
@@ -322,8 +331,8 @@ export const ASSEMBLY_MANUALS: AssemblyManual[] = [
         measures: "99.8 x 236.4 x 58 cm",
         maxShelves: 11,
         tubeLength: 855,
-        bytes: 14404928,
-        sha256: "2c9e4f9127ed6a6b69d671a15bd491f72eb5402b47f629065bd11a2c1c1b976a",
+        bytes: 14429536,
+        sha256: "50af326b16bc69e06084cfc8b332ffa4c6fd2558ae35e40bd83ec00384e90a20",
       },
     ],
     shell: CABINET,

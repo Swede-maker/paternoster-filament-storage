@@ -165,6 +165,14 @@ if (rightFile) {
         part(`${side}hung-bolt${end}`, [0.12, 0.12, 0.13], along(bolt), origin),
         part(`${side}hung-bolt-socket${end}`, [0.03, 0.03, 0.03], along(collar(17.95, 18.02, 0, 2.3, 6)), origin),
       )
+      // A bottle of threadlocker over the screw's end, nozzle down, and the drop that falls from it onto the thread.
+      const tip = -8 // where on the screw the drop lands, mm along it from the joint
+      const upright = (list) => list.map((t) => t.map(([a, b, c]) => [sign * (x + tip + b), HANGER.y + a, HANGER.z + c]))
+      const drop = [sign * (x + tip), HANGER.y + 7, HANGER.z]
+      parts.push(
+        part(`${side}threadlocker-bottle${end}`, [0.8, 0.12, 0.1], upright([...turned([[9, 0], [9, 1.2], [16, 4], [16, 0]], 16), ...collar(16, 50, 0, 9, 32)]), [sign * (x + tip), HANGER.y + 9, HANGER.z]),
+        part(`${side}threadlocker-drop${end}`, [0.2, 0.35, 0.9], upright(turned([[5.5, 0], [6.5, 1.2], [8.5, 0.8], [9, 0]], 12)), drop),
+      )
     }
   }
 }
