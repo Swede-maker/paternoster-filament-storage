@@ -14,9 +14,22 @@ The **[bill of materials](https://swede-maker.github.io/paternoster-filament-sto
 | `Chain` | The chain: `Chain-Link` (outer plate), `Chain-Link-Chamfer` (inner plate), `Chain-Link-Heatinsert`, `Chain-Link-Heatinsert-Arm-Mount` and `Chain-Link-Bushing` |
 | `Chain-Guides` | The guides on the side panels that the chain slides on (see below) |
 | `Shelf` | The shelf ends (`Shelf frame outerL v2` and `outerR v2`), the shelf arms (`Shelf-Chain-Link-Arm-...`, L and R), `Bearing-Washer` and `Bearing-distance` |
-| `NEMA34` | The motor mounts (`Motor-MountL` and `Motor-MountR`), `Motor-Backplate-Cover`, `Sprocket-Motor-Side`, the idle sprocket and its mount, the axle covers, `Hole-Guide` and `Shelf bottom holder` |
+| `NEMA34` | The motor mounts (`Motor-MountL` and `Motor-MountR`), `Motor-Backplate-Cover`, `Sprocket-Motor-Side`, the idle sprocket and its mount, the axle covers and `Shelf bottom holder` |
 | `Electronics` | The electrics box: `Frame-Electronic`, `PCB-Rack`, `ESP32-Frame`, `RPI-Frame`, `Opto-Frame`, `Frame-Body`, `Front` and `Back` |
-| `Tools` | `Tool` and `Motor-Axle-Aligment-Tool`, which help you set the parts in place while you build |
+| `Tools` | `Tool`, `Motor-Axle-Aligment-Tool` and `Hole-Guide`, which help you set the parts in place while you build |
+
+## Recommended print settings
+
+| Parts | Material | Nozzle | Layer height |
+| --- | --- | --- | --- |
+| Chain links (`Chain-Link`, `-Chamfer`, `-Heatinsert`, `-Heatinsert-Arm-Mount`), shelf arms, sprockets (`Sprocket-Motor-Side`, `Idle-sprocket`), motor mounts and `Idle-Axle mountLower` | PET-CF, PC-CF or PA-CF | 0.6 mm | 0.3 mm |
+| Shelf ends (`Shelf frame outerL/R v2`) and chain guides | PETG or ABS | 0.4 mm | 0.25 mm |
+| The electrics box: `Frame-Electronic`, `Frame-Body`, `Front` and `Back` | PETG-GF or ABS-GF | 0.6 mm | 0.3 mm |
+| The board holders (`PCB-Rack`, `ESP32-Frame`, `RPI-Frame`, `Opto-Frame`) and `Shelf bottom holder` | PETG | 0.4 mm | 0.25 mm |
+| `Motor-Backplate-Cover` | PLA, PETG, ABS, PET-CF or PC-CF | 0.4 mm | 0.25 mm |
+| The tools (`Tool`, `Motor-Axle-Aligment-Tool`, `Hole-Guide`), the axle covers, `Bearing-Washer`, `Bearing-distance` and `Chain-Link-Bushing` | PLA, PETG or ABS | 0.4 mm | 0.25 mm |
+
+The ZIP from the bill of materials has the same table in its README.txt, with the files for your cabinet under each row.
 
 ### Chain guides
 
