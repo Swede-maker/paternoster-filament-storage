@@ -44,7 +44,7 @@ export type AmsSyncOp =
   | { kind: "toHand"; id: string }
 
 export type AmsSyncEntry = {
-  kind: "created" | "relinked" | "moved" | "updated" | "toHand" | "kept" | "notCreated"
+  kind: "created" | "relinked" | "moved" | "updated" | "toHand" | "kept" | "notCreated" | "unread"
   slotLabel: string
   label: string
   color: string
@@ -264,6 +264,24 @@ function createdEntry(spool: Spool, tray: BambuAmsTray, slotLabel: string): AmsS
     color: spool.color,
     detail: `${spool.grams} / ${spool.capacity} g${knownRemain(tray) === null ? " (weight unknown, assumed full)" : ""}`,
   }
+}
+
+/** Loaded slots of a synced unit that the printer said nothing about: left as they are, but never silently. */
+export function unreadSlots(printer: Printer, trays: BambuAmsTray[], slots: number[], spools: Record<string, Spool>): AmsSyncEntry[] {
+  const read = new Set(trays.map((t) => t.globalIndex))
+  return slots.flatMap((slot, i) => {
+    const spool = spools[printer.loaded[slot] ?? ""]
+    if (read.has(slot) || !spool) return []
+    return [
+      {
+        kind: "unread" as const,
+        slotLabel: `Slot ${i + 1}`,
+        label: spoolLabel(spool),
+        color: spool.color,
+        detail: "The printer didn't report this slot, so it was left as it is",
+      },
+    ]
+  })
 }
 
 const OP_RANK: Record<AmsSyncOp["kind"], number> = { clear: 0, update: 1, seat: 2, ingest: 3, toHand: 4 }

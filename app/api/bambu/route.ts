@@ -28,6 +28,7 @@ type Body = {
   unitSlots?: number[]
   unitExternal?: ("left" | "right" | null)[]
   toolFed?: boolean
+  fresh?: boolean
   action?: "status"
   region?: "global" | "china"
   token?: string
@@ -52,6 +53,7 @@ export async function POST(req: NextRequest) {
   unitSlots: body.unitSlots,
   unitExternal: body.unitExternal,
   toolFed: body.toolFed === true,
+  fresh: body.fresh === true,
   region: body.region,
     token: body.token,
     uid: body.uid,

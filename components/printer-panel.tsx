@@ -22,6 +22,7 @@ import {
 } from "lucide-react"
 import {
   planAmsSync,
+  unreadSlots,
   resolveAmsConflict,
   spoolLabel,
   type AmsConflictChoice,
@@ -400,6 +401,17 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
     return plan
   }
 
+  // Reading the printer takes seconds: plan against the app as it is when the
+  // answer comes, not as it was when Sync was pressed.
+  const applyLatest = useRef(applyManual)
+  useEffect(() => {
+    applyLatest.current = applyManual
+  })
+  function applyManual(trays: BambuStatus["trays"], externals: BambuStatus["externals"], slots: number[]) {
+    const unread = unreadSlots(printer, trays, slots, state.spools)
+    return { plan: apply(trays, false, externals), unread }
+  }
+
   /** Answer the first open conflict; the report fills in as the user goes. */
   function resolve(choice: AmsConflictChoice) {
     const [first, ...rest] = conflicts
@@ -432,10 +444,9 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
       // Longer than the background poll: on tablets the request often waits
       // behind the camera stream, live-update streams and the 4 s polls, since
       // browsers allow only ~6 connections per site.
-      let status = await fetchBambuStatus(printer, 25000)
-      // The background poll already reads the printer every few seconds, so a
-      // real reading from it is just as good as a fresh one.
-      if (!usable(status) && bambu?.connected && !bambu.simulated) status = bambu
+      // It has the printer report the whole AMS now: the background poll's reading
+      // can still have a spool that was just taken out, so it is no fallback.
+      const status = await fetchBambuStatus(printer, 25000, true)
       if (!status.connected) return fail(status.error ?? "Printer not reachable")
       if (!usable(status)) {
         return fail("Couldn't read the AMS from the printer this time, so nothing was changed. Try Sync again.")
@@ -447,13 +458,13 @@ function useAmsSync(printer: Printer, bambu: BambuStatus | undefined) {
       if (trays.length === 0) {
         return fail(`The printer didn't report AMS ${unit + 1}. Check that it is connected and try again.`)
       }
-      const plan = apply(trays, false, status.externals)
+      const { plan, unread } = applyLatest.current(trays, status.externals, slots)
       setConflicts(plan.conflicts)
       const at = Date.now()
       // The raw external-spool data is only worth showing when a loaded external
       // spool couldn't be placed on a tool; mapped ones are handled by Sync.
       const diag = status.externals && status.externals.length > 0 ? status.extDiag : undefined
-      setReport({ at, entries: plan.entries, auto: false, unit, diag })
+      setReport({ at, entries: [...plan.entries, ...unread], auto: false, unit, diag })
       setLastSyncs((prev) => ({ ...prev, [unit]: at }))
     } finally {
       setSyncingUnit(null)
@@ -1198,10 +1209,12 @@ const SYNC_KIND_META: Record<AmsSyncEntry["kind"], { title: string; icon: typeof
   updated: { title: "Updated", icon: Pencil, tone: "text-muted-foreground" },
   toHand: { title: "Sent to In my hand", icon: Hand, tone: "text-warning" },
   notCreated: { title: "Not created (no RFID tag)", icon: CircleSlash, tone: "text-warning" },
+  unread: { title: "Not read", icon: CircleSlash, tone: "text-warning" },
 }
 
 function AmsSyncReportCard({ report, onDismiss }: { report: AmsSyncReport; onDismiss: () => void }) {
   const handCount = report.entries.filter((e) => e.kind === "toHand").length
+  const unreadCount = report.entries.filter((e) => e.kind === "unread").length
   const unitLabel = report.unit !== undefined ? `AMS ${report.unit + 1}` : "AMS"
   const heading = report.error
     ? `${unitLabel} sync failed`
@@ -1228,7 +1241,10 @@ function AmsSyncReportCard({ report, onDismiss }: { report: AmsSyncReport; onDis
                 ? "Everything in the app already matches the AMS."
                 : handCount > 0
                   ? `${handCount} spool${handCount === 1 ? " was" : "s were"} taken out of the AMS and moved to "In my hand".`
-                  : `${report.entries.length} change${report.entries.length === 1 ? "" : "s"} from the printer.`}
+                  : unreadCount === report.entries.length
+                    ? "Everything the printer reported already matches."
+                    : `${report.entries.length - unreadCount} change${report.entries.length - unreadCount === 1 ? "" : "s"} from the printer.`}
+            {unreadCount > 0 && ` ${unreadCount} slot${unreadCount === 1 ? "" : "s"} could not be read. Try Sync again.`}
           </p>
         </div>
         <button
