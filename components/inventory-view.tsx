@@ -3,21 +3,26 @@
 import { useMemo, useState } from "react"
 import {
   ArrowDownWideNarrow,
+  ArrowRight,
   ArrowUpNarrowWide,
   Boxes,
   Filter,
+  ListChecks,
   MapPin,
+  Printer as PrinterIcon,
   Search,
   X,
 } from "lucide-react"
 import { useStore } from "@/lib/store"
-import { useFlow } from "./flow-controller"
-import { storedSpools, searchSpools, type StoredEntry } from "@/lib/selectors"
+import { useFlow, type PendingItem } from "./flow-controller"
+import { printerSlotLabel, storedSpools, searchSpools, type StoredEntry } from "@/lib/selectors"
 import { cn } from "@/lib/utils"
 import { formatRemaining, formatGrams, spoolFill } from "@/lib/filament"
 import { SpoolDisc, discColor2 } from "./spool"
 import { Button } from "./ui/button"
 import { GoToShelfButton } from "./go-to-shelf-button"
+import { SlotPickerDialog } from "./slot-picker-dialog"
+import type { Printer } from "@/lib/types"
 
 type WeightSort = "none" | "heaviest" | "lightest"
 
@@ -27,7 +32,9 @@ type WeightSort = "none" | "heaviest" | "lightest"
  * view's filter/sort language (search + material/brand/color + weight sort) and
  * adds a storage-unit facet plus a full physical location on each row. Tapping a
  * spool hands it to the Home view (via the flow inspect bridge) which switches
- * to that unit and opens the load / take-out action hub.
+ * to that unit and opens the load / take-out action hub. "Send to printer"
+ * queues a spool without leaving the list: the queue is shared with Home, which
+ * is where it is started.
  */
 export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
   const { state } = useStore()
@@ -39,6 +46,35 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
   const [colors, setColors] = useState<string[]>([])
   const [units, setUnits] = useState<string[]>([])
   const [weightSort, setWeightSort] = useState<WeightSort>("none")
+  // The spool being sent to a printer, while its slot is chosen.
+  const [sending, setSending] = useState<StoredEntry | null>(null)
+
+  const queued = new Map([...flow.inItems, ...flow.outItems].map((i) => [i.spool.id, i]))
+  // Printers with a free slot that no queued spool is headed for yet.
+  const loadablePrinters = state.printers.filter((p) => {
+    const taken = flow.queuedPrinterSlots(p.id)
+    return p.loaded.some((id, slot) => id == null && !taken.includes(slot))
+  })
+  // Open on the printer the last spool was sent to: several usually go to the same one.
+  const lastPrinterId = flow.outItems.findLast((i) => i.printerId != null)?.printerId
+  const sendPrinter =
+    loadablePrinters.find((p) => p.id === lastPrinterId) ??
+    loadablePrinters.find((p) => p.id === state.activePrinterId) ??
+    loadablePrinters[0] ??
+    null
+
+  function sendTo(printer: Printer, slot: number) {
+    if (sending) flow.startPick(sending.spool, { nodeId: sending.nodeId, ...sending.loc }, printer, slot)
+    setSending(null)
+  }
+
+  /** Where a queued spool is headed, for its badge. */
+  function queuedLabel(item: PendingItem): string {
+    const printer = flow.outItems.includes(item) ? state.printers.find((p) => p.id === item.printerId) : undefined
+    if (!printer || item.printerSlot == null) return "In queue"
+    const slot = printer.kind === "single" ? "" : ` ${printerSlotLabel(printer, item.printerSlot)}`
+    return `In queue · ${printer.name}${slot}`
+  }
 
   // Every stored spool across all units, with its node + shelf/slot location.
   const entries = useMemo<StoredEntry[]>(() => storedSpools(state), [state])
@@ -242,6 +278,7 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
         <ul className="flex flex-col gap-2">
           {filtered.map((entry) => {
             const { spool, nodeName, shelfName, loc } = entry
+            const inQueue = queued.get(spool.id)
             const location = `${nodeName} · ${shelfName} · Slot ${loc.slot + 1}`
             return (
               <li
@@ -284,6 +321,39 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
                     <div className="text-xs text-muted-foreground">{formatRemaining(spool)}</div>
                   </div>
                 </button>
+                {inQueue ? (
+                  <span className="inline-flex min-h-11 items-center justify-between gap-1 rounded-lg bg-primary/15 pl-3 text-xs font-medium text-primary sm:max-w-56">
+                    <span className="truncate">{queuedLabel(inQueue)}</span>
+                    <button
+                      type="button"
+                      onClick={() => flow.removeItem(spool.id, flow.outItems.includes(inQueue) ? "out" : "in")}
+                      aria-label={`Remove ${spool.material} ${spool.colorName} from the queue`}
+                      title="Remove from the queue"
+                      className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg hover:bg-primary/15"
+                    >
+                      <X className="h-4 w-4" aria-hidden />
+                    </button>
+                  </span>
+                ) : (
+                  state.printers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSending(entry)}
+                      disabled={!!state.job || !sendPrinter}
+                      title={
+                        state.job
+                          ? "Finish the current queue first"
+                          : sendPrinter
+                            ? "Queue this spool for a printer"
+                            : "No printer has a free slot"
+                      }
+                      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border bg-secondary/60 px-3 text-xs font-semibold text-foreground transition-colors hover:border-primary/50 disabled:cursor-not-allowed disabled:bg-transparent disabled:text-muted-foreground"
+                    >
+                      <PrinterIcon className="h-4 w-4" aria-hidden />
+                      Send to printer
+                    </button>
+                  )
+                )}
                 <GoToShelfButton
                   nodeId={entry.nodeId}
                   shelf={loc.shelf}
@@ -295,6 +365,33 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
           })}
         </ul>
       )}
+
+      {queued.size > 0 && !state.job && (
+        <div
+          aria-live="polite"
+          className="sticky bottom-3 z-10 flex items-center gap-3 rounded-2xl border border-primary/40 bg-card/95 p-3 shadow-2xl backdrop-blur"
+        >
+          <ListChecks className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+          <p className="min-w-0 flex-1 text-sm text-foreground">
+            <span className="font-semibold">
+              {queued.size} {queued.size === 1 ? "spool" : "spools"} in the queue.
+            </span>{" "}
+            <span className="text-muted-foreground">Start it from Home.</span>
+          </p>
+          <Button onClick={onGoHome}>
+            Go to Home <ArrowRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
+
+      <SlotPickerDialog
+        printer={sending ? sendPrinter : null}
+        printers={loadablePrinters}
+        queuedSlotsFor={flow.queuedPrinterSlots}
+        title={sending ? `Send ${sending.spool.material} ${sending.spool.colorName} to a printer` : undefined}
+        onClose={() => setSending(null)}
+        onPick={sendTo}
+      />
     </div>
   )
 }
