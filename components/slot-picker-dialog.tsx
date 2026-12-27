@@ -29,6 +29,7 @@ export function SlotPickerDialog({
   onClose,
   onPick,
   onCreateNew,
+  title,
 }: {
   /** The initially-selected printer. null = closed. */
   printer: Printer | null
@@ -42,6 +43,8 @@ export function SlotPickerDialog({
   onPick: (printer: Printer, slot: number) => void
   /** When set, adds a trailing "New spool" tab that opens a create form instead. */
   onCreateNew?: () => void
+  /** Replaces the default title, e.g. to name the spool being sent. */
+  title?: string
 }) {
   const { state } = useStore()
   const open = printer != null
@@ -113,8 +116,8 @@ export function SlotPickerDialog({
 
       <DialogHeader
         icon={<Boxes className="h-5 w-5" />}
-        title={loadedMode ? "Pick a spool to take out" : "Pick a slot to load"}
-        description={selected ? `Choose a ${loadedMode ? "loaded" : "empty"} slot on ${selected.name}.` : ""}
+        title={title ?? (loadedMode ? "Pick a spool to take out" : "Pick a slot to load")}
+        description={selected ? `Choose ${loadedMode ? "a loaded" : "an empty"} slot on ${selected.name}.` : ""}
       />
       <DialogBody>
         {!selected || slots.length === 0 ? (
