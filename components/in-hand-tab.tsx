@@ -131,15 +131,15 @@ export function InHandTab({ onQueued, onContinueDryer }: { onQueued: () => void;
         onClick={() => setOpen(true)}
         aria-label={`Spools without storage location (in my hand): ${count}`}
         className={cn(
-          "flex min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+          "flex min-w-0 items-center gap-2 rounded-full border px-2 py-1.5 text-sm font-medium transition-colors sm:px-3",
           count > 0
             ? "border-primary/50 bg-primary/10 text-foreground hover:bg-primary/20"
             : "border-border bg-card/60 text-muted-foreground hover:text-foreground",
         )}
       >
         <Hand className="h-4 w-4 shrink-0" aria-hidden />
-        <span className="hidden truncate lg:inline">Spools without storage location (In my hand)</span>
-        <span className="truncate lg:hidden">In my hand</span>
+        <span className="hidden truncate 2xl:inline">Spools without storage location (In my hand)</span>
+        <span className="hidden truncate sm:inline 2xl:hidden">In my hand</span>
         <span
           className={cn(
             "flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",

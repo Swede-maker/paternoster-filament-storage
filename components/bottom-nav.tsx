@@ -12,7 +12,6 @@ import {
   Printer,
   Lock,
   ClipboardList,
-  ListChecks,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/lib/store"
@@ -29,6 +28,7 @@ type NavItem = { id: NavTab; label: string; icon: typeof Home; badges?: NavBadge
 
 export type NavTab =
   | "home"
+  /** Opened from the top bar, not from here. */
   | "jobs"
   | "scan"
   | "orders"
@@ -69,7 +69,6 @@ export function BottomNav({
 
   // A queue assembled from another tab only runs from Home, so flag it there.
   const { inItems, outItems } = useFlow()
-  const jobCount = Object.keys(state.filamentJobs).length
   const queuedCount = inItems.length + outItems.length
   // Spools picked out for a dryer wait for "They're in" on the Drying tab.
   const dryers = getDryers(state)
@@ -88,7 +87,6 @@ export function BottomNav({
 
   const filamentItems: NavItem[] = [
     { id: "home", label: "Home", icon: Home, badges: [{ count: queuedCount, tone: "warning" }] },
-    { id: "jobs", label: "Jobs", icon: ListChecks, badges: [{ count: jobCount, tone: "primary" }] },
     { id: "scan", label: "Scan", icon: ScanLine },
     { id: "orders", label: "Orders", icon: ShoppingCart, badges: [{ count: orderCount, tone: "primary" }] },
     { id: "history", label: "History", icon: History },
