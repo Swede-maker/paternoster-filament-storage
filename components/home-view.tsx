@@ -493,7 +493,7 @@ export function HomeView() {
               }
         }
         onNew={pickTarget ? handleChooseNew : undefined}
-        excludeIds={flow.outItems.map((i) => i.spool.id)}
+        excludeIds={[...flow.outItems.map((i) => i.spool.id), ...flow.inJobs]}
         title={pickTarget ? "Choose filament to load" : "Search filament"}
         readOnly={!pickTarget}
       />

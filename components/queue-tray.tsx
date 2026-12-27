@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Play, X, Plus, ChevronDown, ChevronUp, ArrowDownToLine, ArrowUpFromLine, Pencil, Trash2 } from "lucide-react"
+import { ListChecks, Play, X, Plus, ChevronDown, ChevronUp, ArrowDownToLine, ArrowUpFromLine, Pencil, Trash2 } from "lucide-react"
 import { QueueEditDialog } from "./queue-edit-dialog"
 import type { Spool } from "@/lib/types"
 import { useFlow, type QueueView, type PendingItem } from "./flow-controller"
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
  * place-in.
  */
 export function QueueTray({ onAddMore }: { onAddMore: (view: QueueView) => void }) {
-  const { flow, inItems, outItems, view, setView, cancel, run, reassignItemNode, updateItemSpool, removeItem } =
+  const { flow, inItems, outItems, view, setView, cancel, run, sendToJobs, reassignItemNode, updateItemSpool, removeItem } =
     useFlow()
   const [editing, setEditing] = useState<Spool | null>(null)
   const { state } = useStore()
@@ -128,11 +128,18 @@ export function QueueTray({ onAddMore }: { onAddMore: (view: QueueView) => void 
               </p>
             )}
 
-            <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => onAddMore(view)}>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <Button variant="outline" onClick={() => onAddMore(view)}>
                 <Plus className="h-4 w-4" /> {addLabel}
               </Button>
-              <Button className="flex-1" onClick={run}>
+              <Button
+                variant="outline"
+                onClick={sendToJobs}
+                title="Save the whole queue under Jobs, to start it later from any device"
+              >
+                <ListChecks className="h-4 w-4" /> Send to Jobs
+              </Button>
+              <Button className="col-span-2 sm:col-span-1" onClick={run}>
                 <Play className="h-4 w-4" /> Start
               </Button>
             </div>

@@ -6,8 +6,9 @@ import { advanceNodePositions, nodesForSystem, orderQueueItems, queueNodePositio
 import { pickFilamentDestination, type SlotRef } from "@/lib/filament-flow"
 import { PlaceOverflowDialog } from "./place-overflow-dialog"
 import { newId } from "@/lib/filament"
+import { jobReservedSlots, remainingJob, resolveJob, savedJobs, thisTabId } from "@/lib/filament-jobs"
 import type { AppState } from "@/lib/types"
-import type { ActiveJob, Printer, QueueItem, Spool } from "@/lib/types"
+import type { ActiveJob, FilamentJob, FilamentJobItem, Printer, QueueItem, Spool } from "@/lib/types"
 import type { SpoolDraft } from "./spool-form"
 import { draftToSpoolFields } from "./spool-form"
 
@@ -131,6 +132,14 @@ interface FlowContextValue {
    * queue run. Returns false (and does nothing) while another operation runs.
    */
   runPickOrder: (items: PendingItem[]) => boolean
+  /** Save the queue under Jobs, to be started later from any device. */
+  sendToJobs: () => void
+  /** Start a saved job. Returns false (and does nothing) while something runs or it needs attention. */
+  startJob: (id: string) => boolean
+  /** Take a saved job back into the queue on this device, to change it. */
+  editJob: (id: string) => void
+  /** Spools waiting in a saved job. */
+  inJobs: Set<string>
   /** commit both assembled queues to the machine (take-out first, then place-in) */
   run: () => void
   /**
@@ -156,6 +165,19 @@ const FlowContext = createContext<FlowContextValue | null>(null)
 
 // Filament-only slot chooser, shared with the store's "different slot" re-pick.
 const pickDestination = pickFilamentDestination
+
+/** A queue entry as it is saved in a job: the spool by id, since it can change while the job waits. */
+function toJobItem({ spool, ...item }: PendingItem): FilamentJobItem {
+  // A new spool's weight is on its record; the copy would undo a later change to it.
+  return { ...item, spoolId: spool.id, ...(item.isNew ? { grams: undefined } : {}) }
+}
+
+function fromJobItems(items: FilamentJobItem[], state: AppState): PendingItem[] {
+  return items.flatMap(({ spoolId, ...item }) => {
+    const spool = state.spools[spoolId]
+    return spool ? [{ ...item, spool }] : []
+  })
+}
 
 /** Empty draft state: both queues empty, showing the place-in tab. */
 const EMPTY: FlowState = { inItems: [], outItems: [], view: "in" }
@@ -247,10 +269,25 @@ export function FlowProvider({ children }: { children: ReactNode }) {
     })
   }, [state.job, state.dispenseRequests, state.nodes, dispatch])
 
+  // A saved job is marked as started while it runs. Once this tab has no operation
+  // left (finished, cancelled, or the page was reloaded) what remains of the job
+  // is ready to start again, and a finished one goes away.
+  useEffect(() => {
+    if (state.job || state.pendingJobs.length > 0) return
+    for (const job of savedJobs(state)) {
+      if (!job.startedAt || job.startedBy !== thisTabId()) continue
+      const rest = remainingJob(state, job)
+      dispatch(rest ? { type: "FILAMENT_JOB_SAVE", job: rest } : { type: "FILAMENT_JOB_REMOVE", id: job.id })
+    }
+  }, [state, dispatch])
+
   const value = useMemo<FlowContextValue>(() => {
     const { inItems, outItems, view } = draft
     const hasAny = inItems.length > 0 || outItems.length > 0
     const allItems = [...inItems, ...outItems]
+    const jobs = savedJobs(state)
+    const jobItems = jobs.flatMap((j) => [...j.inItems, ...j.outItems])
+    const jobSlots = jobReservedSlots(state)
     const filamentNodes = nodesForSystem(state, "filament")
     const isLibraryNode = (id: string) => (filamentNodes.find((n) => n.id === id)?.type ?? "paternoster") === "library"
 
@@ -279,7 +316,10 @@ export function FlowProvider({ children }: { children: ReactNode }) {
         // Each physical spool in a batch keeps its OWN minted QR/tag id (the Nth
         // of draft.tagIds), so every spool stays individually scannable.
         const fields = draftToSpoolFields(draftSpool, startIndex + k)
-        const reserved = [...existing, ...created].map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot }))
+        const reserved = [
+          ...jobSlots,
+          ...[...existing, ...created].map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot })),
+        ]
         let dest: SlotRef | null
         if (toLibrary && targetNodeId) {
           // A library is one unbounded row: append after its spools and after any
@@ -317,6 +357,75 @@ export function FlowProvider({ children }: { children: ReactNode }) {
       else dispatch({ type: "DELETE_SPOOL", id: it.spool.id })
     }
 
+    /** Hand both queues to the machine: take-out first, then place-in. */
+    const runItems = (taking: PendingItem[], placing: PendingItem[]) => {
+      // Route a set of pending items by proximity within each motorized
+      // carousel so the job grabs the nearest queued shelf first; manual
+      // shelves/libraries keep a stable order.
+      // With one-way rotation on, each node's route is a single sweep in the fixed
+      // direction. The store run is routed from where the pick run leaves the
+      // carousel, so it keeps sweeping forward instead of starting over.
+      let nodePos = queueNodePositions(state)
+      const toQueueItems = (items: PendingItem[]): QueueItem[] => {
+        const ordered = orderQueueItems(items, nodePos)
+        nodePos = advanceNodePositions(nodePos, ordered)
+        return ordered.map((i) => ({
+          spoolId: i.spool.id,
+          nodeId: i.nodeId,
+          shelf: i.shelf,
+          slot: i.slot,
+          printerId: i.printerId,
+          printerSlot: i.printerSlot,
+          dryerId: i.dryerId,
+          dryerChamberId: i.dryerChamberId,
+          deleteAfter: i.deleteAfter,
+          from: i.from,
+          grams: i.grams,
+          done: false,
+        }))
+      }
+
+      // In-items into a library have no physical location to travel to, so they
+      // commit INSTANTLY here (no motion overlay, no confirm) — mirroring the
+      // Add-to-library flow. Everything else becomes a moving job item.
+      const inJobItems = placing.filter((it) => {
+        const node = state.nodes.find((n) => n.id === it.nodeId)
+        if (!node || (node.type ?? "paternoster") !== "library") return true
+        if (it.printerId != null && it.printerSlot != null) {
+          dispatch({ type: "SET_PRINTER_SLOT", printerId: it.printerId, slot: it.printerSlot, spoolId: null })
+        }
+        if (it.from) {
+          dispatch({
+            type: "SET_STORAGE_SLOT",
+            nodeId: it.from.nodeId,
+            shelf: it.from.shelf,
+            slot: it.from.slot,
+            spoolId: null,
+          })
+        }
+        if (typeof it.grams === "number") {
+          dispatch({ type: "UPDATE_SPOOL", id: it.spool.id, changes: { grams: it.grams } })
+        }
+        // Always append: the queued index can be stale once earlier items in
+        // this batch have grown the row (see SET_STORAGE_SLOT library branch).
+        dispatch({
+          type: "SET_STORAGE_SLOT",
+          nodeId: it.nodeId,
+          shelf: 0,
+          slot: Number.MAX_SAFE_INTEGER,
+          spoolId: it.spool.id,
+        })
+        return false
+      })
+
+      const jobs: ActiveJob[] = []
+      // Take-out first, then place-in — one whole job at a time, no interleaving.
+      if (taking.length > 0) jobs.push({ mode: "pick", items: toQueueItems(taking), currentIndex: 0 })
+      if (inJobItems.length > 0) jobs.push({ mode: "store", items: toQueueItems(inJobItems), currentIndex: 0 })
+
+      if (jobs.length > 0) dispatch({ type: "START_JOBS", jobs })
+    }
+
     return {
       flow: hasAny ? draft : null,
       inItems,
@@ -327,7 +436,9 @@ export function FlowProvider({ children }: { children: ReactNode }) {
       queuedStorage: (nodeId: string) =>
         allItems.filter((i) => i.nodeId === nodeId).map((i) => ({ shelf: i.shelf, slot: i.slot })),
       queuedPrinterSlots: (printerId: string) =>
-        allItems.filter((i) => i.printerId === printerId && i.printerSlot != null).map((i) => i.printerSlot!),
+        [...allItems, ...jobItems]
+          .filter((i) => i.printerId === printerId && i.printerSlot != null)
+          .map((i) => i.printerSlot!),
 
       startPick(spool, from, printer, printerSlot) {
         setDraft((prev) => {
@@ -367,7 +478,10 @@ export function FlowProvider({ children }: { children: ReactNode }) {
       startStore(spool, printer, printerSlot, grams, nodeId) {
         setDraft((prev) => {
           if (prev.inItems.some((i) => i.spool.id === spool.id)) return prev
-          const reserved = prev.inItems.map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot }))
+          const reserved = [
+            ...jobSlots,
+            ...prev.inItems.map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot })),
+          ]
           // Size the destination search by the override the user just entered so a
           // paternoster balances around the real stored weight, not the old one.
           const dest = pickDestination(state, grams ?? spool.grams, reserved, nodeId, spool.containerId)
@@ -386,7 +500,10 @@ export function FlowProvider({ children }: { children: ReactNode }) {
       startMove(spool, from, destNodeId) {
         setDraft((prev) => {
           if (prev.inItems.some((i) => i.spool.id === spool.id)) return prev
-          const reserved = prev.inItems.map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot }))
+          const reserved = [
+            ...jobSlots,
+            ...prev.inItems.map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot })),
+          ]
           // Find a slot in the chosen destination unit; the source slot is still
           // occupied so it can never be picked as the destination.
           const dest = pickDestination(state, spool.grams, reserved, destNodeId, spool.containerId)
@@ -489,7 +606,10 @@ export function FlowProvider({ children }: { children: ReactNode }) {
           const created: PendingItem[] = []
           for (const spool of spools) {
             if (prev.inItems.some((i) => i.spool.id === spool.id)) continue
-            const reserved = [...prev.inItems, ...created].map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot }))
+            const reserved = [
+              ...jobSlots,
+              ...[...prev.inItems, ...created].map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot })),
+            ]
             const dest = pickDestination(state, spool.grams, reserved, nodeId, spool.containerId)
             if (!dest) break
             // Stored from the hand; the store commit removes it from its dryer.
@@ -500,7 +620,8 @@ export function FlowProvider({ children }: { children: ReactNode }) {
         })
       },
 
-      queuedForChamber: (chamberId: string) => outItems.filter((i) => i.dryerChamberId === chamberId).length,
+      queuedForChamber: (chamberId: string) =>
+        [...outItems, ...jobs.flatMap((j) => j.outItems)].filter((i) => i.dryerChamberId === chamberId).length,
 
       removeItem(spoolId, from) {
         const item = (from === "in" ? inItems : outItems).find((i) => i.spool.id === spoolId)
@@ -526,9 +647,12 @@ export function FlowProvider({ children }: { children: ReactNode }) {
           const item = prev.inItems.find((i) => i.spool.id === spoolId)
           if (!item || item.nodeId === nodeId) return prev
           // Reserve every OTHER queued placement so the new slot doesn't collide.
-          const reserved = prev.inItems
-            .filter((i) => i.spool.id !== spoolId)
-            .map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot }))
+          const reserved = [
+            ...jobSlots,
+            ...prev.inItems
+              .filter((i) => i.spool.id !== spoolId)
+              .map((i) => ({ nodeId: i.nodeId, shelf: i.shelf, slot: i.slot })),
+          ]
           const dest = pickDestination(state, item.grams ?? item.spool.grams, reserved, nodeId, item.spool.containerId)
           // If the chosen unit is full there's nowhere to go — keep the old slot.
           if (!dest || dest.nodeId !== nodeId) return prev
@@ -614,74 +738,63 @@ export function FlowProvider({ children }: { children: ReactNode }) {
 
       run() {
         if (!hasAny) return
-
-        // Route a set of pending items by proximity within each motorized
-        // carousel so the job grabs the nearest queued shelf first; manual
-        // shelves/libraries keep a stable order.
-        // With one-way rotation on, each node's route is a single sweep in the fixed
-        // direction. The store run is routed from where the pick run leaves the
-        // carousel, so it keeps sweeping forward instead of starting over.
-        let nodePos = queueNodePositions(state)
-        const toQueueItems = (items: PendingItem[]): QueueItem[] => {
-          const ordered = orderQueueItems(items, nodePos)
-          nodePos = advanceNodePositions(nodePos, ordered)
-          return ordered.map((i) => ({
-            spoolId: i.spool.id,
-            nodeId: i.nodeId,
-            shelf: i.shelf,
-            slot: i.slot,
-            printerId: i.printerId,
-            printerSlot: i.printerSlot,
-            dryerId: i.dryerId,
-            dryerChamberId: i.dryerChamberId,
-            deleteAfter: i.deleteAfter,
-            from: i.from,
-            grams: i.grams,
-            done: false,
-          }))
-        }
-
-        // In-items into a library have no physical location to travel to, so they
-        // commit INSTANTLY here (no motion overlay, no confirm) — mirroring the
-        // Add-to-library flow. Everything else becomes a moving job item.
-        const inJobItems = inItems.filter((it) => {
-          const node = state.nodes.find((n) => n.id === it.nodeId)
-          if (!node || (node.type ?? "paternoster") !== "library") return true
-          if (it.printerId != null && it.printerSlot != null) {
-            dispatch({ type: "SET_PRINTER_SLOT", printerId: it.printerId, slot: it.printerSlot, spoolId: null })
-          }
-          if (it.from) {
-            dispatch({
-              type: "SET_STORAGE_SLOT",
-              nodeId: it.from.nodeId,
-              shelf: it.from.shelf,
-              slot: it.from.slot,
-              spoolId: null,
-            })
-          }
-          if (typeof it.grams === "number") {
-            dispatch({ type: "UPDATE_SPOOL", id: it.spool.id, changes: { grams: it.grams } })
-          }
-          // Always append: the queued index can be stale once earlier items in
-          // this batch have grown the row (see SET_STORAGE_SLOT library branch).
-          dispatch({
-            type: "SET_STORAGE_SLOT",
-            nodeId: it.nodeId,
-            shelf: 0,
-            slot: Number.MAX_SAFE_INTEGER,
-            spoolId: it.spool.id,
-          })
-          return false
-        })
-
-        const jobs: ActiveJob[] = []
-        // Take-out first, then place-in — one whole job at a time, no interleaving.
-        if (outItems.length > 0) jobs.push({ mode: "pick", items: toQueueItems(outItems), currentIndex: 0 })
-        if (inJobItems.length > 0) jobs.push({ mode: "store", items: toQueueItems(inJobItems), currentIndex: 0 })
-
-        if (jobs.length > 0) dispatch({ type: "START_JOBS", jobs })
+        runItems(outItems, inItems)
         setDraft(EMPTY)
       },
+
+      sendToJobs() {
+        if (!hasAny) return
+        dispatch({
+          type: "FILAMENT_JOB_SAVE",
+          job: {
+            id: newId("job"),
+            createdAt: Date.now(),
+            outItems: outItems.map(toJobItem),
+            inItems: inItems.map(toJobItem),
+          },
+        })
+        pendingInRef.current = []
+        setDraft(EMPTY)
+      },
+
+      startJob(id) {
+        const job = state.filamentJobs[id]
+        if (!job || state.job || state.pendingJobs.length > 0 || jobs.some((j) => j.startedAt)) return false
+        const lines = resolveJob(state, job)
+        const ready = lines.filter((l) => l.status === "ready")
+        if (ready.length === 0 || lines.some((l) => l.status === "blocked")) return false
+        // Save it with the places it will use, so what remains can be told afterwards.
+        const started: FilamentJob = {
+          ...job,
+          outItems: ready.filter((l) => l.side === "out").map((l) => l.item),
+          inItems: ready.filter((l) => l.side === "in").map((l) => l.item),
+          startedAt: Date.now(),
+          startedBy: thisTabId(),
+        }
+        dispatch({ type: "FILAMENT_JOB_SAVE", job: started })
+        runItems(fromJobItems(started.outItems, state), fromJobItems(started.inItems, state))
+        return true
+      },
+
+      editJob(id) {
+        const job = state.filamentJobs[id]
+        if (!job || job.startedAt) return
+        const lines = resolveJob(state, job).filter((l) => l.status !== "done")
+        const queued = new Set(allItems.map((i) => i.spool.id))
+        const back = (side: "in" | "out") =>
+          fromJobItems(lines.filter((l) => l.side === side).map((l) => l.item), state).filter((i) => !queued.has(i.spool.id))
+        const inBack = back("in")
+        const outBack = back("out")
+        pendingInRef.current = [...pendingInRef.current, ...inBack]
+        setDraft((prev) => ({
+          view: outBack.length > 0 ? "out" : inBack.length > 0 ? "in" : prev.view,
+          inItems: [...prev.inItems, ...inBack],
+          outItems: [...prev.outItems, ...outBack],
+        }))
+        dispatch({ type: "FILAMENT_JOB_REMOVE", id })
+      },
+
+      inJobs: new Set(jobItems.map((i) => i.spoolId)),
 
       inspectRequest,
       requestInspect: (spool, loc) => setInspectRequest({ spool, loc }),

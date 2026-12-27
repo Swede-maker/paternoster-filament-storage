@@ -12,6 +12,7 @@ import {
   Printer,
   Lock,
   ClipboardList,
+  ListChecks,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useStore } from "@/lib/store"
@@ -28,6 +29,7 @@ type NavItem = { id: NavTab; label: string; icon: typeof Home; badges?: NavBadge
 
 export type NavTab =
   | "home"
+  | "jobs"
   | "scan"
   | "orders"
   | "history"
@@ -67,6 +69,7 @@ export function BottomNav({
 
   // A queue assembled from another tab only runs from Home, so flag it there.
   const { inItems, outItems } = useFlow()
+  const jobCount = Object.keys(state.filamentJobs).length
   const queuedCount = inItems.length + outItems.length
   // Spools picked out for a dryer wait for "They're in" on the Drying tab.
   const dryers = getDryers(state)
@@ -85,6 +88,7 @@ export function BottomNav({
 
   const filamentItems: NavItem[] = [
     { id: "home", label: "Home", icon: Home, badges: [{ count: queuedCount, tone: "warning" }] },
+    { id: "jobs", label: "Jobs", icon: ListChecks, badges: [{ count: jobCount, tone: "primary" }] },
     { id: "scan", label: "Scan", icon: ScanLine },
     { id: "orders", label: "Orders", icon: ShoppingCart, badges: [{ count: orderCount, tone: "primary" }] },
     { id: "history", label: "History", icon: History },
@@ -134,10 +138,11 @@ export function BottomNav({
         </span>
       </div>
 
+      {/* "safe" center: tabs that don't fit start at the left instead of being cut off there. */}
       {/* Tabs. Horizontally scrollable so every tab (incl. Settings) is always
           reachable on a narrow phone — swipe left/right. Scrollbar is hidden. */}
       <nav
-        className="flex flex-1 items-center justify-start gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] sm:justify-center [&::-webkit-scrollbar]:hidden"
+        className="flex flex-1 items-center justify-start gap-1 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] sm:[justify-content:safe_center] [&::-webkit-scrollbar]:hidden"
         aria-label="Primary"
       >
         {items.map(({ id, label, icon: Icon, badges }) => {
