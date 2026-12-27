@@ -36,16 +36,17 @@ export function AreaSwitcher({
             role="tab"
             type="button"
             aria-selected={active}
+            aria-label={label}
             onClick={() => onChange(id)}
             className={cn(
-              "flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-colors",
+              "flex items-center gap-2 rounded-full px-3 md:px-4 py-1.5 text-sm font-medium transition-colors",
               active
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
             <Icon className="h-4 w-4" aria-hidden />
-            {label}
+            <span className="hidden md:inline">{label}</span>
           </button>
         )
       })}

@@ -11,7 +11,7 @@ import { ScanView } from "@/components/scan-view"
 import { OrdersView } from "@/components/orders-view"
 import { HistoryView } from "@/components/history-view"
 import { FilamentDryingView } from "@/components/filament-drying-view"
-import { JobsView } from "@/components/jobs-view"
+import { JobsButton, JobsView } from "@/components/jobs-view"
 import { InventoryView } from "@/components/inventory-view"
 import { StatisticsView } from "@/components/statistics-view"
 import { SettingsView } from "@/components/settings-view"
@@ -194,22 +194,33 @@ function AppShell() {
     // <main> scrolls.
     <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-background text-foreground">
       {/* Top-level area switcher — the only place the two worlds meet. */}
-      <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border bg-panel px-3 py-2">
-        <div className="flex min-w-0 justify-start">
+      <header className="grid shrink-0 grid-cols-[auto_1fr_auto] items-center gap-2 lg:grid-cols-[1fr_auto_1fr] lg:gap-3 border-b border-border bg-panel px-3 py-2">
+        <div className="flex min-w-0 justify-start gap-2">
           {area !== "hardware" && (
-            <InHandTab
-              onQueued={() => {
-                changeArea("filament")
-                setTab("home")
-              }}
-              onContinueDryer={() => {
-                changeArea("filament")
-                setTab("drying")
-              }}
-            />
+            <>
+              <InHandTab
+                onQueued={() => {
+                  changeArea("filament")
+                  setTab("home")
+                }}
+                onContinueDryer={() => {
+                  changeArea("filament")
+                  setTab("drying")
+                }}
+              />
+              <JobsButton
+                active={area === "filament" && tab === "jobs"}
+                onClick={() => {
+                  changeArea("filament")
+                  setTab("jobs")
+                }}
+              />
+            </>
           )}
         </div>
-        <AreaSwitcher area={area} onChange={changeArea} />
+        <div className="flex min-w-0 justify-center">
+          <AreaSwitcher area={area} onChange={changeArea} />
+        </div>
         <div className="flex min-w-0 justify-end">{area !== "hardware" && <ErrorSpools />}</div>
       </header>
       <UpdateBanner />

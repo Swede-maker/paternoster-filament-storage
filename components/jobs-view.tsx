@@ -69,6 +69,39 @@ export function JobsView({ onGoHome }: { onGoHome: () => void }) {
   )
 }
 
+/** Top-bar button that opens Jobs, with the number of jobs waiting. */
+export function JobsButton({ active, onClick }: { active: boolean; onClick: () => void }) {
+  const { state } = useStore()
+  const count = Object.keys(state.filamentJobs).length
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Jobs: ${count} waiting`}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex shrink-0 items-center gap-2 rounded-full border px-2 py-1.5 text-sm font-medium transition-colors sm:px-3",
+        active
+          ? "border-primary bg-primary/20 text-primary"
+          : count > 0
+            ? "border-primary/50 bg-primary/10 text-foreground hover:bg-primary/20"
+            : "border-border bg-card/60 text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <ListChecks className="h-4 w-4 shrink-0" aria-hidden />
+      <span className="hidden sm:inline">Jobs</span>
+      <span
+        className={cn(
+          "flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums",
+          count > 0 ? "bg-primary text-primary-foreground" : "bg-secondary text-muted-foreground",
+        )}
+      >
+        {count}
+      </span>
+    </button>
+  )
+}
+
 function JobCard({ job, otherRunning, onGoHome }: { job: FilamentJob; otherRunning: boolean; onGoHome: () => void }) {
   const { state, dispatch } = useStore()
   const flow = useFlow()
