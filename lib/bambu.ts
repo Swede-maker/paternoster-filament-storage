@@ -267,7 +267,8 @@ export async function bambuCloudRefresh(
 }
 
 /** Query the printer's AMS/RFID + print state. Never throws. */
-export async function fetchBambuStatus(printer: Printer, timeoutMs = 12000): Promise<BambuStatus> {
+/** `fresh`: have the printer report everything now, instead of the server's running copy. */
+export async function fetchBambuStatus(printer: Printer, timeoutMs = 12000, fresh = false): Promise<BambuStatus> {
   // Guard against a hung request (e.g. a route that never responds) so the UI
   // gets a clear timeout instead of spinning forever. The clock includes time
   // the browser keeps the request queued behind other open connections.
@@ -277,7 +278,7 @@ export async function fetchBambuStatus(printer: Printer, timeoutMs = 12000): Pro
     const res = await fetch("/api/bambu", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...connectionPayload(printer), action: "status" }),
+      body: JSON.stringify({ ...connectionPayload(printer), action: "status", fresh }),
       signal: controller.signal,
     })
     // Read the body as text first so a non-JSON error page (e.g. an HTML 500)

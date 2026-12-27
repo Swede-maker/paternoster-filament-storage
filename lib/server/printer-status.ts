@@ -417,6 +417,8 @@ export interface BambuProbeInput {
   unitExternal?: (ExternalSide | null)[]
   /** H3C / P3C: each AMS slot is a tool, so read external spools into their tool's slot. */
   toolFed?: boolean
+  /** Ask the printer for a full report now, and fail rather than answer with anything older or simulated. */
+  fresh?: boolean
   region?: "global" | "china"
   token?: string
   uid?: string
@@ -625,8 +627,9 @@ async function readOverMqtt(
   unitExternal: (ExternalSide | null)[] | undefined,
   ms: number,
   toolFed: boolean,
+  fresh: boolean,
 ) {
-  const print = await readBambuPrint(target, serial, ms)
+  const print = await readBambuPrint(target, serial, ms, fresh)
   return interpretBambuPrint(print, serial, slotsPerAms, unitSlots, toolFed, unitExternal)
 }
 
@@ -877,10 +880,16 @@ export async function probeBambu(input: BambuProbeInput): Promise<Probe<BambuBod
 
   if (target) {
     try {
-      const timeout = target.transport === "cloud" ? 9000 : 5000
-      const parsed = await readOverMqtt(target, serial, slotsPerAms, unitSlots, unitExternal, timeout, input.toolFed === true)
+      const timeout = input.fresh ? 15000 : target.transport === "cloud" ? 9000 : 5000
+      const parsed = await readOverMqtt(target, serial, slotsPerAms, unitSlots, unitExternal, timeout, input.toolFed === true, input.fresh === true)
       return { status: 200, body: { ok: true, connected: true, simulated: false, ...parsed } }
     } catch {
+      if (input.fresh) {
+        return {
+          status: 504,
+          body: { ok: false, error: "The printer didn't send its AMS status, so nothing was changed. Try Sync again." },
+        }
+      }
       // Fall through to the simulation so the UI still has data in preview.
     }
   }

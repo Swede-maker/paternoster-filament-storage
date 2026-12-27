@@ -26,8 +26,10 @@ interface Session {
   print: Record<string, any> | null
   lastMessageAt: number
   lastPushallAt: number
-  /** A pushall was sent; the next report carrying the AMS list is a full one. */
+  /** A pushall was sent and its full report has not come yet. */
   awaitingFull: boolean
+  /** Full AMS reports received so far, so a Sync can tell a new one from what was there. */
+  fullReports: number
   lastUsedAt: number
   error: Error | null
   listeners: Set<() => void>
@@ -69,6 +71,8 @@ const FILAMENT_KEYS = ["tray_type", "tray_color", "tray_uuid", "tray_info_idx", 
 function isEmptiedTray(base: any, item: any) {
   if (!isObject(base) || !("tray_type" in base)) return false
   if (item.tray_type === "") return true
+  // No type, and the filament id was cleared: emptied, whatever else is still sent.
+  if (!("tray_type" in item) && item.tray_info_idx === "") return true
   return !FILAMENT_KEYS.some((k) => k in item)
 }
 
@@ -94,6 +98,38 @@ function deepMerge(base: any, patch: any): any {
     return out
   }
   return patch
+}
+
+/**
+ * Whether a report has the whole AMS, not just what changed. A delta can come in
+ * between our `pushall` and its answer; taken for the full report it would drop
+ * every tray it doesn't mention. The printer marks full reports with `msg: 0` and
+ * deltas with `msg: 1`. For firmware that doesn't, a report counts as full when it
+ * has the print state too, or has every tray we know of with its filament.
+ */
+function isFullAmsReport(known: any, print: any): boolean {
+  if (print?.command !== "push_status" || !Array.isArray(print.ams?.ams)) return false
+  if (print.msg === 0) return true
+  if (print.msg !== 1 && "gcode_state" in print) return true
+  const units: any[] = Array.isArray(known?.ams?.ams) ? known.ams.ams : []
+  if (units.length === 0) return false
+  return units.every((unit) => {
+    const same = print.ams.ams.find((u: any) => String(u?.id) === String(unit?.id))
+    return (Array.isArray(unit?.tray) ? unit.tray : []).every((tray: any) => {
+      const now = Array.isArray(same?.tray) ? same.tray.find((t: any) => String(t?.id) === String(tray?.id)) : undefined
+      return isObject(now) && ("tray_type" in now || !FILAMENT_KEYS.some((k) => k in now))
+    })
+  })
+}
+
+/** Add one report to what we know. `full` says whether it had the whole AMS. */
+export function applyBambuReport(known: Record<string, any> | null, print: Record<string, any>) {
+  const full = isFullAmsReport(known, print)
+  const merged: Record<string, any> = deepMerge(known ?? {}, print)
+  // A full report is the whole truth for the AMS: take it as-is, so nothing
+  // stale from earlier deltas survives a refresh.
+  if (full) merged.ams = print.ams
+  return { print: merged, full }
 }
 
 function notify(s: Session) {
@@ -148,6 +184,7 @@ async function openSession(target: MqttTarget, serial: string, key: string): Pro
     lastMessageAt: 0,
     lastPushallAt: 0,
     awaitingFull: false,
+    fullReports: 0,
     lastUsedAt: Date.now(),
     error: null,
     listeners: new Set(),
@@ -166,15 +203,13 @@ async function openSession(target: MqttTarget, serial: string, key: string): Pro
     try {
       const report = JSON.parse(payload.toString())
       if (!isObject(report?.print)) return
-      const merged = deepMerge(s.print ?? {}, report.print)
-      // The full report (answer to pushall) is the whole truth for the AMS:
-      // take it as-is so nothing stale from earlier deltas survives a refresh.
-      if (report.print.command === "push_status" && isObject(report.print.ams) && Array.isArray(report.print.ams.ams)) {
-        if (s.awaitingFull) merged.ams = report.print.ams
-        s.awaitingFull = false
-      }
-      s.print = merged
+      const next = applyBambuReport(s.print, report.print)
+      s.print = next.print
       s.lastMessageAt = Date.now()
+      if (next.full) {
+        s.awaitingFull = false
+        s.fullReports++
+      }
       s.error = null
       notify(s)
     } catch {
@@ -198,22 +233,37 @@ function hasFreshAms(s: Session): boolean {
  * The printer's latest merged `print` object (with AMS data). Answers instantly
  * from the live session; only the first read, or one after a long silence,
  * waits up to `ms` for the printer to report.
+ *
+ * With `fresh` (the user's Sync) the running copy is not good enough: a delta may
+ * be late or lost, and a removed spool would still read as loaded. Then the
+ * printer is asked for everything, and only its answer counts.
  */
-export async function readBambuPrint(target: MqttTarget, serial: string, ms: number): Promise<Record<string, any>> {
+export async function readBambuPrint(
+  target: MqttTarget,
+  serial: string,
+  ms: number,
+  fresh = false,
+): Promise<Record<string, any>> {
   const key = sessionKey(target, serial)
   const s = sessions.get(key) ?? (await openSession(target, serial, key))
   s.lastUsedAt = Date.now()
-  if (hasFreshAms(s)) return s.print!
+  const before = s.fullReports
+  const ready = () => hasFreshAms(s) && (!fresh || s.fullReports > before)
+  if (ready()) return s.print!
 
-  if (Date.now() - s.lastPushallAt > PUSHALL_MIN_GAP_MS) requestPushall(s)
+  // A session still connecting asks for the full report itself once it is up.
+  if (fresh || Date.now() - s.lastPushallAt > PUSHALL_MIN_GAP_MS) requestPushall(s)
+  // Ask once more if the answer to a Sync got lost.
+  const again = fresh ? setTimeout(() => requestPushall(s), ms / 2) : undefined
 
   return new Promise((resolve, reject) => {
     const finish = () => {
       clearTimeout(timer)
+      clearTimeout(again)
       s.listeners.delete(check)
     }
     const check = () => {
-      if (hasFreshAms(s)) {
+      if (ready()) {
         finish()
         resolve(s.print!)
       } else if (s.error && !s.client.connected && s.error.message === "closed") {
