@@ -647,6 +647,29 @@ export interface ActiveJob {
   twinIndex?: number
 }
 
+/** One spool in a {@link FilamentJob}. */
+export type FilamentJobItem = Omit<QueueItem, "done" | "occupantKind" | "pickListRef"> & {
+  /** Created for this job and not in storage yet. */
+  isNew?: boolean
+  fromOrder?: boolean
+}
+
+/**
+ * A filament queue saved under Jobs: assembled on one device, started from any.
+ * It stays here while it runs, so a run that is stopped halfway keeps the rest.
+ */
+export interface FilamentJob {
+  id: string
+  createdAt: number
+  /** Taken out first… */
+  outItems: FilamentJobItem[]
+  /** …then placed in. */
+  inItems: FilamentJobItem[]
+  /** Set while it runs, with the browser tab that runs it. */
+  startedAt?: number
+  startedBy?: string
+}
+
 export interface Settings {
   systemName: string
   /** Ask the user to confirm before every carousel movement (filament units). */
@@ -1332,6 +1355,8 @@ export interface AppState {
   hwPickQueue: string[]
   /** Saved hardware picking lists (shared + synced). */
   hwPickLists: PickList[]
+  /** Filament queues saved to run later from any device (shared + synced), by id. */
+  filamentJobs: Record<string, FilamentJob>
 }
 
 /**
@@ -1350,6 +1375,8 @@ export interface PersistedState {
   hardwareOrders: HardwareOrder[]
   /** Hardware picking lists (shared + synced). */
   hwPickLists?: PickList[]
+  /** Filament queues saved to run later from any device (shared + synced), by id. */
+  filamentJobs?: Record<string, FilamentJob>
   nodes: StorageNode[]
   activeNodeId: string
   printers: Printer[]

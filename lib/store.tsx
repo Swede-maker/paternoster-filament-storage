@@ -29,6 +29,7 @@ import type {
   FilamentUsage,
   HardwareCategory,
   HardwareOrder,
+  FilamentJob,
   PickList,
   HardwareOrderItem,
   HardwarePart,
@@ -172,6 +173,7 @@ function toPersisted(state: AppState): PersistedState {
     parts: state.parts ?? {},
     hardwareOrders: state.hardwareOrders ?? [],
     hwPickLists: state.hwPickLists ?? [],
+    filamentJobs: state.filamentJobs ?? {},
     // Reset live link status so a saved snapshot doesn't claim a unit is
     // online on a device that isn't actually connected to it. Also normalize the
     // volatile machine-motion fields (status/target/direction) to their idle
@@ -632,6 +634,8 @@ function mergeCatalog(local: PersistedState, remote: PersistedState, baseline: P
     baseline?.hwPickLists ?? [],
     (l) => l.id,
   )
+  // Field by field, so a device that hasn't seen a job start yet can't undo that.
+  const filamentJobs = mergeRecordFields(local.filamentJobs, remote.filamentJobs, baseline?.filamentJobs)
   // Dispense requests are keyed like orders: a request another device (or the
   // printer API) ADDED since baseline must survive our last-write-wins save,
   // while a request WE removed (after completion) stays removed. Local wins on
@@ -657,6 +661,7 @@ function mergeCatalog(local: PersistedState, remote: PersistedState, baseline: P
     parts,
     hardwareOrders,
     hwPickLists,
+    filamentJobs,
     dispenseRequests,
     apiToken,
     history,
@@ -893,6 +898,7 @@ function makeInitialState(): AppState {
     hardwareOrders: [],
     hwPickQueue: [],
     hwPickLists: [],
+    filamentJobs: {},
   }
 }
 
@@ -1139,6 +1145,9 @@ export type Action =
    * empties completely the part is removed and its slot is freed.
    */
   | { type: "HW_TAKE"; partId: string; takeCount: number }
+  /** Save a filament queue under Jobs, or update it. */
+  | { type: "FILAMENT_JOB_SAVE"; job: FilamentJob }
+  | { type: "FILAMENT_JOB_REMOVE"; id: string }
   | { type: "PICKLIST_UPSERT"; list: PickList }
   | { type: "PICKLIST_DELETE"; id: string }
   | { type: "PICKLIST_RECORD"; listId: string; lineId: string; count: number }
@@ -2062,6 +2071,12 @@ function coreReducer(state: AppState, action: Action): AppState {
     }
 
     // --- Hardware picking lists ------------------------------------------------
+    case "FILAMENT_JOB_SAVE":
+      return { ...state, filamentJobs: { ...state.filamentJobs, [action.job.id]: action.job } }
+    case "FILAMENT_JOB_REMOVE": {
+      const { [action.id]: _removed, ...filamentJobs } = state.filamentJobs
+      return { ...state, filamentJobs }
+    }
     case "PICKLIST_UPSERT": {
       const lists = state.hwPickLists ?? []
       const exists = lists.some((l) => l.id === action.list.id)
@@ -3723,6 +3738,7 @@ function migrate(parsed: any): AppState {
     parts: parsed.parts && typeof parsed.parts === "object" ? parsed.parts : {},
     hardwareOrders: Array.isArray(parsed.hardwareOrders) ? parsed.hardwareOrders : [],
     hwPickLists: Array.isArray(parsed.hwPickLists) ? parsed.hwPickLists : [],
+    filamentJobs: parsed.filamentJobs && typeof parsed.filamentJobs === "object" ? parsed.filamentJobs : {},
     nodes,
     activeNodeId,
     // Normalise every printer so mixed-AMS (`ams`) and the legacy uniform

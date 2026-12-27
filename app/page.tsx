@@ -11,6 +11,7 @@ import { ScanView } from "@/components/scan-view"
 import { OrdersView } from "@/components/orders-view"
 import { HistoryView } from "@/components/history-view"
 import { FilamentDryingView } from "@/components/filament-drying-view"
+import { JobsView } from "@/components/jobs-view"
 import { InventoryView } from "@/components/inventory-view"
 import { StatisticsView } from "@/components/statistics-view"
 import { SettingsView } from "@/components/settings-view"
@@ -224,12 +225,14 @@ function AppShell() {
       {/* Home is a fixed dashboard that fills the viewport (no page scroll on
           desktop). Every other view is document-flow and can exceed the
           viewport, so it must scroll on desktop too — otherwise its lower cards
-          get clipped. */}
+          get clipped. "relative" keeps hidden (absolute) content inside: outside it
+          made the whole shell scrollable, and showing the carousel then pushed the
+          header and the tabs away. */}
       <main
         className={
           tab === "home" && area !== "printers"
-            ? "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain lg:overflow-hidden"
-            : "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+            ? "relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain lg:overflow-hidden"
+            : "relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
         }
       >
         {area === "printers" ? (
@@ -253,6 +256,8 @@ function AppShell() {
           </>
         ) : tab === "home" ? (
           <HomeView />
+        ) : tab === "jobs" ? (
+          <JobsView onGoHome={() => setTab("home")} />
         ) : tab === "scan" ? (
           <ScanView />
         ) : tab === "orders" ? (

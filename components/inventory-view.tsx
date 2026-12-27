@@ -321,7 +321,11 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
                     <div className="text-xs text-muted-foreground">{formatRemaining(spool)}</div>
                   </div>
                 </button>
-                {inQueue ? (
+                {flow.inJobs.has(spool.id) && !inQueue ? (
+                  <span className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-primary/15 px-3 text-xs font-medium text-primary">
+                    <ListChecks className="h-4 w-4" aria-hidden /> In Jobs
+                  </span>
+                ) : inQueue ? (
                   <span className="inline-flex min-h-11 items-center justify-between gap-1 rounded-lg bg-primary/15 pl-3 text-xs font-medium text-primary sm:max-w-56">
                     <span className="truncate">{queuedLabel(inQueue)}</span>
                     <button
@@ -369,16 +373,19 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
       {queued.size > 0 && !state.job && (
         <div
           aria-live="polite"
-          className="sticky bottom-3 z-10 flex items-center gap-3 rounded-2xl border border-primary/40 bg-card/95 p-3 shadow-2xl backdrop-blur"
+          className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-primary/40 bg-card/95 p-3 shadow-2xl backdrop-blur"
         >
           <ListChecks className="h-5 w-5 shrink-0 text-primary" aria-hidden />
-          <p className="min-w-0 flex-1 text-sm text-foreground">
+          <p className="min-w-40 flex-1 text-sm text-foreground">
             <span className="font-semibold">
               {queued.size} {queued.size === 1 ? "spool" : "spools"} in the queue.
             </span>{" "}
-            <span className="text-muted-foreground">Start it from Home.</span>
+            <span className="text-muted-foreground">Start it from Home, or save it for later.</span>
           </p>
-          <Button onClick={onGoHome}>
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={flow.sendToJobs}>
+            <ListChecks className="h-4 w-4" /> Send to Jobs
+          </Button>
+          <Button className="flex-1 sm:flex-none" onClick={onGoHome}>
             Go to Home <ArrowRight className="h-4 w-4" />
           </Button>
         </div>

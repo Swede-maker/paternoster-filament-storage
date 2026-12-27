@@ -43,7 +43,7 @@ export function InHandTab({ onQueued, onContinueDryer }: { onQueued: () => void;
   const spools = useMemo(() => getSpoolsInHand(state), [state])
   const count = spools.length
 
-  const queuedIds = useMemo(() => new Set(flow.inItems.map((i) => i.spool.id)), [flow.inItems])
+  const queuedIds = useMemo(() => new Set([...flow.inItems.map((i) => i.spool.id), ...flow.inJobs]), [flow.inItems, flow.inJobs])
   const movingIds = useMemo(
     () => new Set((state.job?.mode === "store" ? state.job.items : []).filter((i) => !i.done).map((i) => i.spoolId)),
     [state.job],
