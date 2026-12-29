@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useDragHandle } from "@/lib/use-drag-handle"
 import { usePersistentBoolean, usePersistentNumber } from "@/lib/use-persistent"
 
 /**
@@ -47,7 +48,6 @@ export function ResizablePanel({
   const [height, setHeight] = usePersistentNumber(storageKey, defaultHeight, minHeight, maxHeight)
   // Once the user drags/keys the handle we stop auto-fitting and honor `height`.
   const [manual, setManual] = usePersistentBoolean(`${storageKey}:manual`, false)
-  const drag = useRef<{ startY: number; startH: number } | null>(null)
 
   // Natural content height, always measured so it can serve as the drag ceiling.
   const contentRef = useRef<HTMLDivElement | null>(null)
@@ -74,39 +74,15 @@ export function ResizablePanel({
   // taller than the content (so the handle never floats over emptiness).
   const effectiveHeight = autoActive ? ceiling : clamp(height)
 
-  const onPointerMove = useCallback(
-    (e: PointerEvent) => {
-      const d = drag.current
-      if (!d) return
-      setHeight(d.startH + (e.clientY - d.startY))
-    },
-    [setHeight],
-  )
-
-  const endDrag = useCallback(() => {
-    drag.current = null
-    window.removeEventListener("pointermove", onPointerMove)
-    window.removeEventListener("pointerup", endDrag)
-    document.body.style.cursor = ""
-    document.body.style.userSelect = ""
-  }, [onPointerMove])
-
-  const startDrag = useCallback(
-    (e: React.PointerEvent) => {
-      e.preventDefault()
-      // Lock in the current (possibly auto-fit) height as the manual baseline.
-      if (!manual) {
-        setManual(true)
-        setHeight(Math.round(effectiveHeight))
-      }
-      drag.current = { startY: e.clientY, startH: Math.round(effectiveHeight) }
-      window.addEventListener("pointermove", onPointerMove)
-      window.addEventListener("pointerup", endDrag)
-      document.body.style.cursor = "ns-resize"
-      document.body.style.userSelect = "none"
-    },
-    [manual, effectiveHeight, setManual, setHeight, onPointerMove, endDrag],
-  )
+  const handle = useDragHandle(() => {
+    const startHeight = Math.round(effectiveHeight)
+    // Lock in the current (possibly auto-fit) height as the manual baseline.
+    if (!manual) {
+      setManual(true)
+      setHeight(startHeight)
+    }
+    return startHeight
+  }, setHeight)
 
   const nudge = useCallback(
     (delta: number) => {
@@ -153,11 +129,11 @@ export function ResizablePanel({
         aria-label={`Resize ${label}`}
         aria-valuenow={Math.round(effectiveHeight)}
         tabIndex={0}
-        onPointerDown={startDrag}
+        {...handle}
         onKeyDown={onKeyDown}
         onDoubleClick={onDoubleClick}
         title={autoFit ? "Drag to resize · double-click to auto-fit" : "Drag to resize"}
-        className="absolute inset-x-0 bottom-0 flex h-3 cursor-ns-resize items-center justify-center rounded-b-xl outline-none"
+        className="absolute inset-x-0 bottom-0 flex h-3 cursor-ns-resize touch-none items-center justify-center rounded-b-xl outline-none before:absolute before:inset-0 pointer-coarse:before:-top-2 pointer-coarse:before:-bottom-3"
       >
         <span className="h-1 w-10 rounded-full bg-muted-foreground/25 transition-colors group-hover/panel:bg-muted-foreground/50 group-focus-within/panel:bg-primary/70" />
       </div>

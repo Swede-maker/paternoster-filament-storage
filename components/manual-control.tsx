@@ -377,21 +377,24 @@ export function ManualControl({
         <>
           {/* Emergency stop — paternoster only. Always available so it can halt
               the carousel the instant something goes wrong; the carousel then
-              freezes in place until resumed or re-homed. */}
+              freezes in place until resumed or re-homed. Sticky, so it stays in
+              view when a low sidebar scrolls. */}
           {isCarousel && (
-            <button
-              type="button"
-              onClick={() => dispatch({ type: "EMERGENCY_STOP", nodeId: node.id })}
-              aria-label="Emergency stop carousel"
-              className={cn(
-                "mb-3 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-destructive py-3 text-sm font-bold uppercase tracking-wider text-destructive transition-colors",
-                "bg-destructive/10 hover:bg-destructive hover:text-destructive-foreground active:scale-[0.99]",
-                busy && "animate-pulse",
-              )}
-            >
-              <OctagonX className="h-5 w-5" />
-              Emergency Stop
-            </button>
+            <div className="mb-1 pb-2 lg:sticky lg:top-0 lg:bottom-0 lg:z-10 lg:-mt-2 lg:bg-panel lg:pt-2">
+              <button
+                type="button"
+                onClick={() => dispatch({ type: "EMERGENCY_STOP", nodeId: node.id })}
+                aria-label="Emergency stop carousel"
+                className={cn(
+                  "flex w-full items-center justify-center gap-2 rounded-xl border-2 border-destructive py-3 text-sm font-bold uppercase tracking-wider text-destructive transition-colors",
+                  "bg-destructive/10 hover:bg-destructive hover:text-destructive-foreground active:scale-[0.99]",
+                  busy && "animate-pulse",
+                )}
+              >
+                <OctagonX className="h-5 w-5" />
+                Emergency Stop
+              </button>
+            </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">

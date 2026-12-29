@@ -4,10 +4,13 @@ import type { ReactNode } from "react"
 import { useCallback, useRef } from "react"
 import { ShelfOverview } from "./shelf-overview"
 import { ManualControl } from "./manual-control"
+import { useDragHandle } from "@/lib/use-drag-handle"
 import { usePersistentNumber, useIsDesktop } from "@/lib/use-persistent"
 
-/** Manual Control never shrinks below this, so its buttons stay reachable. */
-const MIN_CONTROL_PX = 220
+/** Manual Control never shrinks below this: room for its heading and Emergency Stop, the rest scrolls. */
+const MIN_CONTROL_PX = 120
+/** Height of the drag handle itself (h-3). */
+const HANDLE_PX = 12
 /** Shelf Overview never shrinks below one visible row + heading. */
 const MIN_SHELF_PX = 96
 
@@ -37,54 +40,28 @@ export function ResizableSidebar({
   const overviewNode = overview ?? <ShelfOverview />
   const controlNode = control ?? <ManualControl />
   const containerRef = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ startY: number; startH: number } | null>(null)
+  const shelfRef = useRef<HTMLDivElement>(null)
 
-  const onPointerMove = useCallback(
-    (e: PointerEvent) => {
-      const d = drag.current
-      if (!d) return
-      // Cap so Manual Control keeps at least MIN_CONTROL_PX of the sidebar.
+  // Cap so Manual Control keeps at least MIN_CONTROL_PX of the sidebar.
+  const resize = useCallback(
+    (height: number) => {
       const containerH = containerRef.current?.clientHeight ?? 0
-      const maxShelf = Math.max(MIN_SHELF_PX, containerH - MIN_CONTROL_PX)
-      const next = Math.min(maxShelf, Math.max(MIN_SHELF_PX, d.startH + (e.clientY - d.startY)))
-      setShelfHeight(next)
+      const maxShelf = Math.max(MIN_SHELF_PX, containerH - HANDLE_PX - MIN_CONTROL_PX)
+      setShelfHeight(Math.min(maxShelf, Math.max(MIN_SHELF_PX, height)))
     },
     [setShelfHeight],
   )
 
-  const endDrag = useCallback(() => {
-    drag.current = null
-    window.removeEventListener("pointermove", onPointerMove)
-    window.removeEventListener("pointerup", endDrag)
-    document.body.style.cursor = ""
-    document.body.style.userSelect = ""
-  }, [onPointerMove])
-
-  const startDrag = useCallback(
-    (e: React.PointerEvent) => {
-      e.preventDefault()
-      drag.current = { startY: e.clientY, startH: shelfHeight }
-      window.addEventListener("pointermove", onPointerMove)
-      window.addEventListener("pointerup", endDrag)
-      document.body.style.cursor = "row-resize"
-      document.body.style.userSelect = "none"
-    },
-    [shelfHeight, onPointerMove, endDrag],
-  )
+  // Start from the height on screen: the saved one can be taller than fits here.
+  const currentHeight = () => shelfRef.current?.offsetHeight ?? shelfHeight
+  const handle = useDragHandle(currentHeight, resize, "row-resize")
 
   // Keyboard resize for accessibility: arrows nudge the divider.
-  const onKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "ArrowUp") {
-        e.preventDefault()
-        setShelfHeight((h) => h - 24)
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault()
-        setShelfHeight((h) => h + 24)
-      }
-    },
-    [setShelfHeight],
-  )
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return
+    e.preventDefault()
+    resize(currentHeight() + (e.key === "ArrowUp" ? -24 : 24))
+  }
 
   // Mobile / narrow: no bounded height to divide, so stack naturally.
   if (!isDesktop) {
@@ -100,20 +77,24 @@ export function ResizableSidebar({
     <div ref={containerRef} className="flex min-h-0 flex-1 flex-col">
       {/* Shelf overview gets a user-controlled fixed height; its inner list
           scrolls within it. */}
-      <div style={{ height: shelfHeight }} className="flex min-h-0 shrink-0 flex-col">
+      <div
+        ref={shelfRef}
+        style={{ height: shelfHeight, maxHeight: `max(${MIN_SHELF_PX}px, calc(100% - ${HANDLE_PX + MIN_CONTROL_PX}px))` }}
+        className="flex min-h-0 shrink-0 flex-col"
+      >
         {overviewNode}
       </div>
 
-      {/* Drag handle */}
+      {/* Drag handle; on touch screens the area to grab is taller than the strip. */}
       <div
         role="separator"
         aria-orientation="horizontal"
         aria-label="Resize shelf overview"
         aria-valuenow={Math.round(shelfHeight)}
         tabIndex={0}
-        onPointerDown={startDrag}
+        {...handle}
         onKeyDown={onKeyDown}
-        className="group flex h-3 shrink-0 cursor-row-resize items-center justify-center border-y border-border/60 bg-background/40 outline-none hover:bg-secondary/60 focus-visible:bg-secondary/60"
+        className="group relative z-20 flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center border-y border-border/60 bg-background/40 outline-none before:absolute before:inset-0 hover:bg-secondary/60 pointer-coarse:before:-top-4 pointer-coarse:before:-bottom-2 focus-visible:bg-secondary/60"
       >
         <span className="h-0.5 w-8 rounded-full bg-muted-foreground/40 transition-colors group-hover:bg-primary/70 group-focus-visible:bg-primary/70" />
       </div>
