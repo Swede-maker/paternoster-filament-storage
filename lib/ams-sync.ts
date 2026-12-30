@@ -23,7 +23,9 @@ import {
  *   untagged spool from "In my hand"; otherwise it stays empty and the report
  *   says so.
  * - An external spool (H3C / P3C) is ignored unless the app has a spool of the
- *   same material in that slot. The external holders of a dual-nozzle printer
+ *   same material in that slot. When the AMS tray itself is empty, an app spool
+ *   of another material was taken out: the printer remembers the filament of an
+ *   external holder that has no spool on it. The external holders of a dual-nozzle printer
  *   (H2D / H2C / X2D) are slots of their own and sync like an AMS tray; a
  *   hidden holder is never synced.
  *   A slot whose app spool carries a *different* tag is a certain swap.
@@ -355,6 +357,17 @@ export function planAmsSync(
   }
 
   const externals = [...(opts.externals ?? [])].filter((e) => e.present && e.material)
+  /** A slot whose AMS tray is empty but keeps its spool: never silently. */
+  const keptAsExternal = (spool: Spool, tray: BambuAmsTray) => {
+    if (opts.rfidOnly) return
+    entries.push({
+      kind: "kept",
+      slotLabel: slotLabel(tray),
+      label: spoolLabel(spool),
+      color: spool.color,
+      detail: "The AMS slot is empty, but the printer has the same filament as an external spool",
+    })
+  }
   /** Claim the unmapped external spool feeding this slot's spool, if any. */
   const takeExternal = (spool: Spool): boolean => {
     const byColor = externals.findIndex((e) => matchesTray(spool, e, SWAP_COLOR_DISTANCE))
@@ -369,9 +382,18 @@ export function planAmsSync(
     const currentId = printer.loaded[tray.globalIndex]
     const current = currentId ? spools[currentId] ?? null : null
 
-    if (!tray.present && current && takeExternal(current)) continue
+    if (!tray.present && current && takeExternal(current)) {
+      keptAsExternal(current, tray)
+      continue
+    }
     if (!tray.present) {
       if (current && !opts.rfidOnly) free(current, tray, `${slotLabel(tray)} is empty in the AMS`)
+      continue
+    }
+    // The AMS tray is empty and the tool's external spool is another material:
+    // the app's spool was taken out of the AMS.
+    if (tray.external && tray.amsEmpty && current && !sameMaterial(current.material, tray.material)) {
+      if (!opts.rfidOnly) free(current, tray, `${slotLabel(tray)} is empty in the AMS`)
       continue
     }
     // H3C / P3C external spool on this slot's tool: only relevant when the app
@@ -413,6 +435,7 @@ export function planAmsSync(
     if (!tray.material) continue
     if (current && matchesTray(current, tray)) {
       refreshWeight(current, tray)
+      if (tray.external && tray.amsEmpty) keptAsExternal(current, tray)
       continue
     }
     if (current && !current.rfidUid) {

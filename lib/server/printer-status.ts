@@ -384,6 +384,8 @@ export interface BambuTray {
   rfid?: string
   /** fed from an external spool (H3C / P3C) rather than the AMS tray */
   external?: boolean
+  /** with `external`: the AMS tray of this tool has no spool in it */
+  amsEmpty?: boolean
   /** H3C / P3C: 0-based tool this tray feeds (an AMS HT bound to T1 = 0) */
   tool?: number
 }
@@ -818,6 +820,10 @@ function applyExternalSpools(
     const amsIndex = at >= 0 ? trays[at].amsIndex : (trays.find((t) => t.globalIndex >= layout.offset)?.amsIndex ?? 0)
     const tray = externalTray(e, globalIndex, amsIndex, tool)
     tray.tool = tool
+    // The printer keeps an external holder's filament setting when nothing hangs
+    // there, and points the tool at it once the AMS tray is emptied. Say that the
+    // tray is empty, so Sync doesn't take that setting for the spool.
+    if (at >= 0 && !trays[at].present) tray.amsEmpty = true
     used.add(e)
     if (at >= 0) trays[at] = tray
     else trays.push(tray)

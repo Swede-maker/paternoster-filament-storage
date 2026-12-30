@@ -1215,6 +1215,8 @@ const SYNC_KIND_META: Record<AmsSyncEntry["kind"], { title: string; icon: typeof
 function AmsSyncReportCard({ report, onDismiss }: { report: AmsSyncReport; onDismiss: () => void }) {
   const handCount = report.entries.filter((e) => e.kind === "toHand").length
   const unreadCount = report.entries.filter((e) => e.kind === "unread").length
+  // Kept and unread slots are told about, but nothing changed in them.
+  const changeCount = report.entries.filter((e) => e.kind !== "unread" && e.kind !== "kept").length
   const unitLabel = report.unit !== undefined ? `AMS ${report.unit + 1}` : "AMS"
   const heading = report.error
     ? `${unitLabel} sync failed`
@@ -1241,9 +1243,9 @@ function AmsSyncReportCard({ report, onDismiss }: { report: AmsSyncReport; onDis
                 ? "Everything in the app already matches the AMS."
                 : handCount > 0
                   ? `${handCount} spool${handCount === 1 ? " was" : "s were"} taken out of the AMS and moved to "In my hand".`
-                  : unreadCount === report.entries.length
+                  : changeCount === 0
                     ? "Everything the printer reported already matches."
-                    : `${report.entries.length - unreadCount} change${report.entries.length - unreadCount === 1 ? "" : "s"} from the printer.`}
+                    : `${changeCount} change${changeCount === 1 ? "" : "s"} from the printer.`}
             {unreadCount > 0 && ` ${unreadCount} slot${unreadCount === 1 ? "" : "s"} could not be read. Try Sync again.`}
           </p>
         </div>

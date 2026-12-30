@@ -38,6 +38,8 @@ export type BambuAmsTray = {
   rfid?: string
   /** H3C / P3C: this tool is fed from an external spool, not the AMS. */
   external?: boolean
+  /** With `external`: the AMS tray of this tool has no spool in it. */
+  amsEmpty?: boolean
   /** H3C / P3C: 0-based tool this tray feeds (an AMS HT bound to T1 = 0). */
   tool?: number
 }
