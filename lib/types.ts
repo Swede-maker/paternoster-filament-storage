@@ -640,9 +640,9 @@ export interface QueueItem {
   rejectedSlots?: { nodeId: string; shelf: number; slot: number }[]
   /**
    * Rebalance jobs only. "take" = stop at the spool's current slot and have the
-   * operator lift it out (nothing is written yet, so cancelling here loses
-   * nothing). "put" = stop at the new slot; confirming moves the spool from
-   * `from` to this slot in one step.
+   * operator lift it out. "put" = stop at the new slot; confirming moves the
+   * spool from `from` to this slot in one step, and cancelling sends it to
+   * "In my hand", since the operator is holding it.
    */
   rebalanceStep?: "take" | "put"
   /** Rebalance jobs only: this spool leaves its slot so a heavier one can take it in the next move. */

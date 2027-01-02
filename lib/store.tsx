@@ -3546,7 +3546,16 @@ function coreReducer(state: AppState, action: Action): AppState {
           for (const id of orphans) spools[id] = { ...spools[id], inHandSince: spools[id].inHandSince ?? now }
         }
       }
-      return { ...state, nodes, spools, job: null, pendingJobs: [] }
+      const cancelled: AppState = { ...state, nodes, spools, job: null, pendingJobs: [] }
+      // Rebalance, cancelled between pick and place: the operator is holding the
+      // spool, so its old slot is empty and it goes to "In my hand".
+      const held = state.job?.mode === "rebalance" ? state.job.items[state.job.currentIndex] : undefined
+      const from = held?.rebalanceStep === "put" && !held.done ? held.from : undefined
+      if (!held || !from || getNode(cancelled, from.nodeId)?.slots[from.shelf]?.[from.slot] !== held.spoolId) {
+        return cancelled
+      }
+      const emptied = machineReducer(cancelled, { type: "SET_STORAGE_SLOT", ...from, spoolId: null })
+      return machineReducer(emptied, { type: "UPDATE_SPOOL", id: held.spoolId, changes: { inHandSince: Date.now() } })
     }
 
     default:

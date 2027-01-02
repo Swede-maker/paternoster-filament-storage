@@ -613,7 +613,12 @@ export function MotionOverlay() {
         <button
           type="button"
           onClick={() => {
-            if (confirm("Cancel the current operation? Spools not stored yet go to \"In my hand\".")) {
+            const question = !isRebalance
+              ? 'Cancel the current operation? Spools not stored yet go to "In my hand".'
+              : item?.rebalanceStep === "put"
+                ? 'Cancel Rebalance? The spool you are holding goes to "In my hand". Spools already placed stay where they are.'
+                : "Cancel Rebalance? Spools already placed stay where they are."
+            if (confirm(question)) {
               dispatch({ type: "CANCEL_JOB" })
             }
           }}
