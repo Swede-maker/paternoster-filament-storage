@@ -6,7 +6,7 @@ import { useStore } from "@/lib/store"
 import { activeNode, shelfLabel } from "@/lib/selectors"
 import { cn } from "@/lib/utils"
 import { formatGrams, spoolFill } from "@/lib/filament"
-import { balanceWarningSetting, buildRebalanceJob, nodeShelfBalance } from "@/lib/rebalance"
+import { balanceWarningSetting, buildRebalanceJob, nodeShelfBalance, noRebalanceReason } from "@/lib/rebalance"
 import type { StorageNode } from "@/lib/types"
 import { SpoolDisc, EmptySlot, discColor2 } from "./spool"
 import { Button } from "./ui/button"
@@ -74,7 +74,7 @@ export function ShelfOverview({ node: nodeProp }: { node?: StorageNode } = {}) {
             </span>
             {flaggedCount > 0 && !rebalanceJob && (
               <span className="text-muted-foreground">
-                No better arrangement possible with the current spools
+                {noRebalanceReason(state, node, (shelf) => shelfLabel(node, shelf))}
               </span>
             )}
           </p>

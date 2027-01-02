@@ -39,6 +39,9 @@ export function MotionOverlay() {
   const { state, dispatch } = useStore()
   const job = state.job
   const [grams, setGrams] = useState<string>("")
+  // Which spool the weight field was filled in for, so a quick tap on the next
+  // stop can never save the previous spool's weight on this one.
+  const [gramsFor, setGramsFor] = useState<string | null>(null)
   // How many pieces to take out at a hardware pick stop, entered live per box.
   const [takeQty, setTakeQty] = useState<string>("1")
   // How many pieces actually fit at a hardware place/store stop (defaults to
@@ -103,6 +106,7 @@ export function MotionOverlay() {
   useEffect(() => {
     if (status === "awaiting-store-confirm" && spool) {
       setGrams(String(Math.round(item?.grams ?? spool.grams)))
+      setGramsFor(spool.id)
     }
   }, [status, spool, item?.grams])
 
@@ -173,7 +177,7 @@ export function MotionOverlay() {
   const canScan = ambiguous
 
   const commitStore = () => {
-    const g = Number.parseInt(grams)
+    const g = gramsFor === spool?.id ? Number.parseInt(grams) : (item?.grams ?? Number.NaN)
     dispatch({ type: "CONFIRM_STOP", grams: Number.isFinite(g) ? Math.max(0, g) : undefined })
   }
 
@@ -291,6 +295,13 @@ export function MotionOverlay() {
               </p>
             </div>
           </div>
+        )}
+
+        {item?.makesRoom && (
+          <p className="-mt-2 mb-4 text-sm text-muted-foreground text-pretty">
+            Exchange: this spool makes room for a heavier one
+            {node ? ` on ${shelfLabel(node, (item.from ?? item).shelf)}` : ""}.
+          </p>
         )}
 
         {/* the other twin carousel's stop, worked in parallel */}

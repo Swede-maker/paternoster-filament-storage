@@ -645,6 +645,8 @@ export interface QueueItem {
    * `from` to this slot in one step.
    */
   rebalanceStep?: "take" | "put"
+  /** Rebalance jobs only: this spool leaves its slot so a heavier one can take it in the next move. */
+  makesRoom?: boolean
   done: boolean
 }
 

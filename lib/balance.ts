@@ -276,6 +276,8 @@ export interface RebalanceMove {
   spoolId: string
   from: StorageLocation
   to: StorageLocation
+  /** First half of an exchange: this spool leaves so a heavier one can take its slot. */
+  makesRoom?: boolean
 }
 
 function loopDistance(from: number, to: number, shelves: number): number {
@@ -285,108 +287,227 @@ function loopDistance(from: number, to: number, shelves: number): number {
 }
 
 /**
- * Plan a set of spool relocations that brings every shelf of a paternoster
- * within `thresholdGrams` of the average shelf weight, using as few moves as a
- * greedy search finds.
+ * Smallest drop (grams, summed over the shelves outside the limit) that counts
+ * as progress. Keeps the plan from moving spools for a few grams.
+ */
+const MIN_REBALANCE_GAIN = 20
+
+const sameSlot = (a: StorageLocation, b: StorageLocation) => a.shelf === b.shelf && a.slot === b.slot
+
+/** How far outside the limit a unit is: grams beyond it, summed over its shelves. */
+function gramsOverLimit(weights: number[], thresholdGrams: number): number {
+  return shelfDeviations(weights).reduce((sum, d) => sum + Math.max(0, Math.abs(d) - thresholdGrams), 0)
+}
+
+/**
+ * Plan the whole run that brings every shelf of a paternoster within
+ * `thresholdGrams` of the average shelf weight, or as close as it can get.
+ * The moves are returned in the order to run them.
  *
- * Each step tries every (stored spool → empty slot) move and keeps the one that
- * most reduces the spread of shelf weights (plus the left/right moment). It
- * stops once no shelf is outside the threshold, no move helps meaningfully, or
- * `maxMoves` is reached.
+ * The operator moves one spool at a time, so the run is played through here in
+ * the same way: each move sees the weights AND the free slots as they are after
+ * the moves before it. A slot emptied by one move can be filled by a later one,
+ * so the number of moves is the real total and a finished run leaves nothing for
+ * a second Rebalance to find.
  *
- * Destinations are always slots that are empty BEFORE the plan starts, and each
- * spool moves at most once. That keeps every move independent of the others, so
- * the queue can be run in any order (nearest-first) without a spool ever being
- * sent to a slot that is still occupied.
+ * Each step is one move whenever a single move helps. A shelf that is full of
+ * light spools can't be helped that way, so then a step is an exchange: one spool
+ * leaves for a free slot elsewhere and another one takes its place.
+ *
+ * Every step on its own brings the shelves outside the limit closer to it. The
+ * run can therefore be cancelled after any step without leaving the carousel
+ * worse off. Cancelled halfway through an exchange, the slot it freed is simply
+ * filled by the next Rebalance.
+ *
+ * `skip` holds spools that must stay where they are.
  */
 export function planRebalance(
   node: StorageNode,
   spools: Spools,
   containers: Container[] = [],
   thresholdGrams: number,
-  maxMoves = 20,
+  skip: ReadonlySet<string> = new Set(),
+  maxMoves = 60,
 ): RebalanceMove[] {
   const shelves = node.slots.length
   if (shelves < 2) return []
-  const weights = shelfWeights(node, spools, containers)
+  const start = shelfWeights(node, spools, containers)
+  const weights = [...start]
+  const mean = weights.reduce((a, b) => a + b, 0) / shelves
   let lateral = lateralMoment(node, spools, containers)
-  const rowLen = (s: number) => (node.slots[s] ?? []).length
+  const slots = node.slots.map((row) => [...row])
+  const over = (w: number) => Math.max(0, Math.abs(w - mean) - thresholdGrams)
+  const square = (w: number) => (w - mean) * (w - mean)
+  const grams = (id: string) => effectiveWeight(spools[id], containers)
 
-  const freeSlots = emptyLocations(node)
-  const usedDest = new Set<string>()
-  const movedSpools = new Set<string>()
-  const key = (l: StorageLocation) => `${l.shelf}:${l.slot}`
+  const steps: RebalanceMove[][] = []
+  while (steps.flat().length < maxMoves) {
+    const excess = gramsOverLimit(weights, thresholdGrams)
+    if (excess <= 0) break
+    const free: StorageLocation[] = []
+    slots.forEach((row, shelf) => row.forEach((id, slot) => id || free.push({ shelf, slot })))
 
-  const stored: { spoolId: string; loc: StorageLocation; grams: number }[] = []
-  for (let s = 0; s < shelves; s++) {
-    const row = node.slots[s] ?? []
-    for (let slot = 0; slot < row.length; slot++) {
-      const id = row[slot]
-      if (id && spools[id]) stored.push({ spoolId: id, loc: { shelf: s, slot }, grams: effectiveWeight(spools[id], containers) })
-    }
-  }
-
-  const score = (w: number[], lat: number) => {
-    const dev = shelfDeviations(w)
-    return dev.reduce((sum, d) => sum + d * d, 0) + lat * lat
-  }
-  const outOfBalance = (w: number[]) => shelfDeviations(w).some((d) => Math.abs(d) > thresholdGrams)
-
-  const moves: RebalanceMove[] = []
-  while (moves.length < maxMoves && outOfBalance(weights)) {
-    const current = score(weights, lateral)
-    let best: { idx: number; to: StorageLocation; score: number; lat: number } | null = null
-    for (let i = 0; i < stored.length; i++) {
-      const sp = stored[i]
-      if (movedSpools.has(sp.spoolId) || sp.grams <= 0) continue
-      for (const to of freeSlots) {
-        if (usedDest.has(key(to)) || to.shelf === sp.loc.shelf) continue
-        weights[sp.loc.shelf] -= sp.grams
-        weights[to.shelf] += sp.grams
-        const lat =
-          lateral - sp.grams * slotOffset(sp.loc.slot, rowLen(sp.loc.shelf)) + sp.grams * slotOffset(to.slot, rowLen(to.shelf))
-        const sc = score(weights, lat)
-        weights[sp.loc.shelf] += sp.grams
-        weights[to.shelf] -= sp.grams
-        if (!best || sc < best.score - 1e-6) best = { idx: i, to, score: sc, lat }
+    let best: { moves: RebalanceMove[]; gain: number; lateral: number } | null = null
+    for (let shelf = 0; shelf < shelves; shelf++) {
+      for (let slot = 0; slot < slots[shelf].length; slot++) {
+        const id = slots[shelf][slot]
+        if (!id || !spools[id] || skip.has(id)) continue
+        const g = grams(id)
+        if (g <= 0) continue
+        for (const to of free) {
+          if (to.shelf === shelf) continue
+          const a = weights[shelf]
+          const b = weights[to.shelf]
+          const drop = over(a) + over(b) - over(a - g) - over(b + g)
+          if (drop <= 1e-6 || (drop < MIN_REBALANCE_GAIN && drop < excess - 1e-6)) continue
+          const lat = lateral + g * (slotOffset(to.slot, slots[to.shelf].length) - slotOffset(slot, slots[shelf].length))
+          // The best move evens out the whole unit the most, left to right too.
+          const gain = square(a) + square(b) - square(a - g) - square(b + g) + lateral * lateral - lat * lat
+          if (gain > 1e-6 && (!best || gain > best.gain + 1e-6)) {
+            best = { moves: [{ spoolId: id, from: { shelf, slot }, to }], gain, lateral: lat }
+          }
+        }
       }
     }
-    // Require a real improvement (≥1%) so the plan never shuffles spools for
-    // a few grams of difference.
-    if (!best || best.score > current * 0.99) break
-    const sp = stored[best.idx]
-    weights[sp.loc.shelf] -= sp.grams
-    weights[best.to.shelf] += sp.grams
-    lateral = best.lat
-    movedSpools.add(sp.spoolId)
-    usedDest.add(key(best.to))
-    moves.push({ spoolId: sp.spoolId, from: sp.loc, to: best.to })
+    best ??= bestExchange(excess, free)
+    if (!best) break
+    for (const m of best.moves) {
+      weights[m.from.shelf] -= grams(m.spoolId)
+      weights[m.to.shelf] += grams(m.spoolId)
+      slots[m.from.shelf][m.from.slot] = null
+      slots[m.to.shelf][m.to.slot] = m.spoolId
+    }
+    lateral = best.lateral
+    steps.push(best.moves)
   }
-  return moves
+
+  /** The exchange that evens out the unit the most, or null when none helps. */
+  function bestExchange(excess: number, free: StorageLocation[]) {
+    // One free slot per shelf, the most central, keeps this quick on big units.
+    const offset = (l: StorageLocation) => slotOffset(l.slot, slots[l.shelf].length)
+    const room = new Map<number, StorageLocation>()
+    for (const f of free) {
+      const known = room.get(f.shelf)
+      if (!known || Math.abs(offset(f)) < Math.abs(offset(known))) room.set(f.shelf, f)
+    }
+    const stored = slots.flatMap((row, shelf) =>
+      row.flatMap((id, slot) =>
+        id && spools[id] && !skip.has(id) ? [{ id, loc: { shelf, slot }, g: grams(id), off: offset({ shelf, slot }) }] : [],
+      ),
+    )
+    let best: { moves: RebalanceMove[]; gain: number; lateral: number } | null = null
+    for (const out of stored) {
+      const a = out.loc.shelf
+      for (const into of stored) {
+        const b = into.loc.shelf
+        if (a === b || into.g <= out.g || (over(weights[a]) <= 0 && over(weights[b]) <= 0)) continue
+        for (const [f, to] of room) {
+          if (f === a) continue
+          const aAfter = weights[a] - out.g + into.g
+          const bAfter = weights[b] - into.g + (f === b ? out.g : 0)
+          let drop = over(weights[a]) - over(aAfter) + over(weights[b]) - over(bAfter)
+          let gain = square(weights[a]) - square(aAfter) + square(weights[b]) - square(bAfter)
+          if (f !== b) {
+            drop += over(weights[f]) - over(weights[f] + out.g)
+            gain += square(weights[f]) - square(weights[f] + out.g)
+          }
+          if (drop <= 1e-6 || (drop < MIN_REBALANCE_GAIN && drop < excess - 1e-6)) continue
+          const lat = lateral + out.g * (offset(to) - out.off) + into.g * (out.off - into.off)
+          gain += lateral * lateral - lat * lat
+          if (gain > 1e-6 && (!best || gain > best.gain + 1e-6)) {
+            best = {
+              moves: [
+                { spoolId: out.id, from: out.loc, to, makesRoom: true },
+                { spoolId: into.id, from: into.loc, to: out.loc },
+              ],
+              gain,
+              lateral: lat,
+            }
+          }
+        }
+      }
+    }
+    return best
+  }
+
+  /** True when this order can be run as is, and every step helps by itself. */
+  const works = (list: RebalanceMove[][]) => {
+    const w = [...start]
+    const now = node.slots.map((row) => [...row])
+    let left = gramsOverLimit(w, thresholdGrams)
+    return list.every((step) => {
+      for (const m of step) {
+        if (now[m.from.shelf][m.from.slot] !== m.spoolId || now[m.to.shelf][m.to.slot]) return false
+        now[m.from.shelf][m.from.slot] = null
+        now[m.to.shelf][m.to.slot] = m.spoolId
+        w[m.from.shelf] -= grams(m.spoolId)
+        w[m.to.shelf] += grams(m.spoolId)
+      }
+      const excess = gramsOverLimit(w, thresholdGrams)
+      const helped = excess < left - 1e-6
+      left = excess
+      return helped
+    })
+  }
+
+  const plan = joinMoves(steps, works)
+  const shortest = orderRebalanceSteps(plan, node.machine.currentShelf, shelves)
+  return (works(shortest) ? shortest : plan).flat()
 }
 
 /**
- * Order rebalance moves so the carousel travels as little as possible: from
- * where it is now, go to the nearest spool to pick, then to its destination,
- * then from there to the next-nearest spool, and so on.
+ * A spool planned to move twice goes straight to its last slot instead, either
+ * when it was first due or when it was last due, whenever the run still works.
  */
-export function orderRebalanceMoves(moves: RebalanceMove[], startShelf: number, shelves: number): RebalanceMove[] {
-  const remaining = [...moves]
-  const ordered: RebalanceMove[] = []
+function joinMoves(steps: RebalanceMove[][], works: (steps: RebalanceMove[][]) => boolean): RebalanceMove[][] {
+  const all = steps.flat()
+  for (let i = 0; i < all.length; i++) {
+    const first = all[i]
+    const second = all.slice(i + 1).find((m) => m.spoolId === first.spoolId)
+    if (!second || sameSlot(first.from, second.to)) continue
+    const swap = (drop: RebalanceMove, keep: RebalanceMove) =>
+      steps
+        .map((step) =>
+          step.filter((m) => m !== drop).map((m) => (m === keep ? { ...m, from: first.from, to: second.to } : m)),
+        )
+        .filter((step) => step.length > 0)
+    const shorter = [swap(second, first), swap(first, second)].find(works)
+    if (shorter) return joinMoves(shorter, works)
+  }
+  return steps
+}
+
+/**
+ * Order rebalance steps so the carousel travels as little as possible: from
+ * where it is now, go to the nearest spool to pick, then to its destination,
+ * then from there to the next-nearest spool, and so on. An exchange stays
+ * together. Steps that share a slot or a spool keep their planned order, so a
+ * spool is never sent to a slot before the one in it has left.
+ */
+function orderRebalanceSteps(steps: RebalanceMove[][], startShelf: number, shelves: number): RebalanceMove[][] {
+  const remaining = [...steps]
+  const ordered: RebalanceMove[][] = []
+  const linked = (a: RebalanceMove, b: RebalanceMove) =>
+    a.spoolId === b.spoolId ||
+    sameSlot(a.from, b.from) ||
+    sameSlot(a.from, b.to) ||
+    sameSlot(a.to, b.from) ||
+    sameSlot(a.to, b.to)
   let pos = startShelf
   while (remaining.length > 0) {
     let bestIdx = 0
     let bestDist = Number.POSITIVE_INFINITY
-    remaining.forEach((m, i) => {
-      const d = loopDistance(pos, m.from.shelf, shelves)
+    remaining.forEach((step, i) => {
+      if (remaining.slice(0, i).some((earlier) => earlier.some((a) => step.some((b) => linked(a, b))))) return
+      const d = loopDistance(pos, step[0].from.shelf, shelves)
       if (d < bestDist) {
         bestDist = d
         bestIdx = i
       }
     })
-    const [m] = remaining.splice(bestIdx, 1)
-    ordered.push(m)
-    pos = m.to.shelf
+    const [step] = remaining.splice(bestIdx, 1)
+    ordered.push(step)
+    pos = step[step.length - 1].to.shelf
   }
   return ordered
 }

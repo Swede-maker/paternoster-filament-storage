@@ -79,6 +79,7 @@ import {
 import { pickRemainderDestination } from "./hardware-flow"
 import { shelfLabel, printerSlotLabel, nodeSystem } from "./selectors"
 import { oneWayStep, routeRotation } from "./balance"
+import { buildRebalanceJob } from "./rebalance"
 import { pickFilamentDestination } from "./filament-flow"
 import { getSystemVersion, loadSystemState, saveSystemState, StaleBuildError } from "@/lib/system-state-client"
 
@@ -3142,6 +3143,13 @@ function coreReducer(state: AppState, action: Action): AppState {
         // so the spool stays registered in its old slot until it is placed.
         // Put step: move it from the old slot to the new one in one go.
         if (item.rebalanceStep === "put") {
+          // The slot was planned to be empty by now. If something else has been
+          // put there meanwhile, find another slot instead of overwriting it.
+          const occupant = getNode(next, item.nodeId)?.slots[item.shelf]?.[item.slot]
+          if (occupant && occupant !== item.spoolId) {
+            const taken = { nodeId: item.nodeId, shelf: item.shelf, slot: item.slot }
+            return retargetCurrentStoreItem(state, [...(item.rejectedSlots ?? []), taken], item.nodeId)
+          }
           if (item.from) {
             next = machineReducer(next, {
               type: "SET_STORAGE_SLOT",
@@ -3318,6 +3326,18 @@ function coreReducer(state: AppState, action: Action): AppState {
 
       const items = job.items.map((it, i) => (i === idx ? { ...it, done: true } : it))
       if (spilloverItem) items.push(spilloverItem)
+      // The rest of a rebalance was planned for this spool's weight and slot. If
+      // either turned out different, plan the remaining moves again. Spools that
+      // have been moved stay put, so a slot that didn't fit isn't offered again.
+      if (job.mode === "rebalance" && item.rebalanceStep === "put") {
+        const weightChanged = next.spools[item.spoolId]?.grams !== state.spools[item.spoolId]?.grams
+        const node = getNode(next, item.from?.nodeId ?? item.nodeId)
+        if (node && (weightChanged || item.rejectedSlots?.length)) {
+          const done = items.filter((it) => it.done)
+          const rest = buildRebalanceJob(next, node, new Set(done.map((it) => it.spoolId)))
+          items.splice(0, items.length, ...done, ...(rest?.items ?? []))
+        }
+      }
       if (!items.some((it) => !it.done)) {
         // This whole job is done. If another job is queued (e.g. take-out
         // finished, now run place-in), start it; otherwise everything is done.
