@@ -89,7 +89,7 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
       mat.add(spool.material)
       brd.add(spool.brand)
       const label = spool.colorName?.trim() || spool.color
-      if (!col.has(label)) col.set(label, spool.color)
+      if (!spool.empty && !col.has(label)) col.set(label, spool.color)
       if (!uni.has(nodeId)) uni.set(nodeId, nodeName)
     }
     return {
@@ -309,7 +309,7 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
                         />
                         {spool.colorName?.trim() || spool.color}
                       </span>
-                      <span className="text-xs text-muted-foreground">· {spool.brand}</span>
+                      {!spool.empty && <span className="text-xs text-muted-foreground">· {spool.brand}</span>}
                     </div>
                     <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                       <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
@@ -318,7 +318,7 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="text-sm font-medium text-foreground">{formatGrams(spool.grams)}</div>
-                    <div className="text-xs text-muted-foreground">{formatRemaining(spool)}</div>
+                    {!spool.empty && <div className="text-xs text-muted-foreground">{formatRemaining(spool)}</div>}
                   </div>
                 </button>
                 {flow.inJobs.has(spool.id) && !inQueue ? (
@@ -339,7 +339,7 @@ export function InventoryView({ onGoHome }: { onGoHome: () => void }) {
                     </button>
                   </span>
                 ) : (
-                  state.printers.length > 0 && (
+                  state.printers.length > 0 && !spool.empty && (
                     <button
                       type="button"
                       onClick={() => setSending(entry)}

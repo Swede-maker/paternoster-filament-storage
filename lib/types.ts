@@ -40,6 +40,11 @@ export interface Spool {
   colorName: string
   /** Grams of filament remaining. */
   grams: number
+  /**
+   * An empty spool kept in storage (see lib/empty-spools): no filament on it, and
+   * `grams` is the weight of the spool itself.
+   */
+  empty?: boolean
   /** Full-spool weight (grams) when new — used as the 100% reference for the
    *  remaining-filament fill indicator. Falls back to `grams` when absent. */
   capacity?: number
@@ -700,6 +705,8 @@ export interface Settings {
    * user mid-session. Optional for older saves; defaults to "filament".
    */
   startArea?: "filament" | "hardware"
+  /** Weight (g) last given to an empty spool, by lower-case brand. */
+  emptySpoolWeights?: Record<string, number>
   /**
    * Carousel balance warning (filament paternosters). When enabled, a shelf whose
    * weight differs from the unit's average shelf weight by more than

@@ -49,6 +49,8 @@ export interface SpoolDraft {
   density?: number
   /** Filament diameter (mm). Defaults to the system default (1.75). */
   diameter?: number
+  /** An empty spool (see lib/empty-spools). */
+  empty?: boolean
   /** How many identical spools to create (create/place flows). Defaults to 1. */
   quantity?: number
   /** Scanned barcode string, if the draft was populated/matched by a scan. */

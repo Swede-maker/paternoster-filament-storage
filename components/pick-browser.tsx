@@ -180,10 +180,12 @@ export function PickBrowser({
     })
   }
 
+  const loading = Boolean(onPick)
   const entries = useMemo(() => {
-    const all = storedSpools(state).filter((e) => !excludeIds.includes(e.spool.id))
+    // Choosing filament for a printer: empty spools are only in the way.
+    const all = storedSpools(state).filter((e) => !excludeIds.includes(e.spool.id) && !(loading && e.spool.empty))
     return searchSpools(all, q)
-  }, [state, q, excludeIds])
+  }, [state, q, excludeIds, loading])
 
   // Identical spools collapse into one card. Each keeps its own id and slot;
   // tapping the card takes whichever one is quickest to fetch, routed from the

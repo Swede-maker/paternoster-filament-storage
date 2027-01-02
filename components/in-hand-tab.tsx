@@ -227,7 +227,7 @@ export function InHandTab({ onQueued, onContinueDryer }: { onQueued: () => void;
                     aria-label={`Select ${s.material} ${s.colorName}`}
                     className="h-4 w-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed disabled:opacity-40"
                   />
-                  <SpoolDisc color={s.color} color2={s.dualColor ? s.color2 : undefined} size={40} />
+                  <SpoolDisc color={s.color} color2={s.dualColor ? s.color2 : undefined} size={40} fill={s.empty ? 0 : 1} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">
                       {s.material} · {s.colorName}
@@ -261,7 +261,7 @@ export function InHandTab({ onQueued, onContinueDryer }: { onQueued: () => void;
                         <Archive className="h-3.5 w-3.5" aria-hidden />
                         Store
                       </button>
-                      {!dryer && (
+                      {!dryer && !s.empty && (
                         <button
                           type="button"
                           onClick={() => startSend(s.id)}

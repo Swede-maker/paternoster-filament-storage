@@ -67,7 +67,7 @@ export function LibraryView({
       mat.add(spool.material)
       brd.add(spool.brand)
       const label = spool.colorName?.trim() || spool.color
-      if (!col.has(label)) col.set(label, spool.color)
+      if (!spool.empty && !col.has(label)) col.set(label, spool.color)
     }
     return {
       materials: [...mat].sort(),

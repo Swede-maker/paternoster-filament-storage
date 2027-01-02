@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import {
+  CircleDashed,
   Pencil,
   Trash2,
   PackagePlus,
@@ -32,6 +33,7 @@ import { cn } from "@/lib/utils"
 import { Dialog, DialogHeader, DialogBody, DialogFooter } from "./ui/dialog"
 import { Button } from "./ui/button"
 import { SpoolForm, emptyDraft, draftToSpoolFields, type SpoolDraft } from "./spool-form"
+import { EmptySpoolFields, useEmptySpoolDraft } from "./empty-spool-form"
 import { SpoolTagSection } from "./spool-tag-section"
 import { SpoolDisc, discColor2 } from "./spool"
 import { newId, spoolFill } from "@/lib/filament"
@@ -90,9 +92,15 @@ export function SlotActionDialog({
     emptyDraft(state.settings.defaultSpoolWeight, state.settings.defaultDiameter),
   )
 
+  // An empty spool has its own short form: brand and weight.
+  const emptySpool = useEmptySpoolDraft(existing?.empty ? existing : null)
+  const [fillWithEmpty, setFillWithEmpty] = useState(false)
+
   // Reset editor state whenever the target changes.
   useEffect(() => {
     if (!target) return
+    setFillWithEmpty(false)
+    emptySpool.reset()
     if (existing) {
       setView("actions")
       setDryDays(existing.dryReminder?.days ?? 30)
@@ -137,6 +145,11 @@ export function SlotActionDialog({
 
   function saveEdit() {
     if (!existing) return
+    if (existing.empty) {
+      dispatch({ type: "UPDATE_SPOOL", id: existing.id, changes: emptySpool.commit() })
+      onClose()
+      return
+    }
     // `quantity` is a form-only field; never persist it on a spool.
     const { quantity: _q, ...changes } = draft
     dispatch({ type: "UPDATE_SPOOL", id: existing.id, changes })
@@ -144,7 +157,7 @@ export function SlotActionDialog({
   }
 
   function fillEmpty() {
-    const spool: Spool = { id: newId("spool"), createdAt: Date.now(), ...draftToSpoolFields(draft) }
+    const spool: Spool = { id: newId("spool"), createdAt: Date.now(), ...(fillWithEmpty ? emptySpool.commit() : draftToSpoolFields(draft)) }
     dispatch({ type: "UPSERT_SPOOL", spool })
     dispatch({ type: "SET_STORAGE_SLOT", nodeId: node.id, shelf: target!.shelf, slot: target!.slot, spoolId: spool.id })
     onClose()
@@ -178,7 +191,8 @@ export function SlotActionDialog({
     )
   }
 
-  const hasDryers = getDryers(state).length > 0
+  const isEmptySpool = !!existing?.empty
+  const hasDryers = getDryers(state).length > 0 && !isEmptySpool
   const alreadyQueued = existing ? outItems.some((i) => i.spool.id === existing.id) : false
 
   // ---- Occupied slot: action hub ----
@@ -189,10 +203,12 @@ export function SlotActionDialog({
         <DialogBody className="space-y-5">
           <SpoolSummary spool={existing} />
           <div className="flex flex-col gap-2">
-            <Button size="lg" className="w-full justify-start" onClick={() => onLoad(existing, loc)} disabled={!canLoad}>
-              <PrinterIcon className="h-5 w-5" /> Load onto a printer
-            </Button>
-            {!canLoad && (
+            {!isEmptySpool && (
+              <Button size="lg" className="w-full justify-start" onClick={() => onLoad(existing, loc)} disabled={!canLoad}>
+                <PrinterIcon className="h-5 w-5" /> Load onto a printer
+              </Button>
+            )}
+            {!isEmptySpool && !canLoad && (
               <p className="-mt-1 px-1 text-xs text-muted-foreground">
                 No printer with a free slot. Add a printer or free a slot first.
               </p>
@@ -232,27 +248,29 @@ export function SlotActionDialog({
                 <ArrowLeftRight className="h-5 w-5" /> Move to another unit
               </Button>
             )}
-            <Button
-              size="lg"
-              variant="secondary"
-              className="w-full justify-start"
-              onClick={() => setView("dry")}
-            >
-              <Droplets className="h-5 w-5" />
-              <span className="flex-1 text-left">
-                {existing.dryReminder ? "Dry reminder" : "Set dry reminder"}
-              </span>
-              {existing.dryReminder && (
-                <span
-                  className={cn(
-                    "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                    isReminderDue(existing) ? "bg-warning/20 text-warning" : "bg-secondary text-muted-foreground",
-                  )}
-                >
-                  {reminderStatus(existing)}
+            {!isEmptySpool && (
+              <Button
+                size="lg"
+                variant="secondary"
+                className="w-full justify-start"
+                onClick={() => setView("dry")}
+              >
+                <Droplets className="h-5 w-5" />
+                <span className="flex-1 text-left">
+                  {existing.dryReminder ? "Dry reminder" : "Set dry reminder"}
                 </span>
-              )}
-            </Button>
+                {existing.dryReminder && (
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                      isReminderDue(existing) ? "bg-warning/20 text-warning" : "bg-secondary text-muted-foreground",
+                    )}
+                  >
+                    {reminderStatus(existing)}
+                  </span>
+                )}
+              </Button>
+            )}
             <div className="mt-1 flex gap-2">
               <Button variant="outline" className="flex-1" onClick={() => setView("edit")}>
                 <Pencil className="h-4 w-4" /> Edit
@@ -471,9 +489,15 @@ export function SlotActionDialog({
     )
   }
 
-  // Empty-slot create form gets a printer-tab row so the user can instead pull a
-  // spool off a printer. "New spool" (this form) is the active default tab.
-  const showFillTabs = !existing && fillPrinters.length > 0 && !!onPickFillPrinter
+  // Empty-slot create form gets a tab row: a new spool (the default), an empty
+  // spool, or a printer to instead pull a spool off.
+  const showFillTabs = !existing
+  const emptyForm = existing ? isEmptySpool : fillWithEmpty
+  const tabClass = (active: boolean) =>
+    cn(
+      "flex shrink-0 items-center gap-1 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
+      active ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground hover:text-foreground",
+    )
 
   // ---- Edit an existing spool, or fill an empty slot ----
   return (
@@ -483,19 +507,26 @@ export function SlotActionDialog({
           <div className="flex flex-1 items-center justify-center gap-1.5 overflow-x-auto scrollbar-thin">
             <button
               type="button"
-              className="flex shrink-0 items-center gap-1 rounded-lg border border-primary bg-primary/15 px-3 py-1.5 text-sm font-medium text-primary"
+              aria-pressed={!fillWithEmpty}
+              onClick={() => setFillWithEmpty(false)}
+              className={tabClass(!fillWithEmpty)}
             >
               <Plus className="h-4 w-4" /> New spool
             </button>
-            {fillPrinters.map((p) => (
+            <button
+              type="button"
+              aria-pressed={fillWithEmpty}
+              onClick={() => setFillWithEmpty(true)}
+              className={tabClass(fillWithEmpty)}
+            >
+              <CircleDashed className="h-4 w-4" /> Empty spool
+            </button>
+            {onPickFillPrinter && fillPrinters.map((p) => (
               <button
                 key={p.id}
                 type="button"
-                onClick={() => onPickFillPrinter?.(p)}
-                className={cn(
-                  "shrink-0 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors",
-                  "border-border text-muted-foreground hover:text-foreground",
-                )}
+                onClick={() => onPickFillPrinter(p)}
+                className={tabClass(false)}
               >
                 {p.name}
               </button>
@@ -513,12 +544,16 @@ export function SlotActionDialog({
       )}
       <DialogHeader
         icon={existing ? <Pencil className="h-5 w-5" /> : <PackagePlus className="h-5 w-5" />}
-        title={existing ? "Edit spool" : "Fill this slot"}
+        title={existing ? (isEmptySpool ? "Edit empty spool" : "Edit spool") : "Fill this slot"}
         description={slotLabel}
       />
       <DialogBody>
-        <SpoolForm value={draft} onChange={setDraft} showProfiles showBarcode />
-        {existing && (
+        {emptyForm ? (
+          <EmptySpoolFields value={emptySpool.draft} onChange={emptySpool.setDraft} />
+        ) : (
+          <SpoolForm value={draft} onChange={setDraft} showProfiles showBarcode />
+        )}
+        {existing && !isEmptySpool && (
           <div className="mt-4">
             <SpoolTagSection spool={existing} />
           </div>
@@ -530,7 +565,7 @@ export function SlotActionDialog({
             <Button variant="ghost" onClick={() => setView("actions")}>
               <ArrowLeft className="h-4 w-4" /> Back
             </Button>
-            <Button onClick={saveEdit}>
+            <Button onClick={saveEdit} disabled={isEmptySpool && !emptySpool.valid}>
               <Save className="h-4 w-4" /> Save changes
             </Button>
           </>
@@ -539,7 +574,7 @@ export function SlotActionDialog({
             <Button variant="ghost" onClick={onClose}>
               Cancel
             </Button>
-            <Button onClick={fillEmpty}>
+            <Button onClick={fillEmpty} disabled={fillWithEmpty && !emptySpool.valid}>
               <PackagePlus className="h-4 w-4" /> Place here
             </Button>
           </>
@@ -568,7 +603,9 @@ function SpoolSummary({ spool }: { spool: Spool }) {
         <p className="truncate text-sm font-semibold">
           {spool.material} · {spool.colorName}
         </p>
-        <p className="truncate text-xs text-muted-foreground">{spool.brand}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {spool.empty ? `${Math.round(spool.grams)} g` : spool.brand}
+        </p>
       </div>
     </div>
   )

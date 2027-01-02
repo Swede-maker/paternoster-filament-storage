@@ -54,7 +54,8 @@ export function apiSpoolList(state: StateLike): ApiSpool[] {
       for (let slot = 0; slot < row.length; slot++) {
         const id = row[slot]
         const spool = id ? state.spools[id] : null
-        if (!id || !spool) continue
+        // An empty spool has nothing to print with.
+        if (!id || !spool || spool.empty) continue
         const label = shelfLabel(node, shelf)
         out.push({
           spoolId: spool.id,
@@ -113,6 +114,7 @@ export function validateDispenseTarget(
   if (slot < 0 || slot >= row.length) return { ok: false, reason: `Slot ${slot} is out of range on shelf ${shelf}` }
   const spoolId = row[slot]
   if (!spoolId || !state.spools[spoolId]) return { ok: false, reason: "That slot is empty" }
+  if (state.spools[spoolId].empty) return { ok: false, reason: "That slot holds an empty spool" }
   return { ok: true, spoolId }
 }
 

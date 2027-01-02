@@ -35,7 +35,13 @@ export interface Stats {
   totalSlots: number
   usedSlots: number
   emptySlots: number
+  /** Filament only: empty spools take a slot but add nothing here. */
   totalGrams: number
+}
+
+/** Filament on a spool; an empty spool's `grams` is the spool itself. */
+function filamentGrams(spool: Spool | undefined): number {
+  return spool && !spool.empty ? spool.grams : 0
 }
 
 /** Total physical slots in a node (sums the actual per-shelf row lengths, so
@@ -232,7 +238,7 @@ export function getStats(state: AppState): Stats {
       for (const spoolId of row) {
         if (spoolId) {
           usedSlots++
-          totalGrams += state.spools[spoolId]?.grams ?? 0
+          totalGrams += filamentGrams(state.spools[spoolId])
         }
       }
     }
@@ -249,7 +255,7 @@ export function getNodeStats(state: AppState, node: StorageNode): Stats {
     for (const spoolId of row) {
       if (spoolId) {
         usedSlots++
-        totalGrams += state.spools[spoolId]?.grams ?? 0
+        totalGrams += filamentGrams(state.spools[spoolId])
       }
     }
   }
@@ -258,11 +264,11 @@ export function getNodeStats(state: AppState, node: StorageNode): Stats {
 
 /**
  * Weight (g) the carousel is carrying right now: the grams of every spool in
- * its slots. This is the live load the motor-speed weight compensation follows,
+ * its slots, empty spools included. This is the live load the motor-speed weight compensation follows,
  * so it goes up when spools are stored and down when they are taken out.
  */
 export function nodeLoadGrams(state: AppState, node: StorageNode): number {
-  return getNodeStats(state, node).totalGrams
+  return node.slots.flat().reduce((sum, id) => sum + ((id && state.spools[id]?.grams) || 0), 0)
 }
 
 /** Every spool currently sitting in storage across ALL nodes. */

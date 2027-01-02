@@ -281,7 +281,7 @@ export function MotionOverlay() {
         {/* spool identity */}
         {spool && (
           <div className="mb-5 flex items-center gap-4">
-            <SpoolDisc color={spool.color} color2={discColor2(spool)} size={72} />
+            <SpoolDisc color={spool.color} color2={discColor2(spool)} size={72} fill={spool.empty ? 0 : 1} />
             <div>
               <p className="text-lg font-semibold" style={{ color: isLightColor(spool.color) ? "#d4d4d8" : spool.color }}>
                 {spool.material} · {spool.colorName}
@@ -475,7 +475,7 @@ export function MotionOverlay() {
                 {scanError && <p className="mt-2 text-xs font-medium text-destructive text-pretty">{scanError}</p>}
               </div>
             )}
-            {isStore && !isPart && (
+            {isStore && !isPart && !spool?.empty && (
               <Field label="Update remaining weight (optional)" className="mb-4">
                 <div className="flex items-center gap-2">
                   <Input

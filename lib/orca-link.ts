@@ -137,7 +137,7 @@ export function inventoryList(data: PersistedState): InventorySpool[] {
   }
   const awaitingDryer = new Set(dryers.flatMap((d) => d.awaitingLoad ?? []))
   for (const spool of Object.values(spools)) {
-    if (!spool || seen.has(spool.id)) continue
+    if (!spool || spool.empty || seen.has(spool.id)) continue
     if (!spool.inHandSince && !awaitingDryer.has(spool.id)) continue
     seen.add(spool.id)
     out.push({ ...toOrcaSpool(spool), where: "hand", location: "In your hand" })

@@ -711,15 +711,16 @@ export function allBrands(custom: string[] = []): string[] {
 }
 
 /** Fraction of filament remaining (0–1) relative to the spool's full weight. */
-export function spoolFill(spool: Pick<Spool, "grams" | "capacity">): number {
+export function spoolFill(spool: Pick<Spool, "grams" | "capacity" | "empty">): number {
+  if (spool.empty) return 0
   const cap = spool.capacity && spool.capacity > 0 ? spool.capacity : spool.grams
   if (!cap || cap <= 0) return 1
   return Math.max(0, Math.min(1, spool.grams / cap))
 }
 
 /** "220 / 500 g" when a full-spool weight is known, else just the remaining. */
-export function formatRemaining(spool: Pick<Spool, "grams" | "capacity">): string {
-  if (spool.capacity && spool.capacity > 0 && Math.round(spool.capacity) !== Math.round(spool.grams)) {
+export function formatRemaining(spool: Pick<Spool, "grams" | "capacity" | "empty">): string {
+  if (!spool.empty && spool.capacity && spool.capacity > 0 && Math.round(spool.capacity) !== Math.round(spool.grams)) {
     return `${Math.round(spool.grams)} / ${Math.round(spool.capacity)} g`
   }
   return formatGrams(spool.grams)

@@ -107,8 +107,10 @@ export function BulkActionDialog({
   const title = `${count} spools selected`
   const anyReminder = entries.some((e) => e.spool.dryReminder)
   const editMismatch = editMismatchReasons(entries)
-  const canEditAll = editMismatch.length === 0
-  const hasDryers = getDryers(state).length > 0
+  // Empty spools have no filament to dry, and only their own short edit form.
+  const anyEmpty = entries.some((e) => e.spool.empty)
+  const canEditAll = editMismatch.length === 0 && !anyEmpty
+  const hasDryers = getDryers(state).length > 0 && !anyEmpty
   const queuedIds = new Set(outItems.map((i) => i.spool.id))
   const dryable = entries.filter((e) => !queuedIds.has(e.spool.id)).map((e) => e.spool.id)
 
@@ -329,9 +331,11 @@ export function BulkActionDialog({
           <Button size="lg" variant="secondary" className="w-full justify-start" onClick={() => setView("move")}>
             <ArrowLeftRight className="h-5 w-5" /> Move all to another unit
           </Button>
-          <Button size="lg" variant="secondary" className="w-full justify-start" onClick={() => setView("dry")}>
-            <Droplets className="h-5 w-5" /> Set dry reminder for all
-          </Button>
+          {!anyEmpty && (
+            <Button size="lg" variant="secondary" className="w-full justify-start" onClick={() => setView("dry")}>
+              <Droplets className="h-5 w-5" /> Set dry reminder for all
+            </Button>
+          )}
           <div className="mt-1 flex gap-2">
             <Button
               variant="outline"
@@ -348,8 +352,9 @@ export function BulkActionDialog({
           </div>
           {!canEditAll && (
             <p id="bulk-edit-hint" className="-mt-1 px-1 text-xs leading-relaxed text-muted-foreground">
-              Edit all needs the same material, color and weight. These spools differ in{" "}
-              {formatReasons(editMismatch)}.
+              {anyEmpty
+                ? "Empty spools are edited one at a time."
+                : `Edit all needs the same material, color and weight. These spools differ in ${formatReasons(editMismatch)}.`}
             </p>
           )}
         </div>

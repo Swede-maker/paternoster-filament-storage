@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Boxes, Package, Plus, Server, Loader2, MapPin } from "lucide-react"
+import { Boxes, CircleDashed, Package, Plus, Server, Loader2, MapPin } from "lucide-react"
 import { useStore } from "@/lib/store"
 import { useFlow, type NodeLocation } from "./flow-controller"
 import { Button } from "./ui/button"
@@ -17,6 +17,7 @@ import { PrinterPanel } from "./printer-panel"
 import { QueueTray } from "./queue-tray"
 import { PickBrowser } from "./pick-browser"
 import { PlaceDialog } from "./place-dialog"
+import { EmptySpoolDialog } from "./empty-spool-form"
 import { LibraryAddDialog } from "./library-add-dialog"
 import { SlotActionDialog } from "./slot-action-dialog"
 import { BulkActionDialog, type BulkEntry } from "./bulk-action-dialog"
@@ -46,6 +47,7 @@ export function HomeView() {
   const [pickTarget, setPickTarget] = useState<{ printer: Printer; slot: number } | null>(null)
   const [browserOpen, setBrowserOpen] = useState(false)
   const [placeOpen, setPlaceOpen] = useState(false)
+  const [emptySpoolOpen, setEmptySpoolOpen] = useState(false)
   // "Add filament to library" dialog (library nodes only — instant catalog add).
   const [libraryAddOpen, setLibraryAddOpen] = useState(false)
   const [newSpoolOpen, setNewSpoolOpen] = useState(false)
@@ -360,29 +362,38 @@ export function HomeView() {
           />
         )}
 
-        {/* Place-new action. A big "+" button appears on every unit type. On a
+        {/* Place-new action. A big button appears on every unit type. On a
             library it opens the instant catalog-add dialog; on a paternoster or
             shelf it opens the "Place new filament" flow, which auto-picks the
             destination slot (balanced for a carousel, lowest-empty for a shelf). */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground text-pretty">
             {jobTarget
               ? "Operation in progress — follow the on-screen prompts."
               : isLibrary
-                ? "Filter and sort your inventory, or tap + to add a new spool."
-                : "Tap a slot to manage filament, or tap + to add a new spool."}
+                ? "Filter and sort your inventory, or add a new spool."
+                : "Tap a slot to manage filament, or add a new spool."}
           </p>
-          <Button
-            size="icon"
-            aria-label={isLibrary ? "Add filament to library" : "Place new filament in storage"}
-            title={isLibrary ? "Add filament to library" : "Place new filament in storage"}
-            className="h-12 w-12 shrink-0 rounded-xl shadow-sm"
-            onClick={() => (isLibrary ? setLibraryAddOpen(true) : setPlaceOpen(true))}
-            disabled={!!state.job}
-          >
-            <Plus className="h-7 w-7" strokeWidth={2.5} />
-            <span className="sr-only">{isLibrary ? "Add filament to library" : "Place new filament in storage"}</span>
-          </Button>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+            <Button
+              variant="outline"
+              className="h-12 flex-1 whitespace-nowrap rounded-xl sm:flex-none"
+              onClick={() => setEmptySpoolOpen(true)}
+              disabled={!!state.job}
+            >
+              <CircleDashed className="h-5 w-5" aria-hidden />
+              Store Empty Spool
+            </Button>
+            <Button
+              title={isLibrary ? "Add filament to library" : "Place new filament in storage"}
+              className="h-12 flex-1 whitespace-nowrap rounded-xl shadow-sm sm:flex-none"
+              onClick={() => (isLibrary ? setLibraryAddOpen(true) : setPlaceOpen(true))}
+              disabled={!!state.job}
+            >
+              <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
+              Setup and Store Filament
+            </Button>
+          </div>
         </div>
 
         {isLibrary ? (
@@ -556,6 +567,8 @@ export function HomeView() {
       />
 
       <PlaceDialog open={placeOpen} onClose={() => setPlaceOpen(false)} />
+
+      <EmptySpoolDialog open={emptySpoolOpen} onClose={() => setEmptySpoolOpen(false)} />
 
       <LibraryAddDialog open={libraryAddOpen} onClose={() => setLibraryAddOpen(false)} nodeId={currentNode.id} />
 

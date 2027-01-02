@@ -89,7 +89,7 @@ function SendToDryerFlow({
       n.slots.forEach((row, shelf) =>
         row.forEach((id, slot) => {
           const spool = id ? state.spools[id] : null
-          if (spool && !queued.has(spool.id)) list.push({ spool, loc: { nodeId: n.id, shelf, slot }, nodeName: n.name })
+          if (spool && !spool.empty && !queued.has(spool.id)) list.push({ spool, loc: { nodeId: n.id, shelf, slot }, nodeName: n.name })
         }),
       )
     }

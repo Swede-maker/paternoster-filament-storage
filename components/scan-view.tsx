@@ -394,7 +394,7 @@ export function ScanView() {
                 size="lg"
                 variant="secondary"
                 className="justify-start"
-                disabled={state.printers.length === 0}
+                disabled={state.printers.length === 0 || spool.empty}
                 onClick={() => go({ v: "move-printer", id: view.id, spoolId: spool.id })}
               >
                 <PrinterIcon className="h-5 w-5" /> Move to a printer
